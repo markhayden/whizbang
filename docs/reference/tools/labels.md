@@ -22,8 +22,17 @@ has, and hands back each class's confidence and count of pixels.
   (`whizbang_pack.eomt_ade20k.CLASSES`).
 - **Kind.** A model-based tool: all four rungs apply. The local pack's model charges nothing.
 
-The action `labels`, version 1.0.0. No door has a command for it: a tool file asks it, and
-a recipe or the engine API may call it.
+The action `labels`, version 1.0.0. A tool file asks it, and a recipe or the engine API may
+call it; its command runs it by itself, as a root run of the action (since 2026-11-30; until
+then no door had a command for it), each class by `--classes` once:
+
+```
+whizbang rascal labels --image <identity> --classes sky --classes floor [--backend <segmenter>] --store <dir> --config <file>
+```
+
+It is rascal's, as its crate is (`whizbang-rascal`). It prints the run and each mask's
+identity, in the order the classes are named; each class's score and pixels are in the run's
+diagnostic `labels.txt`.
 
 | Name | Meaning |
 |---|---|

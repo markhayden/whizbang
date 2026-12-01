@@ -9,6 +9,15 @@ use whizbang_core::identity::Digest;
 use crate::rascal::{Under, executor_caching};
 use crate::store::Where;
 
+/// The exit codes of `whizbang try`.
+pub const EXIT_CODES: &str = "Exit codes:
+  0  the tool read the pair: its runs and what it measured are printed
+  1  nothing ran, or there is no read (align refused the pair or did not register it, or the
+     tool did not complete): the runs it made are printed, then why, each on a line
+  2  the command line was not understood
+  3  what was to be printed could not be written
+  101  the command itself failed (a panic outside an action): one fixed line is printed";
+
 #[derive(ClapArgs)]
 pub struct Args {
     /// The tool: change_map, edge_similarity, or a tool file the config lists under

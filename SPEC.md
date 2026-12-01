@@ -850,6 +850,20 @@ whizbang rascal grow --mask <identity> --px <n> [--down-px <n>] --store <dir>
                                        # the first operation, and the first command that
                                        # runs an action (docs/reference/tools/grow.md)
 whizbang squint check <use-case> …
+whizbang squint check run --images <identity>... [--use-case <name>] [--job <json>]
+                    [--tools <names>] [--judge <name>] [--details none|first]
+                    [--detail <tools>] [--projection full|visual_only]
+                    [--second-look off|on|strict] [--submission v1|v2|v3]
+                    [--methods <tool:method>] [--max-output-tokens <n>] --store <dir> …
+                                       # `check` itself, a root run of the action under
+                                       # its own settings (default use case `general`);
+                                       # it spends, as every judge's call does
+whizbang squint align|view|details|resize|change-map|edge-similarity …
+whizbang rascal labels --image <identity> --classes <class>... [--backend <name>] …
+                                       # every tool has a command line (the owner, on
+                                       # 2026-11-30): a flag for each argument and input
+                                       # of its descriptor, run as a root run of the action
+                                       # (docs/reference/tools/<name>.md)
 whizbang try <tool> …                  # one tool on one image or pair, no judge
 whizbang eval tool <tool> --set <set>  # rung 2
 whizbang eval run --gate <file>        # rungs 3 and 4

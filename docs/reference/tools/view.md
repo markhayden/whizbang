@@ -19,7 +19,15 @@ region of a second image when asked.
 - **Kind.** A control (`SPEC.md` section 8): every squint comparison is measured against it.
 
 It is the action `view`, which `check` offers a judge as a tool, and the library function
-`whizbang_squint::view::view`.
+`whizbang_squint::view::view`. Its command runs it by itself, as a root run of the action
+(since 2026-11-30), the box as four flags and the angles as three:
+
+```
+whizbang squint view --image <identity> [--also <identity>] (--left 0.1 --top 0.1 --right 0.6 --bottom 0.6 | --yaw -180 --pitch 0 --fov 90) --store <dir>
+```
+
+It prints the run and each crop's identity, the first image's first. A box and the angles
+together are refused before anything runs.
 
 **Arguments.** A box, or the three angles, and not both.
 

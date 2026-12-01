@@ -20,7 +20,17 @@ first image warped into the second's grid.
   Its rung 2 is the registration error on pairs with a known transform.
 
 It is a function, `whizbang_squint::align::align`, and an action that `check` calls: first,
-under `--details first`, for each pair the use case relates; and when the judge calls it.
+under `--details first`, for each pair the use case relates; and when the judge calls it. Its
+command runs it by itself, as a root run of the action (since 2026-11-30, the owner's decision
+that every tool has a command line):
+
+```
+whizbang squint align --image <identity> --against <identity> --store <dir> [--request-id <id>]
+```
+
+It prints the run and the aligned frame's identity, when the pair registers; what it found is
+in the run's diagnostic `align.json` (`whizbang runs show <run> --diagnostic
+diagnostics/align.json`).
 
 **Arguments.**
 

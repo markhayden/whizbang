@@ -2107,6 +2107,38 @@ fn try_runs_one_tool_on_a_pair_with_no_judge() {
     assert!(refused.contains("change_map, edge_similarity"), "{refused}");
 }
 
+#[test]
+fn try_with_no_read_says_its_runs_then_why_on_lines_of_their_own_and_exits_1() {
+    let (dir, root) = bare("cli-try-refused");
+    let source = imported(&dir, &root, "before");
+    // One picture as both: align refuses the pair, so there is no read (plan mE, O1-21).
+    let tried = whizbang(
+        &[
+            "try",
+            "edge_similarity",
+            "--source",
+            &source,
+            "--candidate",
+            &source,
+        ],
+        &root,
+    );
+    assert_eq!(tried.code, Some(1), "{}", tried.err);
+    assert_eq!(tried.out, "", "{}", tried.out);
+    let lines: Vec<&str> = tried.err.lines().collect();
+    assert_eq!(lines.len(), 2, "{}", tried.err);
+    assert!(
+        lines[0].starts_with("whizbang: run ") && lines[0].ends_with(" align"),
+        "{}",
+        tried.err
+    );
+    assert_eq!(
+        lines[1],
+        "no read: align: refused: image and against must be two different images"
+    );
+    assert!(!tried.err.contains("\\n"), "{}", tried.err);
+}
+
 /// A set of source-fidelity under `dir` of three items in three families, each its source
 /// and candidate from `fixtures/compare/`, labelled as given; its pictures in a folder beside.
 pub(crate) fn three_items(dir: &Path) -> (PathBuf, PathBuf) {

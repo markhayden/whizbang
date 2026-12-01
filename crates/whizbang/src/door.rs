@@ -165,6 +165,18 @@ pub fn operation_saying(
     root: Option<&Path>,
     say: Say<'_>,
 ) -> Result<String, String> {
+    let call = call_of(asked)?;
+    let (_, mut text, outputs) = completed_saying(executor, call, asked.request_id, root, say)?;
+    for output in outputs {
+        let port = printable(output.port());
+        text.push_str(&format!("{port} {}\n", output.id().0));
+    }
+    Ok(text)
+}
+
+/// The call a command asks: its action, its arguments, and each input by the identity
+/// typed under its flag; or why a text typed is no identity.
+fn call_of(asked: &OperationAsked<'_>) -> Result<Call, String> {
     let mut call = Call::new(asked.action);
     for (name, value) in &asked.arguments {
         call = call.argument(name, value.clone());
@@ -178,11 +190,21 @@ pub fn operation_saying(
         };
         call = call.input(port, ArtifactId(id));
     }
-    let (_, mut text, outputs) = completed_saying(executor, call, asked.request_id, root, say)?;
-    for output in outputs {
-        let port = printable(output.port());
-        text.push_str(&format!("{port} {}\n", output.id().0));
-    }
+    Ok(call)
+}
+
+/// Runs `check` itself through the executor, as a root run of the action and not of a use
+/// case's recipe (`whizbang squint check run`; plan mE, O1-04), and waits for it. A run that
+/// completed prints its line, then its verdict as [`check_job`] prints one, read back by
+/// `read`. Any other end is the complaint, escaped already.
+pub fn check_itself(
+    executor: &dyn Executor,
+    asked: &OperationAsked<'_>,
+    read: &ReadVerdict<'_>,
+) -> Result<String, String> {
+    let call = call_of(asked)?;
+    let (run, mut text, _) = completed(executor, call, asked.request_id)?;
+    said_verdict(&mut text, read(&run));
     Ok(text)
 }
 
@@ -197,19 +219,7 @@ pub fn recipe(
     asked: &OperationAsked<'_>,
     root: &Path,
 ) -> Result<String, String> {
-    let mut call = Call::new(asked.action);
-    for (name, value) in &asked.arguments {
-        call = call.argument(name, value.clone());
-    }
-    for (port, flag, typed) in &asked.inputs {
-        let Ok(id) = typed.parse::<Digest>() else {
-            return Err(format!(
-                "{flag} is no artifact identity: an identity is sha256: and 64 lower-case hex \
-                 digits, as `whizbang store import` prints it"
-            ));
-        };
-        call = call.input(port, ArtifactId(id));
-    }
+    let call = call_of(asked)?;
     let say: Say<'_> = &mut on_the_error_stream;
     let (run, mut text, mut outputs) =
         completed_saying(executor, call, asked.request_id, Some(root), say)?;

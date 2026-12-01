@@ -16,7 +16,11 @@ size the eye takes in at once.
 - **Kind.** A pure pixel operation offered to a judge.
 
 It is a function, `whizbang_squint::resize::resize`, and an action a judge may call through
-`check`.
+`check`. Its command runs it by itself, as a root run of the action (since 2026-11-30):
+
+```
+whizbang squint resize --image <identity> --long-edge 96 --store <dir>
+```
 
 **Arguments.**
 

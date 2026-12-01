@@ -25,6 +25,24 @@ Named by `squint check --details first --detail tiles`, by `check`'s argument `d
 `details = first`, and by a matrix arm's setting
 `details = [{ detail = "tiles", use_cases = ["reality-checks"] }]`.
 
+The action that measures details first, `details`, has a command of its own (since
+2026-11-30), a root run of the action, which runs `align` and the comparisons on a pair as
+well as the tiles of one image:
+
+```
+whizbang squint details --images <identity> --use-case reality-checks --job '<job/1 as JSON>' --details first --detail tiles --store <dir>
+```
+
+| Flag | Meaning |
+|---|---|
+| `images` (input) | The job's images, in its order: `--images` once for each |
+| `use_case` | The use case of the table whose pairs are measured |
+| `job` | The job in the contract job/1, as JSON, as a stored run holds it: its images with their roles |
+| `details` | `none`, which measures nothing and is the default, or `first` |
+| `detail` | The details measured, separated by commas: `align`, `change_map`, `edge_similarity`; or `tiles`, for a job with one image |
+
+It prints the run and each image the details made: here the four tiles, in their order.
+
 **The method.** Each tile is a little over half of each side, `[0, 0.55]` and `[0.45, 1]`, so
 neighbours overlap by a tenth of the picture and nothing on a seam is cut in two. `view` cuts
 each box at the picture's pixels and scales a cut down only when its longer side passes 1,024

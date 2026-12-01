@@ -17,8 +17,10 @@
 //! - Every flag that takes a value is written with it as one word, `--flag=value`, so a
 //!   value that begins with `-` (a prompt, a path) is never read as a flag. Every command
 //!   is parsed back by the command line's own parser before it is said.
-//! - One of rascal's operations is said by its own flags, and held to its own parse: what
-//!   the parse asks must be what the run asked, or no command is said.
+//! - One of rascal's operations, one of squint's tools (`whizbang squint align`, `view`,
+//!   `details`, `resize`, `change-map`, `edge-similarity`) or `check` itself (`whizbang
+//!   squint check run`) is said by its own flags, and held to its own parse: what the
+//!   parse asks must be what the run asked, or no command is said.
 
 use std::collections::BTreeMap;
 
@@ -369,10 +371,25 @@ fn recipe_file(asked: &Commanded, file: &std::path::Path) -> Result<Vec<String>,
     Ok(words)
 }
 
-/// One of rascal's operations by its own flags: each argument as `--<name>` (its `_` a
-/// `-`), each input as `--<port>`; then held to the command's own parse.
+/// The words of the command of an action said by its own flags: `squint <name>` for one of
+/// squint's tools, `squint check run` for `check` itself, and `rascal <name>` for any other
+/// primitive, each with its `_` a `-`.
+fn command_of(action: &str) -> Vec<String> {
+    if action == whizbang_squint::check::NAME {
+        return super::squint::CHECK_ITSELF.map(str::to_owned).to_vec();
+    }
+    let kit = match super::squint::TOOLS.contains(&action) {
+        true => "squint",
+        false => "rascal",
+    };
+    vec![kit.to_owned(), action.replace('_', "-")]
+}
+
+/// One of rascal's operations, one of squint's tools or `check` itself by its own flags:
+/// each argument as `--<name>` (its `_` a `-`), each input as `--<port>`; then held to the
+/// command's own parse.
 fn operation(asked: &Commanded) -> Result<Vec<String>, String> {
-    let mut words = vec!["rascal".to_owned(), asked.action.replace('_', "-")];
+    let mut words = command_of(&asked.action);
     for (port, id) in &asked.inputs {
         words.push(flag_value(
             format!("--{}", port.replace('_', "-")),
@@ -419,17 +436,19 @@ fn operation(asked: &Commanded) -> Result<Vec<String>, String> {
     Ok(words)
 }
 
-/// What the words of a command of one of rascal's operations ask, as its own parse reads
-/// them; none when they do not parse or are no operation's command.
+/// What the words of a command of one of rascal's operations, of one of squint's tools or
+/// of `check` itself ask, as its own parse reads them; none when they do not parse or are
+/// no such command.
 pub(crate) fn asked_by(words: &[String]) -> Option<super::rascal::Said> {
     let parsed = super::Cli::try_parse_from(
         std::iter::once("whizbang".to_owned()).chain(words.iter().cloned()),
     )
     .ok()?;
-    let super::Command::Rascal { command } = &parsed.command else {
-        return None;
-    };
-    super::rascal::operation_of(command)
+    match &parsed.command {
+        super::Command::Rascal { command } => super::rascal::operation_of(command),
+        super::Command::Squint { command } => super::squint::operation_of(command),
+        _ => None,
+    }
 }
 
 /// The words of the command that makes the run's call again, `whizbang` first; or why no
@@ -443,7 +462,7 @@ pub(crate) fn words(asked: &Commanded) -> Result<Vec<String>, String> {
         use_case(asked)?
     } else if let Some(file) = &asked.recipe_file {
         recipe_file(asked, file)?
-    } else if asked.kind == Some(Kind::Primitive) {
+    } else if asked.kind == Some(Kind::Primitive) || asked.action == whizbang_squint::check::NAME {
         operation(asked)?
     } else {
         return Err(format!("no command line runs {}", asked.action));
@@ -481,7 +500,7 @@ mod tests {
     use whizbang_core::store::Reader;
     use whizbang_core::store::fs::RealFs;
     use whizbang_serve::play::Play;
-    use whizbang_testkit::playkit::{KIND, PlayKit};
+    use whizbang_testkit::playkit::{FIXED_CLASS, KIND, PlayKit};
     use whizbang_testkit::scratch::Scratch;
 
     use super::words;
@@ -493,6 +512,8 @@ mod tests {
             "[backends.segment]\ndefault = \"local-seg\"\n\n\
              [backends.segment.local-seg]\nkind = \"{KIND}\"\nmodel = \"local-seg\"\n\
              url = \"https://segment.example.org/v1\"\n\n\
+             [backends.segment.labeller]\nkind = \"{KIND}\"\nmodel = \"{FIXED_CLASS}\"\n\
+             url = \"https://segment.example.org/v2\"\n\n\
              [backends.fill]\ndefault = \"{fill_default}\"\n\n\
              [backends.fill.cloud-fill]\nkind = \"{KIND}\"\nmodel = \"fill\"\n\
              url = \"https://fill.example.org/v1\"\n\n\
@@ -582,13 +603,18 @@ mod tests {
 
         /// A picture kept as the page's are.
         fn picture(&self, shade: u8) -> String {
+            self.picture_sized(shade, 48, 32)
+        }
+
+        /// The same, of a size.
+        fn picture_sized(&self, shade: u8, width: u32, height: u32) -> String {
             use image::ImageEncoder;
-            let rgb: Vec<u8> = (0..48 * 32)
+            let rgb: Vec<u8> = (0..width * height)
                 .flat_map(|at: u32| [shade, (at % 251) as u8, 90])
                 .collect();
             let mut png = Vec::new();
             image::codecs::png::PngEncoder::new(&mut png)
-                .write_image(&rgb, 48, 32, image::ExtendedColorType::Rgb8)
+                .write_image(&rgb, width, height, image::ExtendedColorType::Rgb8)
                 .unwrap();
             let (_, door) = self.door();
             let kept = door.picture(&png, "porch.png").unwrap();
@@ -794,6 +820,74 @@ mod tests {
         );
         let second = bench.again(&command, &first);
         bench.same_call(&first, &second);
+    }
+
+    /// A run of `action` made through the playground's door, its copied command, which
+    /// begins with `command`, run again: the same call, and the same outputs.
+    fn round_trips(bench: &Bench, action: &str, arguments: Json, command: &[&str]) {
+        let (first, said) = bench.ran(action, arguments);
+        let words: Vec<String> = serde_json::from_value(said["words"].clone()).unwrap();
+        assert_eq!(words[1..=command.len()], *command, "{said}");
+        let second = bench.again(&said, &first);
+        bench.same_call(&first, &second);
+        let outputs = |run: &RunId| -> Vec<String> {
+            let record = bench.record(run);
+            let kept = record.outputs().iter();
+            kept.map(|o| format!("{} {}", o.port, o.artifact)).collect()
+        };
+        assert_eq!(outputs(&first), outputs(&second), "{action}");
+    }
+
+    #[test]
+    fn the_command_of_a_run_of_align_or_a_comparison_is_squints_own() {
+        let bench = Bench::new("command-align");
+        let (image, against) = (bench.picture(44), bench.picture(45));
+        let pair = json!({"image": image, "against": against});
+        round_trips(&bench, "align", pair, &["squint", "align"]);
+        let pair = json!({"frame": against, "against": image});
+        round_trips(
+            &bench,
+            "change_map",
+            pair.clone(),
+            &["squint", "change-map"],
+        );
+        let edges = &["squint", "edge-similarity"];
+        round_trips(&bench, "edge_similarity", pair, edges);
+    }
+
+    #[test]
+    fn the_command_of_a_run_of_view_resize_or_details_is_squints_own() {
+        let bench = Bench::new("command-view");
+        let (picture, also) = (bench.picture(46), bench.picture(47));
+        let view = json!({"image": picture, "also": also,
+                          "left": 0.1, "top": 0.2, "right": 0.6, "bottom": 0.9});
+        round_trips(&bench, "view", view, &["squint", "view"]);
+        let large = bench.picture_sized(48, 96, 64);
+        let resize = json!({"image": large, "long_edge": 64});
+        round_trips(&bench, "resize", resize, &["squint", "resize"]);
+        let job = whizbang_squint::job::Job::shorthand("reality-checks", false, 0, None);
+        let details = json!({"images": [picture], "use_case": "reality-checks",
+                             "job": job.to_json(), "details": "first", "detail": "tiles"});
+        round_trips(&bench, "details", details, &["squint", "details"]);
+    }
+
+    #[test]
+    fn the_command_of_a_run_of_labels_or_of_check_itself_is_its_own() {
+        let bench = Bench::new("command-labels");
+        let picture = bench.picture(49);
+        let labels = json!({"image": picture, "classes": "sky", "backend": "labeller"});
+        round_trips(&bench, "labels", labels, &["rascal", "labels"]);
+        // `check` itself, under a use case of the table, with its settings: the run's
+        // judge, which the config's default chose, is named.
+        let job = whizbang_squint::job::Job::shorthand("reality-checks", false, 0, None);
+        let check = json!({"images": [picture], "use_case": "reality-checks",
+                           "job": job.to_json(), "tools": "view,resize",
+                           "second_look": "on", "submission": "v2"});
+        let (first, said) = bench.ran("check", check.clone());
+        let words: Vec<String> = serde_json::from_value(said["words"].clone()).unwrap();
+        assert!(words.contains(&"--judge=cloud-judge".to_owned()), "{said}");
+        round_trips(&bench, "check", check, &["squint", "check", "run"]);
+        drop(first);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! `whizbang rascal segment`, `select`, `grow`, `close`, `plug`, `subtract`, `feather`,
 //! `render`, `paste`, `fill`, `line`, `rect`, `stroke`, `rasterize`, `shrink`, `invert`,
 //! `cut`, `put`, `window`, `unwindow`, `apply`, `tighten`, `inspect`, `fan`, `profile`,
-//! `ramp` and `measure`, and the recipes: wiring from arguments to the door (`whizbang::door`), which
+//! `ramp`, `measure` and `labels`, and the recipes: wiring from arguments to the door (`whizbang::door`), which
 //! runs the action through the executor.
 
 use std::path::PathBuf;
@@ -15,7 +15,7 @@ use whizbang_rascal::operation::Asked;
 
 use crate::store::Where;
 
-const EXIT_CODES: &str = "Exit codes:
+pub(crate) const EXIT_CODES: &str = "Exit codes:
   0  the run completed, and its outputs are in the store
   1  nothing ran, or the run did not complete: the complaint says which, and names the run
   2  the command line was not understood
@@ -524,6 +524,10 @@ pub enum Command {
     // The last of rascal's operations (plan m3, task O5).
     #[command(about = whizbang_rascal::measure::ABOUT, after_help = EXIT_CODES)]
     Measure(Op<whizbang_rascal::measure::Args>),
+    // The fixed-class segmenter's labels (plan mE, task T2): a command of its own since
+    // plan mE's walkthroughs (O1-04).
+    #[command(about = whizbang_rascal::labels::ABOUT, after_help = EXIT_CODES)]
+    Labels(Op<whizbang_rascal::labels::Args>),
 }
 
 /// Where a recipe that takes a location works: the picture, and the location given or
@@ -580,27 +584,42 @@ impl Steps {
 #[derive(Args)]
 pub struct Op<T: Args> {
     #[command(flatten)]
-    asked: T,
+    pub(crate) asked: T,
     #[command(flatten)]
-    common: Common,
+    pub(crate) common: Common,
 }
 
 impl<T: Args + Asked> Op<T> {
-    fn run(&self, recovery: Recovery, platform: Option<Platform>) -> Result<String, String> {
+    pub(crate) fn run(
+        &self,
+        recovery: Recovery,
+        platform: Option<Platform>,
+    ) -> Result<String, String> {
+        self.run_using(recovery, platform, Uses::Nothing)
+    }
+
+    /// The same, for an operation that uses the backends `uses` names.
+    pub(crate) fn run_using(
+        &self,
+        recovery: Recovery,
+        platform: Option<Platform>,
+        uses: Uses<'_>,
+    ) -> Result<String, String> {
         let asked = &self.asked;
-        operation(
+        operation_using(
             &self.common,
             asked.action(),
             asked.arguments(),
             asked.inputs(),
             recovery,
             platform,
+            uses,
         )
     }
 }
 
 impl<T: Args + Asked> Op<T> {
-    fn said(&self) -> Said {
+    pub(crate) fn said(&self) -> Said {
         let asked = &self.asked;
         let inputs = (asked.inputs().into_iter())
             .map(|(port, _, id)| (port, id.to_owned()))
@@ -644,6 +663,7 @@ pub(crate) fn operation_of(command: &Command) -> Option<Said> {
         Command::Profile(op) => Some(op.said()),
         Command::Ramp(op) => Some(op.said()),
         Command::Measure(op) => Some(op.said()),
+        Command::Labels(op) => Some(op.said()),
         _ => None,
     }
 }
@@ -653,14 +673,14 @@ pub(crate) fn operation_of(command: &Command) -> Option<Said> {
 #[derive(Args)]
 pub struct Common {
     #[command(flatten)]
-    at: Where,
+    pub(crate) at: Where,
     #[command(flatten)]
-    under: Under,
+    pub(crate) under: Under,
     /// An id for this request, of your choosing: 1 to 128 letters, digits, `_`, `-`,
     /// `.` and `:`. The same request sent again under it is answered with the run it
     /// made the first time, and nothing runs again.
     #[arg(long, value_name = "ID")]
-    request_id: Option<String>,
+    pub(crate) request_id: Option<String>,
 }
 
 /// Runs a rascal command: what to print on success, or the complaint. `platform`
@@ -1117,6 +1137,10 @@ fn run_at(
             door::recipe(&executor, &asked, common.at.root())
         }
         Command::Measure(op) => op.run(recovery, platform),
+        Command::Labels(op) => {
+            let backend = op.asked.backend.as_deref();
+            op.run_using(recovery, platform, Uses::One(Capability::Segment, backend))
+        }
     }
 }
 

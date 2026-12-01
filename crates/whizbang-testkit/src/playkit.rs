@@ -50,6 +50,9 @@ pub const KIND: &str = "playkit";
 /// The longest a held request waits for `release`, so that nothing is held for ever.
 pub const HOLD_LIMIT: Duration = Duration::from_secs(25);
 
+/// The model a playkit segmenter is given in its table to declare the feature `labels`.
+pub const FIXED_CLASS: &str = "fixed-class";
+
 /// What a request costs, in millionths of a US dollar: a fill four cents, a judge's turn
 /// a fifth of a cent; a segmenter is local and free.
 pub const FILL_MICROS: u64 = 40_000;
@@ -250,6 +253,17 @@ impl Kind for Making {
         let backend = table.backend();
         let model = ModelIdentity::new(KIND, backend.model().unwrap_or(table.name()), "1");
         let (features, micros): (Vec<&str>, u64) = match table.capability() {
+            // A segmenter whose model is `fixed-class` declares `labels` too, as a
+            // fixed-class one does, so that `labels` can be run over it.
+            Capability::Segment if backend.model() == Some(FIXED_CLASS) => (
+                vec![
+                    feature::PHRASE,
+                    feature::POINT,
+                    feature::BOX,
+                    feature::LABELS,
+                ],
+                0,
+            ),
             Capability::Segment => (vec![feature::PHRASE, feature::POINT, feature::BOX], 0),
             Capability::Fill => (vec![feature::PROMPT], FILL_MICROS),
             Capability::Judge => (vec![feature::IMAGE, feature::TOOL], JUDGE_MICROS),

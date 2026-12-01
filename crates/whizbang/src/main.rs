@@ -24,6 +24,8 @@ pub(crate) mod spend;
 mod spending;
 pub(crate) mod squint;
 pub(crate) mod store;
+#[cfg(test)]
+mod tool_commands;
 pub(crate) mod tool_try;
 
 use std::process::ExitCode;
@@ -89,8 +91,8 @@ enum Command {
         #[command(subcommand)]
         command: rascal::Command,
     },
-    /// Squint: having a judge check images under a use case, as an action against a
-    /// store.
+    /// Squint: having a judge check images under a use case, and each of its tools, as
+    /// an action against a store.
     Squint {
         #[command(subcommand)]
         command: squint::Command,
@@ -130,7 +132,7 @@ enum Command {
     /// Try a tool on one pair, with no judge: the candidate registered onto the source by
     /// align, then the tool on the source and the aligned frame. Prints the two runs and
     /// what the tool measured.
-    #[command(name = "try")]
+    #[command(name = "try", after_help = tool_try::EXIT_CODES)]
     Try(tool_try::Args),
     /// Serve: the MCP server over stdio, for a local agent. Each action is a tool; a
     /// call runs through admission, spend and the egress gate as the command line's
@@ -330,9 +332,11 @@ where
                 Err(complaint) => complain(&complaint),
             }
         }
+        // A read that gave nothing says the runs it made, then why, each on a line of its
+        // own (plan mE, O1-21).
         Command::Try(args) => match tool_try::run(&args) {
             Ok(text) => emit(text.as_bytes()),
-            Err(complaint) => complain(&complaint),
+            Err(complaint) => complain_in_lines(&complaint),
         },
         Command::Eval { command } => match eval::run(&command) {
             Ok(text) => emit(text.as_bytes()),

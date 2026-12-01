@@ -292,6 +292,46 @@ fn text_of_name(name: &str) -> String {
     serde_json::Value::String(name.to_owned()).to_string()
 }
 
+/// What `whizbang rascal labels` says it does.
+pub const ABOUT: &str = "Ask a fixed-class segmenter which pixels of a picture it labels with each class \
+named: one mask for each class some pixel has, in the order the classes are named, committed to the \
+store, and each mask's identity printed. Each class's confidence and count of pixels are in the \
+run's diagnostic labels.txt (`whizbang runs show <run> --diagnostic diagnostics/labels.txt`).";
+
+/// What `whizbang rascal labels` takes beside what every operation's command does.
+#[derive(clap::Args, Debug)]
+pub struct Args {
+    /// The picture to label, by its identity in the store.
+    #[arg(long)]
+    pub image: String,
+    /// A class to ask, one of the segmenter's own: once for each, 1 to 255 of them, none
+    /// twice. A value of several lines is a class a line, as the action takes them.
+    #[arg(long = "classes", value_name = "CLASS", required = true)]
+    pub classes: Vec<String>,
+    /// The segmenter, by its name in the config's `[backends.segment]` tables. With none,
+    /// the config's default for segment answers. It must declare `phrase` and `labels`.
+    #[arg(long, value_name = "NAME")]
+    pub backend: Option<String>,
+}
+
+impl crate::operation::Asked for Args {
+    fn action(&self) -> &'static str {
+        NAME
+    }
+
+    fn arguments(&self) -> Vec<(&'static str, Value)> {
+        let mut arguments = vec![("classes", Value::Text(self.classes.join("\n")))];
+        if let Some(backend) = &self.backend {
+            arguments.push(("backend", Value::text(backend)));
+        }
+        arguments
+    }
+
+    fn inputs(&self) -> Vec<(&'static str, &'static str, &str)> {
+        vec![("image", "--image", self.image.as_str())]
+    }
+}
+
 /// Registers the action.
 pub fn register(
     registry: &mut whizbang_core::contract::Registry,
