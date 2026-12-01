@@ -65,6 +65,9 @@ describe("the form", () => {
     expect(whyNotRun(TASK, values, { ready: false, missing: [{ capability: "fill", kind: "no_key", why: "the filler needs FAL_KEY in your env file" }] }, false)).toBe("The filler needs FAL_KEY in your env file.");
     expect(whyNotRun(TASK, values, { ready: false, refused: true, why: "no such picture" }, false)).toBe("no such picture");
     expect(whyNotRun(TASK, values, { ready: true, handle: "h" }, false)).toBeNull();
+    // A value a field does not take is said in the field's own words, before all else.
+    expect(whyNotRun(TASK, values, { ready: true, handle: "h" }, false, { prompt: "At least 64." })).toBe("At least 64.");
+    expect(whyNotRun(TASK, {}, null, true, { prompt: "At least 64." })).toBe("At least 64.");
   });
 
   it("lays out each need's bound for the plan block", () => {

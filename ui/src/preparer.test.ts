@@ -56,4 +56,32 @@ describe("the preparer", () => {
     preparer.change("t", {});
     expect(clock.pending).toHaveLength(0);
   });
+
+  it("drops an answer that comes back after a change, before the changed call is sent (finding O1-33)", async () => {
+    const clock = timers();
+    const answers: Array<{ handle: string | undefined; args: Record<string, unknown> }> = [];
+    const busy: boolean[] = [];
+    const resolvers: Array<(answer: Prepared) => void> = [];
+    const preparer = createPreparer({
+      prepare: () => new Promise<Prepared>((resolve) => resolvers.push(resolve)),
+      onAnswer: (answer, call) => answers.push({ handle: answer.handle ?? undefined, args: call.args }),
+      onError: () => undefined,
+      onBusy: (now) => busy.push(now),
+      timers: clock,
+    });
+    preparer.change("t", { a: 1 });
+    clock.fire();
+    preparer.change("t", { a: 2 });
+    resolvers[0]!({ ready: true, handle: "old" });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(answers).toEqual([]);
+    expect(busy.at(-1)).toBe(true);
+    clock.fire();
+    resolvers[1]!({ ready: true, handle: "new" });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(answers).toEqual([{ handle: "new", args: { a: 2 } }]);
+    expect(busy.at(-1)).toBe(false);
+  });
 });

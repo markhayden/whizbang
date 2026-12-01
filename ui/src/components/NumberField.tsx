@@ -15,6 +15,13 @@ export interface NumberFieldProps {
   error?: string;
   disabled?: boolean;
   onInput?: (value: number | null) => void;
+  /**
+   * What the field says of the text typed into it, on every change: why it is not a value
+   * this field takes, or undefined when it is one. A value the field does not take is not
+   * passed to `onInput`, so the form holds the last one it took; this tells the form the
+   * field shows something else, and Run must wait (finding O1-33).
+   */
+  onInvalid?: (error: string | undefined) => void;
 }
 
 /** What a typed number says, or why it is not one this field takes. */
@@ -57,6 +64,7 @@ export function NumberField(props: NumberFieldProps) {
           setText(next);
           const read = readNumber(next, Boolean(props.integer), props.min, props.max);
           setTyped(read.error);
+          props.onInvalid?.(read.error);
           if (!read.error) props.onInput?.(read.value);
         }}
       />

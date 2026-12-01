@@ -1,7 +1,7 @@
 // Running a task from the workspace and following it (plan m5, task W1; SPEC.md section 7,
 // "Run both tools", row 1 of the plan's acceptance table).
 import { expect, test } from "./fixtures";
-import { api, file, give, openAt, runOf, runWhenReady, script } from "./play";
+import { api, file, give, openAt, picture, runOf, runWhenReady, script } from "./play";
 
 /** The five use cases of squint, each a task of its own. */
 const USE_CASES = ["source-fidelity", "reference-consistency", "reality-checks", "brief-compliance", "product-fidelity"];
@@ -94,6 +94,30 @@ test("each of the five squint use cases runs from its form", async ({ page, cont
   } finally {
     await other.close();
   }
+});
+
+test("a value the field does not take keeps Run off, and what runs is the value shown (finding O1-33)", async ({ page, host }) => {
+  const starts: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === "/api/runs") starts.push(request.postData() ?? "");
+  });
+  await openAt(page, host, "#/k/squint/resize");
+  await give(page, "image", { name: "wide.png", mimeType: "image/png", buffer: picture(71, 1024, 512) });
+  const edge = page.locator("#field-long_edge");
+  const run = page.locator(".workspace__run .button--primary");
+  await edge.fill("256");
+  await expect(run).toBeEnabled();
+  // 32 is under the least the field takes: Run goes off at once, saying so, and nothing is sent.
+  await edge.fill("32");
+  await expect(page.locator(".field:has(#field-long_edge)")).toContainText("At least 64.");
+  await expect(run).toBeDisabled();
+  await page.keyboard.press("ControlOrMeta+Enter");
+  expect(starts).toEqual([]);
+  // A value it takes, and Run pressed as soon as it can be: the run is of that value.
+  await edge.fill("128");
+  await runWhenReady(page);
+  expect(starts).toHaveLength(1);
+  expect(JSON.parse(starts[0]!).arguments.long_edge).toBe(128);
 });
 
 test("stop ends the run as cancelled and nothing is committed", async ({ page, request, host }) => {

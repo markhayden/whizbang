@@ -167,8 +167,16 @@ export function planNeeds(prepared: Prepared | null, backends: HelloBackend[] = 
   }));
 }
 
-/** Why Run cannot be pressed now, in words; null when it can. */
-export function whyNotRun(task: Task | undefined, values: Values, prepared: Prepared | null, preparing: boolean): string | null {
+/**
+ * Why Run cannot be pressed now, in words; null when it can. `prepared` is the preparation
+ * of exactly the call the values on screen make, or null when there is none yet: one of an
+ * earlier call is never passed. `invalid` holds, by field name, what a field says of a value
+ * typed into it that it does not take ("At least 64."): such a value is not in `values`, so
+ * the call would not be the one shown, and it never runs (finding O1-33).
+ */
+export function whyNotRun(task: Task | undefined, values: Values, prepared: Prepared | null, preparing: boolean, invalid: Record<string, string> = {}): string | null {
+  const wrong = fieldsOf(task).find((field) => invalid[field.name]);
+  if (wrong) return invalid[wrong.name] ?? null;
   const empty = unfilled(task, values);
   if (empty.length > 0) return `Give ${empty.join(", ")}.`;
   if (preparing || !prepared) return "Preparing…";

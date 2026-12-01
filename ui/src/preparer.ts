@@ -1,10 +1,21 @@
 // Preparing on every change (plan m5, task W1, item 5): a change waits 300 ms for the next,
-// so typing prepares once; and an answer to an older preparation than the newest sent is
-// dropped, so what the page shows is always what it last asked.
+// so typing prepares once; and an answer to an older preparation than the newest asked for
+// is dropped, so what the page shows is always what it last asked.
+//
+// A change makes every preparation already out old at once, before its own is sent: an
+// answer that comes back while the new call waits out the pause is of the call before, and
+// is dropped (finding O1-33). Each answer names the call it is of, so the page can hold it
+// against the values it shows rather than trust that it is the newest.
 import type { Prepared } from "./api";
 
 /** How long a change waits for the next before the call is prepared. */
 export const PREPARE_DEBOUNCE_MS = 300;
+
+/** The call a preparation is of: what was sent to prepare. */
+export interface PreparedFor {
+  action: string;
+  args: Record<string, unknown>;
+}
 
 export interface Preparer {
   /** The call changed: prepare it once no further change comes for the debounce. */
@@ -16,13 +27,18 @@ export interface Preparer {
 
 export interface PreparerOptions {
   prepare: (action: string, args: Record<string, unknown>) => Promise<Prepared>;
-  /** The answer to the newest preparation sent, and only that one. */
-  onAnswer: (answer: Prepared) => void;
+  /** The answer to the newest call asked for, and only that one, with the call it is of. */
+  onAnswer: (answer: Prepared, call: PreparedFor) => void;
   onError: (error: unknown) => void;
   /** Whether a preparation is waiting or out: the plan block is shown as stale meanwhile. */
   onBusy: (busy: boolean) => void;
   delay?: number;
   timers?: { set: (run: () => void, ms: number) => unknown; clear: (timer: unknown) => void };
+}
+
+/** The key a call is held by: the same action and arguments, the same key. */
+export function callKey(action: string, args: Record<string, unknown>): string {
+  return JSON.stringify([action, args]);
 }
 
 export function createPreparer(options: PreparerOptions): Preparer {
@@ -32,40 +48,46 @@ export function createPreparer(options: PreparerOptions): Preparer {
     clear: (timer: unknown) => clearTimeout(timer as ReturnType<typeof setTimeout>),
   };
   let timer: unknown;
-  let sent = 0;
+  // The newest call asked for: a change, a prepare now, or a stop moves it on, and only an
+  // answer to a call sent under the newest is taken.
+  let asked = 0;
   let stopped = false;
   const send = (action: string, args: Record<string, unknown>) => {
     timer = undefined;
-    sent += 1;
-    const mine = sent;
+    const mine = asked;
     options.prepare(action, args).then(
       (answer) => {
-        if (stopped || mine !== sent) return;
+        if (stopped || mine !== asked) return;
         options.onBusy(false);
-        options.onAnswer(answer);
+        options.onAnswer(answer, { action, args });
       },
       (error: unknown) => {
-        if (stopped || mine !== sent) return;
+        if (stopped || mine !== asked) return;
         options.onBusy(false);
         options.onError(error);
       },
     );
   };
+  const ask = () => {
+    asked += 1;
+    if (timer !== undefined) timers.clear(timer);
+    timer = undefined;
+    options.onBusy(true);
+  };
   return {
     change: (action, args) => {
       if (stopped) return;
-      if (timer !== undefined) timers.clear(timer);
-      options.onBusy(true);
+      ask();
       timer = timers.set(() => send(action, args), delay);
     },
     now: (action, args) => {
       if (stopped) return;
-      if (timer !== undefined) timers.clear(timer);
-      options.onBusy(true);
+      ask();
       send(action, args);
     },
     stop: () => {
       stopped = true;
+      asked += 1;
       if (timer !== undefined) timers.clear(timer);
     },
   };

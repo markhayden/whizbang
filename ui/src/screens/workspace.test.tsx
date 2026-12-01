@@ -145,7 +145,113 @@ describe("the workspace", () => {
     click(view.get(".button--primary"));
     await later(0);
     expect(view.get("[role=alert]").textContent).toContain("prepared again");
+    expect(view.get("[role=alert]").textContent).toContain("Nothing ran.");
     expect(made.prepare).toHaveBeenCalledTimes(2);
+    expect(made.prepare).toHaveBeenLastCalledWith("remove_prompt", { attempts: 3, filler: "cloud-fill", prompt: "hose" });
+    view.unmount();
+  });
+
+  // Finding O1-33: a value a number field does not take is never sent, and Run never sends
+  // the preparation of the value before it.
+  const RESIZE: Hello = {
+    version: "0.1.0",
+    kits: [{ id: "rascal", name: "Rascal", tasks: [{ name: "resize", title: "Resize", kind: "primitive", tools: ["resize"], fields: [{ name: "long_edge", kind: "integer", min: 64, max: 8192, required: true }] }] }],
+    backends: [],
+  };
+  const runKey = () => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }));
+  };
+
+  it("keeps Run off, says the field's own words, and sends nothing while a number typed is not one the field takes", async () => {
+    const start = vi.fn(() => Promise.resolve({ run: "r-1", requestId: "x" }));
+    const made = client((args) => ({ ready: true, handle: `h-${String(args.long_edge)}`, bound: 0 }), start);
+    const view = render(<Workspace kit="rascal" task="resize" hello={RESIZE} client={made} />);
+    const run = () => view.get<HTMLButtonElement>(".button--primary");
+    const edge = () => view.get<HTMLInputElement>("#field-long_edge");
+    input(edge(), "256");
+    await later(300);
+    expect(made.prepare).toHaveBeenLastCalledWith("resize", { long_edge: 256 });
+    expect(run().disabled).toBe(false);
+    expect(view.get(".workspace__bound").textContent).toBe("free");
+    // 32 is under the field's least: the field says so, and Run goes off with its words.
+    input(edge(), "32");
+    expect(view.text()).toContain("At least 64.");
+    expect(run().disabled).toBe(true);
+    expect(view.get(".workspace__bound").textContent).toBe("");
+    run().dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    act(runKey);
+    await later(1_000);
+    expect(start).not.toHaveBeenCalled();
+    expect(made.prepare).toHaveBeenCalledTimes(1);
+    expect(run().disabled).toBe(true);
+    // A value the field takes again: it is prepared, and that is what runs.
+    input(edge(), "512");
+    expect(run().disabled).toBe(true);
+    await later(300);
+    expect(run().disabled).toBe(false);
+    click(run());
+    await later(0);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(start).toHaveBeenCalledWith({ action: "resize", arguments: { long_edge: 512 }, handle: "h-512" });
+    view.unmount();
+  });
+
+  it("goes back to the value it held and runs it only once the field shows it again", async () => {
+    const start = vi.fn(() => Promise.resolve({ run: "r-1", requestId: "x" }));
+    const made = client((args) => ({ ready: true, handle: `h-${String(args.long_edge)}`, bound: 0 }), start);
+    const view = render(<Workspace kit="rascal" task="resize" hello={RESIZE} client={made} />);
+    const run = () => view.get<HTMLButtonElement>(".button--primary");
+    input(view.get<HTMLInputElement>("#field-long_edge"), "256");
+    await later(300);
+    input(view.get<HTMLInputElement>("#field-long_edge"), "abc");
+    expect(run().disabled).toBe(true);
+    expect(view.text()).toContain("Type a number.");
+    input(view.get<HTMLInputElement>("#field-long_edge"), "256");
+    expect(run().disabled).toBe(false);
+    click(run());
+    await later(0);
+    expect(start).toHaveBeenCalledWith({ action: "resize", arguments: { long_edge: 256 }, handle: "h-256" });
+    view.unmount();
+  });
+
+  it("never runs an answer that came back after the call changed, when Run is pressed at once", async () => {
+    const start = vi.fn(() => Promise.resolve({ run: "r-1", requestId: "x" }));
+    const answers: Array<{ args: Record<string, unknown>; answer: (prepared: Prepared) => void }> = [];
+    const made = {
+      ...client(() => ({ ready: false }), start),
+      prepare: vi.fn((_: string, args: Record<string, unknown>) => new Promise<Prepared>((answer) => answers.push({ args, answer }))),
+    } as unknown as Client;
+    const view = render(<Workspace kit="rascal" task="resize" hello={RESIZE} client={made} />);
+    const run = () => view.get<HTMLButtonElement>(".button--primary");
+    input(view.get<HTMLInputElement>("#field-long_edge"), "256");
+    await later(300);
+    expect(answers.map((one) => one.args)).toEqual([{ long_edge: 256 }]);
+    // The edit comes while 256 is being prepared, and 256's answer comes back inside the
+    // pause before 512 is asked for: it is of another call, and Run stays off.
+    input(view.get<HTMLInputElement>("#field-long_edge"), "512");
+    await act(async () => {
+      answers[0]!.answer({ ready: true, handle: "h-256", bound: 0 });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(run().disabled).toBe(true);
+    expect(run().getAttribute("aria-busy") === "true" || view.text().includes("Preparing…")).toBe(true);
+    click(run());
+    act(runKey);
+    await later(0);
+    expect(start).not.toHaveBeenCalled();
+    await later(300);
+    expect(answers.map((one) => one.args)).toEqual([{ long_edge: 256 }, { long_edge: 512 }]);
+    await act(async () => {
+      answers[1]!.answer({ ready: true, handle: "h-512", bound: 0 });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(run().disabled).toBe(false);
+    click(run());
+    await later(0);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(start).toHaveBeenCalledWith({ action: "resize", arguments: { long_edge: 512 }, handle: "h-512" });
     view.unmount();
   });
 
