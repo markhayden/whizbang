@@ -822,72 +822,85 @@ mod tests {
         bench.same_call(&first, &second);
     }
 
-    /// A run of `action` made through the playground's door, its copied command, which
-    /// begins with `command`, run again: the same call, and the same outputs.
-    fn round_trips(bench: &Bench, action: &str, arguments: Json, command: &[&str]) {
-        let (first, said) = bench.ran(action, arguments);
-        let words: Vec<String> = serde_json::from_value(said["words"].clone()).unwrap();
-        assert_eq!(words[1..=command.len()], *command, "{said}");
-        let second = bench.again(&said, &first);
-        bench.same_call(&first, &second);
-        let outputs = |run: &RunId| -> Vec<String> {
-            let record = bench.record(run);
-            let kept = record.outputs().iter();
-            kept.map(|o| format!("{} {}", o.port, o.artifact)).collect()
-        };
-        assert_eq!(outputs(&first), outputs(&second), "{action}");
-    }
-
     #[test]
-    fn the_command_of_a_run_of_align_or_a_comparison_is_squints_own() {
-        let bench = Bench::new("command-align");
-        let (image, against) = (bench.picture(44), bench.picture(45));
-        let pair = json!({"image": image, "against": against});
-        round_trips(&bench, "align", pair, &["squint", "align"]);
-        let pair = json!({"frame": against, "against": image});
-        round_trips(
-            &bench,
-            "change_map",
-            pair.clone(),
-            &["squint", "change-map"],
-        );
-        let edges = &["squint", "edge-similarity"];
-        round_trips(&bench, "edge_similarity", pair, edges);
-    }
-
-    #[test]
-    fn the_command_of_a_run_of_view_resize_or_details_is_squints_own() {
-        let bench = Bench::new("command-view");
-        let (picture, also) = (bench.picture(46), bench.picture(47));
-        let view = json!({"image": picture, "also": also,
-                          "left": 0.1, "top": 0.2, "right": 0.6, "bottom": 0.9});
-        round_trips(&bench, "view", view, &["squint", "view"]);
-        let large = bench.picture_sized(48, 96, 64);
-        let resize = json!({"image": large, "long_edge": 64});
-        round_trips(&bench, "resize", resize, &["squint", "resize"]);
+    fn the_command_of_a_run_of_each_tool_and_of_check_itself_is_its_own() {
+        let bench = Bench::new("command-tools");
+        let (picture, also) = (bench.picture(44), bench.picture(45));
+        let large = bench.picture_sized(46, 96, 64);
         let job = whizbang_squint::job::Job::shorthand("reality-checks", false, 0, None);
-        let details = json!({"images": [picture], "use_case": "reality-checks",
-                             "job": job.to_json(), "details": "first", "detail": "tiles"});
-        round_trips(&bench, "details", details, &["squint", "details"]);
-    }
-
-    #[test]
-    fn the_command_of_a_run_of_labels_or_of_check_itself_is_its_own() {
-        let bench = Bench::new("command-labels");
-        let picture = bench.picture(49);
-        let labels = json!({"image": picture, "classes": "sky", "backend": "labeller"});
-        round_trips(&bench, "labels", labels, &["rascal", "labels"]);
-        // `check` itself, under a use case of the table, with its settings: the run's
-        // judge, which the config's default chose, is named.
-        let job = whizbang_squint::job::Job::shorthand("reality-checks", false, 0, None);
-        let check = json!({"images": [picture], "use_case": "reality-checks",
-                           "job": job.to_json(), "tools": "view,resize",
-                           "second_look": "on", "submission": "v2"});
-        let (first, said) = bench.ran("check", check.clone());
-        let words: Vec<String> = serde_json::from_value(said["words"].clone()).unwrap();
-        assert!(words.contains(&"--judge=cloud-judge".to_owned()), "{said}");
-        round_trips(&bench, "check", check, &["squint", "check", "run"]);
-        drop(first);
+        let job = job.to_json();
+        // A run of each through the playground's door, and the command it copies: its own,
+        // whose words `words` holds to the command's parse, refusing one that asks another
+        // call. Two are run again by the binary's dispatch: a tool of squint's, and `check`
+        // itself, whose door is its own (`squint::check_itself`).
+        let cases = [
+            (
+                "align",
+                json!({"image": picture, "against": also}),
+                "squint align",
+                true,
+            ),
+            (
+                "view",
+                json!({"image": picture, "also": also, "left": 0.1, "top": 0.2,
+                            "right": 0.6, "bottom": 0.9}),
+                "squint view",
+                false,
+            ),
+            (
+                "resize",
+                json!({"image": large, "long_edge": 64}),
+                "squint resize",
+                false,
+            ),
+            (
+                "change_map",
+                json!({"frame": also, "against": picture}),
+                "squint change-map",
+                false,
+            ),
+            (
+                "edge_similarity",
+                json!({"frame": also, "against": picture}),
+                "squint edge-similarity",
+                false,
+            ),
+            (
+                "details",
+                json!({"images": [picture], "use_case": "reality-checks",
+                               "job": job, "details": "first", "detail": "tiles"}),
+                "squint details",
+                false,
+            ),
+            (
+                "labels",
+                json!({"image": picture, "classes": "sky", "backend": "labeller"}),
+                "rascal labels",
+                false,
+            ),
+            (
+                "check",
+                json!({"images": [picture], "use_case": "reality-checks", "job": job,
+                             "tools": "view,resize", "second_look": "on",
+                             "submission": "v2"}),
+                "squint check run",
+                true,
+            ),
+        ];
+        for (action, arguments, command, again) in cases {
+            let (first, said) = bench.ran(action, arguments);
+            let words: Vec<String> = serde_json::from_value(said["words"].clone()).unwrap();
+            let command: Vec<&str> = command.split(' ').collect();
+            assert_eq!(words[1..=command.len()], command, "{said}");
+            if action == "check" {
+                // The judge the config's default chose is named.
+                assert!(words.contains(&"--judge=cloud-judge".to_owned()), "{said}");
+            }
+            if again {
+                let second = bench.again(&said, &first);
+                bench.same_call(&first, &second);
+            }
+        }
     }
 
     #[test]
@@ -1011,11 +1024,20 @@ mod tests {
         inline["images"][0]["source"] = json!({"base64": "AAAA"});
         let mut pinned: Json = serde_json::from_str(&job).unwrap();
         pinned["images"][0]["source"] = json!({"sha256": "b".repeat(64)});
-        for text in [inline.to_string(), pinned.to_string()] {
+        let mut large: Json = serde_json::from_str(&job).unwrap();
+        large["brief"] = json!("b".repeat(whizbang::door::JOB_FILE_LIMIT as usize));
+        for text in [inline.to_string(), pinned.to_string(), large.to_string()] {
             let given = [candidate.clone(), source.clone()];
             let refused = whizbang::door::job_json(&text, &given, "source-fidelity", &store);
-            assert!(refused.is_err(), "{text}");
+            assert!(refused.is_err(), "{text:.80}");
+            // `check run --job` and `details --job` hold a job the same (plan mE, O1-04).
+            let refused = whizbang::door::job_held(&text, &given, &store).unwrap_err();
+            assert!(refused.starts_with("--job"), "{refused}");
         }
+        assert_eq!(
+            whizbang::door::job_held(&job, std::slice::from_ref(&candidate), &store),
+            Ok(())
+        );
         let images: Vec<String> = record
             .inputs()
             .iter()

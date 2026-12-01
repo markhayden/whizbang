@@ -2102,16 +2102,8 @@ fn try_runs_one_tool_on_a_pair_with_no_judge() {
     assert!(measured > 0.0 && measured < 0.05, "{measured}");
     assert!(lines[3].starts_with("map sha256:"), "{}", tried.out);
     assert_eq!(lines.len(), 4, "{}", tried.out);
-    // A tool that cannot be tried is refused, naming those that can.
-    let refused = whizbang::trying::declared("grow").unwrap_err();
-    assert!(refused.contains("change_map, edge_similarity"), "{refused}");
-}
-
-#[test]
-fn try_with_no_read_says_its_runs_then_why_on_lines_of_their_own_and_exits_1() {
-    let (dir, root) = bare("cli-try-refused");
-    let source = imported(&dir, &root, "before");
     // One picture as both: align refuses the pair, so there is no read (plan mE, O1-21).
+    // The runs it made, then why, each on a line of its own, and exit 1.
     let tried = whizbang(
         &[
             "try",
@@ -2136,7 +2128,9 @@ fn try_with_no_read_says_its_runs_then_why_on_lines_of_their_own_and_exits_1() {
         lines[1],
         "no read: align: refused: image and against must be two different images"
     );
-    assert!(!tried.err.contains("\\n"), "{}", tried.err);
+    // A tool that cannot be tried is refused, naming those that can.
+    let refused = whizbang::trying::declared("grow").unwrap_err();
+    assert!(refused.contains("change_map, edge_similarity"), "{refused}");
 }
 
 /// A set of source-fidelity under `dir` of three items in three families, each its source

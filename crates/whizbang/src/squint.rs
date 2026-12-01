@@ -227,7 +227,8 @@ pub enum Itself {
     /// run. Its own use case is `general`, where no checklist is given and the second look
     /// does not apply; --use-case names one of the table's, whose job --job then gives.
     /// It spends: the run is admitted against the store's allowance and the config's cap
-    /// of one call, as every judge's call is.
+    /// of one call, as every judge's call is. Every flag, --store and the files among them,
+    /// goes after `run`; --images is given once for each image.
     #[command(after_help = EXIT_CODES)]
     Run(Box<Op<CheckArgs>>),
 }
@@ -338,7 +339,8 @@ pub struct DetailsArgs {
     #[arg(long, value_name = "USE_CASE", value_parser = whizbang_squint::use_case::NAMES)]
     use_case: String,
     /// The job in the contract job/1, as JSON, as a stored run holds it: its images in the
-    /// order of --images, with their roles.
+    /// order of --images, with their roles. Held as `squint check --job-json` holds one: at
+    /// most 1 MiB, no picture inline, and a pinned SHA-256 the file the store imported.
     #[arg(long, value_name = "JSON")]
     job: String,
     /// `none`, which measures nothing and is the default, or `first`.
@@ -469,7 +471,7 @@ impl Asked for EdgeSimilarityArgs {
 #[derive(Args, Debug)]
 pub struct CheckArgs {
     /// The images the judge is shown and may look into, each by its identity in the
-    /// store, in the job's order: once for each, 1 to 10.
+    /// store, in the job's order: --images once for each image, 1 to 10.
     #[arg(long = "images", value_name = "ID", required = true)]
     images: Vec<String>,
     /// `general`, the default, where no checklist is given; or a use case of the table:
@@ -479,7 +481,8 @@ pub struct CheckArgs {
     use_case: Option<String>,
     /// Under a use case of the table, the job in the contract job/1, as JSON, as a stored
     /// run holds it: its brief, its requirements, and its images in the order of
-    /// --images, with their roles.
+    /// --images, with their roles. Held as `squint check --job-json` holds one: at most 1
+    /// MiB, no picture inline, and a pinned SHA-256 the file the store imported.
     #[arg(long, value_name = "JSON")]
     job: Option<String>,
     /// The evidence tools the judge may call, by name, separated by commas: view when not
@@ -516,7 +519,9 @@ pub struct CheckArgs {
     /// frozen for the run.
     #[arg(long, value_name = "TOOL:METHOD")]
     methods: Option<String>,
-    /// The output tokens asked of each of the judge's turns: 1024 when not given.
+    /// The output tokens asked of each of the judge's turns: the descriptor's 1024 when
+    /// not given. `squint check <use-case>` asks 2048 of each turn; give
+    /// --max-output-tokens 2048 to match it.
     #[arg(long, value_name = "N", value_parser = clap::value_parser!(i64).range(1..=1_073_741_823))]
     max_output_tokens: Option<i64>,
 }
@@ -575,19 +580,35 @@ pub(crate) fn operation_of(command: &Command) -> Option<Said> {
 /// states in its diagnostic `report`, a line each, `<name> <value> <unit>`, as `whizbang
 /// try` prints them (plan mE, O1-20: `edge_similarity` commits no image, so its
 /// measurements are all it says).
-fn measured<T: clap::Args>(printed: String, op: &Op<T>, report: &str) -> Result<String, String> {
+fn measured<T: clap::Args>(printed: String, op: &Op<T>, report: &str) -> (String, Option<String>) {
     let run = (printed.lines().next())
         .and_then(|line| line.strip_prefix("run "))
         .and_then(|rest| rest.split(' ').next())
-        .and_then(|run| whizbang_core::contract::RunId::parse(run).ok())
-        .ok_or_else(|| format!("{printed}names no run whose measurements can be read"))?;
-    let bytes = door::diagnostic(op.common.at.root(), &run, report)?;
-    let mut text = printed;
-    for (name, value, unit) in whizbang::trying::measurements(&bytes)? {
-        let (name, unit) = (door::printable(&name), door::printable(&unit));
-        text.push_str(&format!("{name} {value} {unit}\n"));
+        .and_then(|run| whizbang_core::contract::RunId::parse(run).ok());
+    let Some(run) = run else {
+        return (
+            printed,
+            Some("the output names no run whose measurements can be read".to_owned()),
+        );
+    };
+    // The run completed and its outputs are in the store: a failure to read what it
+    // measured is said after the run's lines.
+    let read = door::diagnostic(op.common.at.root(), &run, report)
+        .and_then(|bytes| whizbang::trying::measurements(&bytes));
+    match read {
+        Ok(measurements) => {
+            let mut text = printed;
+            for (name, value, unit) in measurements {
+                let (name, unit) = (door::printable(&name), door::printable(&unit));
+                text.push_str(&format!("{name} {value} {unit}\n"));
+            }
+            (text, None)
+        }
+        Err(why) => (
+            printed,
+            Some(format!("its measurements cannot be read: {why}")),
+        ),
     }
-    Ok(text)
 }
 
 /// Runs `check` itself: a root run of the action, under the judge it names or the config's
@@ -599,6 +620,10 @@ fn check_itself(
 ) -> Result<String, String> {
     let common = &op.common;
     let root = common.at.root().to_path_buf();
+    // A job is held as `--job-json` holds one, before the config or a judge is looked at.
+    if let Some(job) = &op.asked.job {
+        door::job_held(job, &op.asked.images, &root)?;
+    }
     let uses = Uses::One(Capability::Judge, op.asked.judge.as_deref());
     let (executor, _) = executor_caching(&common.at, &common.under, recovery, platform, uses)?;
     let asked = OperationAsked {
@@ -612,15 +637,34 @@ fn check_itself(
 }
 
 /// Runs a squint command: what to print on success, or the complaint.
-pub fn run(command: &Command, platform: Platform) -> Result<String, String> {
-    run_at(command, whizbang::wiring::recovery(), Some(platform))
+///
+/// A comparison whose run completed and whose measurements cannot be read gives what it
+/// printed and the complaint: the binary prints the one, then says the other and fails.
+pub fn run(command: &Command, platform: Platform) -> Result<(String, Option<String>), String> {
+    run_measuring(command, whizbang::wiring::recovery(), Some(platform))
 }
 
 /// The same, with the store recovered by this, on a machine with no data folder: what a
 /// test of this crate runs.
 #[cfg(test)]
-pub fn run_with(command: &Command, recovery: Recovery) -> Result<String, String> {
-    run_at(command, recovery, None)
+pub fn run_with(command: &Command, recovery: Recovery) -> Result<(String, Option<String>), String> {
+    run_measuring(command, recovery, None)
+}
+
+fn run_measuring(
+    command: &Command,
+    recovery: Recovery,
+    platform: Option<Platform>,
+) -> Result<(String, Option<String>), String> {
+    use whizbang_squint::compare::{CHANGE_MAP_REPORT, EDGE_SIMILARITY_REPORT};
+    match command {
+        Command::ChangeMap(op) => Ok(measured(op.run(recovery, platform)?, op, CHANGE_MAP_REPORT)),
+        Command::EdgeSimilarity(op) => {
+            let printed = op.run(recovery, platform)?;
+            Ok(measured(printed, op, EDGE_SIMILARITY_REPORT))
+        }
+        _ => run_at(command, recovery, platform).map(|text| (text, None)),
+    }
 }
 
 fn run_at(
@@ -631,20 +675,15 @@ fn run_at(
     match command {
         Command::Align(op) => op.run(recovery, platform),
         Command::View(op) => op.run(recovery, platform),
-        Command::Details(op) => op.run(recovery, platform),
+        Command::Details(op) => {
+            // Its job is held as `--job-json` holds one, before anything runs.
+            door::job_held(&op.asked.job, &op.asked.images, op.common.at.root())?;
+            op.run(recovery, platform)
+        }
         Command::Resize(op) => op.run(recovery, platform),
-        Command::ChangeMap(op) => {
-            let printed = op.run(recovery, platform)?;
-            measured(printed, op, whizbang_squint::compare::CHANGE_MAP_REPORT)
-        }
-        Command::EdgeSimilarity(op) => {
-            let printed = op.run(recovery, platform)?;
-            measured(
-                printed,
-                op,
-                whizbang_squint::compare::EDGE_SIMILARITY_REPORT,
-            )
-        }
+        // Run by `run_measuring`, which says what they measured.
+        Command::ChangeMap(op) => op.run(recovery, platform),
+        Command::EdgeSimilarity(op) => op.run(recovery, platform),
         Command::Check(case) => match &**case {
             Case {
                 itself: Some(Itself::Run(op)),

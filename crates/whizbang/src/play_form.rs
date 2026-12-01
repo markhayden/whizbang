@@ -33,6 +33,11 @@ use crate::door;
 /// The arguments a run of a recipe takes from the runner, never from a form.
 const RUNNER_ARGUMENTS: [&str; 6] = [SET, FROM, UNTIL, "recipe_digest", "cell", "measured"];
 
+/// The inputs a run of a recipe's step takes from the runner, never from a form: the images
+/// an earlier step measured, which `check` takes beside its `measured` (plan mE, O1-04; no
+/// command takes them either, so a run that filled them would have no command line).
+const RUNNER_PORTS: [&str; 1] = ["measured_images"];
+
 /// The kit a recipe that names none belongs to: rascal's runner runs a user's recipe
 /// (`whizbang rascal run`).
 pub const DEFAULT_KIT: &str = "rascal";
@@ -181,7 +186,7 @@ fn descriptor_fields(descriptor: &ActionDescriptor) -> Vec<Json> {
         })
         && descriptor.argument("query").is_some();
     for port in descriptor.inputs() {
-        if runs_from && port.name().starts_with("from_") {
+        if runs_from && port.name().starts_with("from_") || RUNNER_PORTS.contains(&port.name()) {
             continue;
         }
         let count = port.count();

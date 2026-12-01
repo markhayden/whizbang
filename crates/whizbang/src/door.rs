@@ -661,12 +661,7 @@ pub fn job_json(
     use_case: &str,
     root: &Path,
 ) -> Result<(Job, Vec<ArtifactId>), String> {
-    if text.len() as u64 > JOB_FILE_LIMIT {
-        return Err(format!(
-            "--job-json is at most {JOB_FILE_LIMIT} bytes, as a job file is"
-        ));
-    }
-    let job = Job::from_json(text).map_err(|why| format!("--job-json: {}", printable(&why)))?;
+    let job = job_read(text, "--job-json")?;
     if job.use_case != use_case {
         return Err(format!(
             "--job-json is a job of another use case than {use_case}"
@@ -684,12 +679,31 @@ pub fn job_json(
         .iter()
         .map(|id| identity("image", id))
         .collect::<Result<Vec<_>, _>>()?;
+    pictures_held(&job, &images, "--job-json", root)?;
+    Ok((job, images))
+}
+
+/// A job given as JSON under `flag`, read: at most [`JOB_FILE_LIMIT`] bytes, as a job file
+/// is, and of the contract `job/1`.
+fn job_read(text: &str, flag: &str) -> Result<Job, String> {
+    if text.len() as u64 > JOB_FILE_LIMIT {
+        return Err(format!(
+            "{flag} is at most {JOB_FILE_LIMIT} bytes, as a job file is"
+        ));
+    }
+    Job::from_json(text).map_err(|why| format!("{flag}: {}", printable(&why)))
+}
+
+/// A job's pictures held as a job file's are: none given inline, and a picture whose
+/// SHA-256 the job pins is one the store at `root` imported from a file of that SHA-256,
+/// as the identity given for it, in the job's order.
+fn pictures_held(job: &Job, images: &[ArtifactId], flag: &str, root: &Path) -> Result<(), String> {
     let mut imported = None;
-    for (image, id) in job.images.iter().zip(&images) {
+    for (image, id) in job.images.iter().zip(images) {
         let source = image.source.as_ref();
         if source.is_some_and(|source| source.base64.is_some()) {
             return Err(format!(
-                "--job-json: image {} is given inline: a picture given inline is not taken",
+                "{flag}: image {} is given inline: a picture given inline is not taken",
                 printable(&image.id)
             ));
         }
@@ -698,20 +712,45 @@ pub fn job_json(
         };
         let pinned = format!("sha256:{}", pin.trim_start_matches("sha256:"))
             .parse::<Digest>()
-            .map_err(|_| format!("--job-json: image {} pins no SHA-256", printable(&image.id)))?;
+            .map_err(|_| format!("{flag}: image {} pins no SHA-256", printable(&image.id)))?;
         if imported.is_none() {
             imported = Some(crate::import::pictures_by_file(root)?);
         }
         let held = imported.as_ref().and_then(|files| files.get(&pinned));
         if held != Some(id) {
             return Err(format!(
-                "--job-json: image {} pins a SHA-256 that is not the file the store imported \
+                "{flag}: image {} pins a SHA-256 that is not the file the store imported \
                  the picture given for it from",
                 printable(&image.id)
             ));
         }
     }
-    Ok((job, images))
+    Ok(())
+}
+
+/// A job a command gives as JSON to an action's argument `job` (`whizbang squint check run
+/// --job`, `squint details --job`; plan mE, O1-04), held as `--job-json` holds one before
+/// anything runs: at most [`JOB_FILE_LIMIT`] bytes, no picture given inline, and a pinned
+/// SHA-256 the file the store imported the picture given for it from. The images are the
+/// command's, in its order; that they fit the job is the action's to hold.
+pub fn job_held(text: &str, images: &[String], root: &Path) -> Result<(), String> {
+    let images = images
+        .iter()
+        .map(|id| identity("images", id))
+        .collect::<Result<Vec<_>, _>>()?;
+    job_held_of(text, &images, "--job", root)
+}
+
+/// [`job_held`], of images by identity, its complaints naming `named`: what the
+/// playground's door holds a job of `check`'s or `details`' form to.
+pub fn job_held_of(
+    text: &str,
+    images: &[ArtifactId],
+    named: &str,
+    root: &Path,
+) -> Result<(), String> {
+    let job = job_read(text, named)?;
+    pictures_held(&job, images, named, root)
 }
 
 /// A squint job file, read whole (`Job::from_toml`) and of the use case typed, with each
