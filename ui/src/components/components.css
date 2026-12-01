@@ -220,7 +220,8 @@
 
 /* Plan block. */
 .plan-block { display: flex; flex-direction: column; gap: var(--spacing-1-5); padding: var(--spacing-3); border-radius: var(--radius-md); background: var(--color-raised); box-shadow: var(--color-line) 0 0 0 1px inset; }
-.plan-block[aria-busy="true"] { opacity: var(--opacity-muted); }
+.plan-block[aria-busy="true"],
+.plan-block[data-unmatched="true"] { opacity: var(--opacity-muted); }
 .plan-block__row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--spacing-1) var(--spacing-3); font-size: var(--text-xs); line-height: 14px; }
 .plan-block__why { flex-basis: 100%; color: var(--color-lacquer); }
 .plan-block__name { color: var(--color-muted); }
