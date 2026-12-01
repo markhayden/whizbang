@@ -24,6 +24,8 @@ pub(crate) mod spend;
 mod spending;
 pub(crate) mod squint;
 pub(crate) mod store;
+#[cfg(test)]
+mod tool_commands;
 pub(crate) mod tool_try;
 
 use std::process::ExitCode;
@@ -89,8 +91,8 @@ enum Command {
         #[command(subcommand)]
         command: rascal::Command,
     },
-    /// Squint: having a judge check images under a use case, as an action against a
-    /// store.
+    /// Squint: having a judge check images under a use case, and each of its tools, as
+    /// an action against a store.
     Squint {
         #[command(subcommand)]
         command: squint::Command,
@@ -130,7 +132,7 @@ enum Command {
     /// Try a tool on one pair, with no judge: the candidate registered onto the source by
     /// align, then the tool on the source and the aligned frame. Prints the two runs and
     /// what the tool measured.
-    #[command(name = "try")]
+    #[command(name = "try", after_help = tool_try::EXIT_CODES)]
     Try(tool_try::Args),
     /// Serve: the MCP server over stdio, for a local agent. Each action is a tool; a
     /// call runs through admission, spend and the egress gate as the command line's
@@ -195,8 +197,11 @@ fn complain(complaint: &str) -> ExitCode {
 
 /// The same, for a complaint whose own line breaks are lines to print: the models
 /// commands', whose complaints hold no path and nothing a caller typed, and which may
-/// end with lines of a config to add. Each line goes through the escape by itself, so
-/// a character that is not printable is still escaped; the first says who speaks.
+/// end with lines of a config to add; and `try`'s with no read, its runs and then why
+/// (plan mE, O1-21), where what a caller typed is escaped already, so a line break typed
+/// inside it is no line break here. Each line goes through the
+/// escape by itself, so a character that is not printable is still escaped; the first
+/// says who speaks.
 fn complain_in_lines(complaint: &str) -> ExitCode {
     for (at, line) in complaint.lines().enumerate() {
         let speaker = if at == 0 { "whizbang: " } else { "" };
@@ -324,15 +329,22 @@ where
                 Err(complaint) => complain(&complaint),
             }
         }
+        // A comparison whose measurements cannot be read prints its run, then fails.
         Command::Squint { command } => {
             match squint::run(&command, std::sync::Arc::new(platforms_models_dir)) {
-                Ok(text) => emit(text.as_bytes()),
+                Ok((text, None)) => emit(text.as_bytes()),
+                Ok((text, Some(complaint))) => {
+                    let _ = emit(text.as_bytes());
+                    complain(&complaint)
+                }
                 Err(complaint) => complain(&complaint),
             }
         }
+        // A read that gave nothing says the runs it made, then why, each on a line of its
+        // own (plan mE, O1-21).
         Command::Try(args) => match tool_try::run(&args) {
             Ok(text) => emit(text.as_bytes()),
-            Err(complaint) => complain(&complaint),
+            Err(complaint) => complain_in_lines(&complaint),
         },
         Command::Eval { command } => match eval::run(&command) {
             Ok(text) => emit(text.as_bytes()),

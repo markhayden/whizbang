@@ -165,6 +165,18 @@ pub fn operation_saying(
     root: Option<&Path>,
     say: Say<'_>,
 ) -> Result<String, String> {
+    let call = call_of(asked)?;
+    let (_, mut text, outputs) = completed_saying(executor, call, asked.request_id, root, say)?;
+    for output in outputs {
+        let port = printable(output.port());
+        text.push_str(&format!("{port} {}\n", output.id().0));
+    }
+    Ok(text)
+}
+
+/// The call a command asks: its action, its arguments, and each input by the identity
+/// typed under its flag; or why a text typed is no identity.
+fn call_of(asked: &OperationAsked<'_>) -> Result<Call, String> {
     let mut call = Call::new(asked.action);
     for (name, value) in &asked.arguments {
         call = call.argument(name, value.clone());
@@ -178,11 +190,21 @@ pub fn operation_saying(
         };
         call = call.input(port, ArtifactId(id));
     }
-    let (_, mut text, outputs) = completed_saying(executor, call, asked.request_id, root, say)?;
-    for output in outputs {
-        let port = printable(output.port());
-        text.push_str(&format!("{port} {}\n", output.id().0));
-    }
+    Ok(call)
+}
+
+/// Runs `check` itself through the executor, as a root run of the action and not of a use
+/// case's recipe (`whizbang squint check run`; plan mE, O1-04), and waits for it. A run that
+/// completed prints its line, then its verdict as [`check_job`] prints one, read back by
+/// `read`. Any other end is the complaint, escaped already.
+pub fn check_itself(
+    executor: &dyn Executor,
+    asked: &OperationAsked<'_>,
+    read: &ReadVerdict<'_>,
+) -> Result<String, String> {
+    let call = call_of(asked)?;
+    let (run, mut text, _) = completed(executor, call, asked.request_id)?;
+    said_verdict(&mut text, read(&run));
     Ok(text)
 }
 
@@ -197,19 +219,7 @@ pub fn recipe(
     asked: &OperationAsked<'_>,
     root: &Path,
 ) -> Result<String, String> {
-    let mut call = Call::new(asked.action);
-    for (name, value) in &asked.arguments {
-        call = call.argument(name, value.clone());
-    }
-    for (port, flag, typed) in &asked.inputs {
-        let Ok(id) = typed.parse::<Digest>() else {
-            return Err(format!(
-                "{flag} is no artifact identity: an identity is sha256: and 64 lower-case hex \
-                 digits, as `whizbang store import` prints it"
-            ));
-        };
-        call = call.input(port, ArtifactId(id));
-    }
+    let call = call_of(asked)?;
     let say: Say<'_> = &mut on_the_error_stream;
     let (run, mut text, mut outputs) =
         completed_saying(executor, call, asked.request_id, Some(root), say)?;
@@ -651,12 +661,7 @@ pub fn job_json(
     use_case: &str,
     root: &Path,
 ) -> Result<(Job, Vec<ArtifactId>), String> {
-    if text.len() as u64 > JOB_FILE_LIMIT {
-        return Err(format!(
-            "--job-json is at most {JOB_FILE_LIMIT} bytes, as a job file is"
-        ));
-    }
-    let job = Job::from_json(text).map_err(|why| format!("--job-json: {}", printable(&why)))?;
+    let job = job_read(text, "--job-json")?;
     if job.use_case != use_case {
         return Err(format!(
             "--job-json is a job of another use case than {use_case}"
@@ -674,12 +679,31 @@ pub fn job_json(
         .iter()
         .map(|id| identity("image", id))
         .collect::<Result<Vec<_>, _>>()?;
+    pictures_held(&job, &images, "--job-json", root)?;
+    Ok((job, images))
+}
+
+/// A job given as JSON under `flag`, read: at most [`JOB_FILE_LIMIT`] bytes, as a job file
+/// is, and of the contract `job/1`.
+fn job_read(text: &str, flag: &str) -> Result<Job, String> {
+    if text.len() as u64 > JOB_FILE_LIMIT {
+        return Err(format!(
+            "{flag} is at most {JOB_FILE_LIMIT} bytes, as a job file is"
+        ));
+    }
+    Job::from_json(text).map_err(|why| format!("{flag}: {}", printable(&why)))
+}
+
+/// A job's pictures held as a job file's are: none given inline, and a picture whose
+/// SHA-256 the job pins is one the store at `root` imported from a file of that SHA-256,
+/// as the identity given for it, in the job's order.
+fn pictures_held(job: &Job, images: &[ArtifactId], flag: &str, root: &Path) -> Result<(), String> {
     let mut imported = None;
-    for (image, id) in job.images.iter().zip(&images) {
+    for (image, id) in job.images.iter().zip(images) {
         let source = image.source.as_ref();
         if source.is_some_and(|source| source.base64.is_some()) {
             return Err(format!(
-                "--job-json: image {} is given inline: a picture given inline is not taken",
+                "{flag}: image {} is given inline: a picture given inline is not taken",
                 printable(&image.id)
             ));
         }
@@ -688,20 +712,45 @@ pub fn job_json(
         };
         let pinned = format!("sha256:{}", pin.trim_start_matches("sha256:"))
             .parse::<Digest>()
-            .map_err(|_| format!("--job-json: image {} pins no SHA-256", printable(&image.id)))?;
+            .map_err(|_| format!("{flag}: image {} pins no SHA-256", printable(&image.id)))?;
         if imported.is_none() {
             imported = Some(crate::import::pictures_by_file(root)?);
         }
         let held = imported.as_ref().and_then(|files| files.get(&pinned));
         if held != Some(id) {
             return Err(format!(
-                "--job-json: image {} pins a SHA-256 that is not the file the store imported \
+                "{flag}: image {} pins a SHA-256 that is not the file the store imported \
                  the picture given for it from",
                 printable(&image.id)
             ));
         }
     }
-    Ok((job, images))
+    Ok(())
+}
+
+/// A job a command gives as JSON to an action's argument `job` (`whizbang squint check run
+/// --job`, `squint details --job`; plan mE, O1-04), held as `--job-json` holds one before
+/// anything runs: at most [`JOB_FILE_LIMIT`] bytes, no picture given inline, and a pinned
+/// SHA-256 the file the store imported the picture given for it from. The images are the
+/// command's, in its order; that they fit the job is the action's to hold.
+pub fn job_held(text: &str, images: &[String], root: &Path) -> Result<(), String> {
+    let images = images
+        .iter()
+        .map(|id| identity("images", id))
+        .collect::<Result<Vec<_>, _>>()?;
+    job_held_of(text, &images, "--job", root)
+}
+
+/// [`job_held`], of images by identity, its complaints naming `named`: what the
+/// playground's door holds a job of `check`'s or `details`' form to.
+pub fn job_held_of(
+    text: &str,
+    images: &[ArtifactId],
+    named: &str,
+    root: &Path,
+) -> Result<(), String> {
+    let job = job_read(text, named)?;
+    pictures_held(&job, images, named, root)
 }
 
 /// A squint job file, read whole (`Job::from_toml`) and of the use case typed, with each

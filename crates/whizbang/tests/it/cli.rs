@@ -2102,6 +2102,32 @@ fn try_runs_one_tool_on_a_pair_with_no_judge() {
     assert!(measured > 0.0 && measured < 0.05, "{measured}");
     assert!(lines[3].starts_with("map sha256:"), "{}", tried.out);
     assert_eq!(lines.len(), 4, "{}", tried.out);
+    // One picture as both: align refuses the pair, so there is no read (plan mE, O1-21).
+    // The runs it made, then why, each on a line of its own, and exit 1.
+    let tried = whizbang(
+        &[
+            "try",
+            "edge_similarity",
+            "--source",
+            &source,
+            "--candidate",
+            &source,
+        ],
+        &root,
+    );
+    assert_eq!(tried.code, Some(1), "{}", tried.err);
+    assert_eq!(tried.out, "", "{}", tried.out);
+    let lines: Vec<&str> = tried.err.lines().collect();
+    assert_eq!(lines.len(), 2, "{}", tried.err);
+    assert!(
+        lines[0].starts_with("whizbang: run ") && lines[0].ends_with(" align"),
+        "{}",
+        tried.err
+    );
+    assert_eq!(
+        lines[1],
+        "no read: align: refused: image and against must be two different images"
+    );
     // A tool that cannot be tried is refused, naming those that can.
     let refused = whizbang::trying::declared("grow").unwrap_err();
     assert!(refused.contains("change_map, edge_similarity"), "{refused}");

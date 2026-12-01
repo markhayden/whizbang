@@ -19,7 +19,17 @@ by more than one unit (`changed_fraction`).
 It is a function, `whizbang_squint::compare::change_map`, and an action that `check` runs
 first, under `--details first --detail change_map`, on the source and the frame `align`
 returned for each pair the use case relates (`align` is then run first, named or not); and
-that a judge may call when a run offers it.
+that a judge may call when a run offers it. Its command runs it by itself, as a root run of
+the action (since 2026-11-30), on two images that are in one grid already, such as a source
+and the frame `whizbang squint align` gave:
+
+```
+whizbang squint change-map --frame <identity> --against <identity> --store <dir>
+```
+
+It prints the run, the map's identity and `changed_fraction`, as the run's diagnostic
+`change_map.json` states it. It runs no `align` step; `whizbang try change_map` registers the
+pair by `align` first, then runs it.
 
 **Arguments.**
 

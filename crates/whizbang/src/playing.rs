@@ -380,7 +380,22 @@ impl Play for Playground {
                 })
                 .map(|call| (call, None));
         }
-        tools::call_of(descriptor, arguments)
+        let (call, said) = tools::call_of(descriptor, arguments)?;
+        // A job given to `check` or `details` is held as the command line holds one (plan
+        // mE, O1-04): at most 1 MiB, no picture inline, a pinned SHA-256 the store's file.
+        let held = [
+            whizbang_squint::check::NAME,
+            whizbang_squint::measured::NAME,
+        ];
+        if let (true, Some(Value::Text(job)), Some(root)) = (
+            held.contains(&descriptor.name()),
+            call.arguments().get("job"),
+            &self.root,
+        ) {
+            let images = call.inputs().get("images").cloned().unwrap_or_default();
+            crate::door::job_held_of(job, &images, "job", root)?;
+        }
+        Ok((call, said))
     }
 
     fn hello(&self) -> Map<String, Json> {

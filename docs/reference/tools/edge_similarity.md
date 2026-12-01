@@ -21,7 +21,20 @@ the weaker image's mean edge strength.
 It is a function, `whizbang_squint::compare::edge_similarity`, and an action that `check`
 runs first, under `--details first --detail edge_similarity`, on the source and the frame
 `align` returned for each pair the use case relates (`align` is then run first, named or
-not); and that a judge may call when a run offers it.
+not); and that a judge may call when a run offers it. Its command runs it by itself, as a root run of
+the action (since 2026-11-30), on two images that are in one grid already, such as a source
+and the frame `whizbang squint align` gave:
+
+```
+whizbang squint edge-similarity --frame <identity> --against <identity> --store <dir>
+```
+
+It commits no image, so a recipe file cannot run it (a recipe hands back at least one
+output): this command is its one route by itself. It prints the run, then `edge_similarity`
+and `edge_energy`, as the run's diagnostic `edge_similarity.json` states them. It runs no
+`align` step, so each of the examples below is read as the sentences give it, the unrelated
+scene's 0.004 included; `whizbang try edge_similarity` registers the pair by `align` first,
+and `align` refuses an unrelated scene.
 
 **Arguments.**
 

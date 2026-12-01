@@ -384,8 +384,10 @@ nothing, and a run with no judge ready left unchecked; `docs/results/m5-playgrou
   quoted for a POSIX shell. When the config, or a recipe file the run ran, has changed since
   the run, a line above the command says so (`: '…'`, which a shell runs as nothing), and
   the command runs what is there now. A run whose words hold a control or format character
-  other than a new line or a tab gives no command: no pasted line says it safely. Run it
-  once the playground has quit: the store takes one writer.
+  other than a new line or a tab gives no command: no pasted line says it safely. A run of
+  any tool gives its own command (`whizbang squint align …`, `whizbang rascal labels …`), and
+  a run of `check` itself `whizbang squint check run …`. Run it once the playground has
+  quit: the store takes one writer.
 
 Send to and Run again replace a draft of the same task you have not run only once you say
 so ("Replace it", or "Keep my draft").

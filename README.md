@@ -12,7 +12,11 @@ as a stdio server for agents, as an engine for a hosted app, and in a browser:
   on the Mac and a filler in the cloud; `whizbang rascal remove-checked` removes and has
   squint check the result, trying again when it fails.
 - `whizbang squint check` has a judge look at an edit through evidence tools and conclude
-  pass, fail or unsure, under five use cases.
+  pass, fail or unsure, under five use cases; `whizbang squint check run` runs `check`
+  itself under its own settings.
+- Every tool has a command of its own: `whizbang rascal <tool>` for rascal's, and
+  `whizbang squint align|view|details|resize|change-map|edge-similarity` for squint's
+  evidence tools, each with a flag for every argument its record names.
 - `whizbang serve` offers both to an agent over stdio ([docs/guides/serve.md](docs/guides/serve.md)),
   and `whizbang serve --http` to a hosted app as its engine, the engine API, with SAM 3 on a
   GPU host of your own ([docs/guides/engine-api.md](docs/guides/engine-api.md),

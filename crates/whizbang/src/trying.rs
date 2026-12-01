@@ -285,7 +285,7 @@ pub fn read_pair_with(
 }
 
 /// The measurements a run's diagnostic states: each its name, value and unit.
-fn measurements(bytes: &[u8]) -> Result<Vec<(String, f64, String)>, String> {
+pub fn measurements(bytes: &[u8]) -> Result<Vec<(String, f64, String)>, String> {
     let read: Json =
         serde_json::from_slice(bytes).map_err(|_| "the diagnostic is not JSON".to_owned())?;
     let listed = read["measurements"]
