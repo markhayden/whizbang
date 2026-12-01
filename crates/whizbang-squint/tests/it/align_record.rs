@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use whizbang_core::artifact::Image;
 use whizbang_squint::align::{self, Options};
+use whizbang_squint::evidence_pictures::aligned;
 
 use super::record::{between, replaced, time, tools};
 use super::scenes::{self, IDENTITY, Scene, similarity};
@@ -23,6 +24,8 @@ struct Examples {
     aligned: Image,
     reshaped: Image,
     reshaped_aligned: Image,
+    /// The evidence pictures of the two (finding O1-24).
+    evidence: [Vec<u8>; 2],
     said: [String; 2],
 }
 
@@ -55,7 +58,9 @@ fn examples() -> Examples {
         align::summary(&first, "candidate", "source"),
         align::summary(&second, "candidate", "source"),
     ];
+    let drawn = |found: &align::Aligned| aligned(found).unwrap().png().unwrap();
     Examples {
+        evidence: [drawn(&first), drawn(&second)],
         aligned: first.frame.unwrap().image,
         reshaped_aligned: second.frame.unwrap().image,
         source,
@@ -66,13 +71,15 @@ fn examples() -> Examples {
 }
 
 impl Examples {
-    fn files(&self) -> [(&'static str, &[u8]); 5] {
+    fn files(&self) -> [(&'static str, &[u8]); 7] {
         [
             ("source.png", self.source.file()),
             ("candidate.png", self.candidate.file()),
             ("aligned.png", self.aligned.file()),
+            ("aligned-evidence.png", &self.evidence[0]),
             ("reshaped.png", self.reshaped.file()),
             ("reshaped-aligned.png", self.reshaped_aligned.file()),
+            ("reshaped-evidence.png", &self.evidence[1]),
         ]
     }
 
@@ -119,7 +126,7 @@ fn timed() -> String {
     let mut out = format!(
         "\nMeasured in a release build on {} {}; each time is the middle one of five runs, in \
          milliseconds, of `align` on a scene and its turned, restyled edit, the aligned frame \
-         included.\n\n| Image | `align` |\n|---|---|\n",
+         and the evidence picture's file included.\n\n| Image | `align` |\n|---|---|\n",
         std::env::consts::OS,
         std::env::consts::ARCH,
     );
@@ -130,7 +137,8 @@ fn timed() -> String {
         let turn = similarity(size, 1.03, 0.03, (4.0, -3.0));
         let candidate = scene.render(width, size, &turn, scenes::restyled);
         let took = time(5, || {
-            align::align(&candidate, &source, &Options::default(), &limits())
+            let found = align::align(&candidate, &source, &Options::default(), &limits());
+            aligned(&found.unwrap()).map(|drawn| drawn.png().unwrap())
         });
         out.push_str(&format!("| {width}x{height} | {} |\n", millis(took)));
     }

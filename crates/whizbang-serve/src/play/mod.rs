@@ -153,6 +153,12 @@ pub trait Play: Send + Sync {
             "this build reads no run's record for the page",
         ))
     }
+    /// What a run kept as the diagnostic `name` (its name without `diagnostics/`, which the
+    /// route has held to the name of a diagnostic): its type of content and its bytes;
+    /// 404 when the run's record lists no such diagnostic (finding O1-24).
+    fn diagnostic(&self, _run: &RunId, _name: &str) -> Result<(&'static str, Vec<u8>), Refused> {
+        Err(Refused::new(501, "this build serves no run's diagnostics"))
+    }
     /// The command line that makes the run's call again (plan m5, task W2, item 5).
     fn command(&self, _run: &RunId) -> Result<Json, Refused> {
         Err(Refused::new(

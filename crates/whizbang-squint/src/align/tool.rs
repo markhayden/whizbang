@@ -26,7 +26,10 @@ use super::{Options, Quality, Status, align_flat};
 
 /// The tool's name.
 pub const NAME: &str = "align";
-/// The version an aligned frame's origin records: squint's manifest's.
+/// The version an aligned frame's origin records: squint's manifest's. It keys the
+/// decision cache; the evidence picture (finding O1-24) left the frame and every
+/// measurement as they were, so it did not move. A replay of a run made before the
+/// picture reports one difference, the new diagnostic.
 pub const VERSION: &str = "1.1.0";
 /// The version of the action's descriptor.
 pub const ACTION_VERSION: &str = "1.0.0";
@@ -75,6 +78,11 @@ pub struct Aligned {
     pub measurements: Vec<Measurement>,
     pub transform: Option<Transform>,
     pub frame: Option<Frame>,
+    /// When the pair registered, what its evidence picture is drawn from: the class of
+    /// each pixel in the inlier count at the finest level, and against's frame placed by
+    /// the transform ([`crate::evidence_pictures::aligned`]). None when it did not: a
+    /// picture under no transform would look like a failed registration of a real one.
+    pub inliers: Option<crate::evidence_pictures::Inliers>,
 }
 
 /// Why `align` returned nothing.
@@ -223,6 +231,7 @@ pub fn measure(
         measurements: Vec::new(),
         transform: None,
         frame: None,
+        inliers: None,
     };
     let mut registered = None;
     if a.status == Status::Registered {
@@ -250,6 +259,7 @@ pub fn measure(
             params: normalise_homography(&h, img, tgt),
         });
         registered = Some(h);
+        aligned.inliers = a.evidence;
     }
     aligned.measurements.extend([
         measurement("ncc", quality.ncc, "ratio"),
@@ -509,6 +519,13 @@ impl Action for Align {
         let said = report(&aligned).to_string();
         let kept = context.diagnostics().write(REPORT, said.as_bytes());
         kept.map_err(|why| failed(&why))?;
+        // The evidence picture, when the pair registered: a diagnostic, which no port
+        // returns, so `details`, which takes the last output as the frame, never sees it.
+        if let Some(picture) = crate::evidence_pictures::aligned(&aligned) {
+            let file = picture.png().map_err(|why| failed(&why))?;
+            let kept = (context.diagnostics()).write_exact(crate::evidence_pictures::ALIGN, &file);
+            kept.map_err(|why| failed(&why))?;
+        }
         // What it found is handed back as its measurements too (ADR 0035): a later step
         // is given them by this run, and never works them out again.
         let mut produced = Produced::nothing().with_measurements(report(&aligned));

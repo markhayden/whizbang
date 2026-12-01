@@ -1294,17 +1294,93 @@ fn an_offline_replay_of_a_recipe_whose_check_takes_measurements_reproduces_it() 
     );
 }
 
+/// What an action wrote as diagnostics, held so a test's wrapper can write them again,
+/// each as it was written (`write` or `write_exact`).
+#[derive(Default)]
+struct HeldDiagnostics(Mutex<Vec<(String, Vec<u8>, bool)>>);
+
+impl whizbang_core::contract::Diagnostics for HeldDiagnostics {
+    fn write(&self, name: &str, bytes: &[u8]) -> Result<(), String> {
+        self.0
+            .lock()
+            .unwrap()
+            .push((name.to_owned(), bytes.to_vec(), false));
+        Ok(())
+    }
+    fn write_exact(&self, name: &str, bytes: &[u8]) -> Result<(), String> {
+        self.0
+            .lock()
+            .unwrap()
+            .push((name.to_owned(), bytes.to_vec(), true));
+        Ok(())
+    }
+}
+
+/// Runs `action` as the build runs it, its diagnostics held, then writes each of them to
+/// the run's own place but those `skip` names: a build that differs from the real one in
+/// what it keeps, and in nothing else.
+fn run_keeping_all_but(
+    action: &dyn Action,
+    call: &PreparedCall,
+    context: &Context,
+    skip: &[&str],
+) -> Result<Produced, Failure> {
+    let held = Arc::new(HeldDiagnostics::default());
+    let produced = action.run(call, &context.clone().with_diagnostics(held.clone()))?;
+    for (name, bytes, exact) in held.0.lock().unwrap().iter() {
+        if skip.contains(&name.as_str()) {
+            continue;
+        }
+        let diagnostics = context.diagnostics();
+        let kept = match exact {
+            true => diagnostics.write_exact(name, bytes),
+            false => diagnostics.write(name, bytes),
+        };
+        kept.map_err(|why| Failure::error("diagnostic", &why))?;
+    }
+    Ok(produced)
+}
+
+/// The build's registry, with the action `name` replaced by what `with` makes of it.
+fn registry_with(
+    name: &str,
+    with: impl Fn(Arc<dyn Action>) -> Arc<dyn Action>,
+) -> whizbang_core::contract::Registry {
+    let built = wiring::registry().unwrap();
+    let mut registry = whizbang_core::contract::Registry::new();
+    let names: Vec<String> = built.descriptors().map(|d| d.name().to_owned()).collect();
+    for one in names {
+        let action = built.get(&one).unwrap().clone();
+        let action = if one == name { with(action) } else { action };
+        registry.register(action).unwrap();
+    }
+    registry
+}
+
+/// The differences a replay reported, as place and what.
+fn differences_of(report: &whizbang::replaying::Reported) -> Vec<(String, String)> {
+    let whizbang_core::contract::replay::Report::Differs { differences, .. } = &report.report
+    else {
+        panic!("{}", report.text());
+    };
+    (differences.iter())
+        .map(|d| (d.place.clone(), d.what.clone()))
+        .collect()
+}
+
 #[test]
 fn a_changed_measurement_of_an_action_with_no_artifact_output_is_a_difference() {
     use whizbang_squint::compare::{EDGE_SIMILARITY, EDGE_SIMILARITY_REPORT};
     // `edge_similarity` commits no artifact: its result is its measurements, which it
-    // keeps as its diagnostic. A build whose measurement differs is a difference there.
+    // keeps as its diagnostic. A build whose measurement differs, and keeps everything
+    // else as the build does (its evidence picture among it), differs there alone.
     struct Halved(Arc<dyn Action>);
     impl Action for Halved {
         fn descriptor(&self) -> &ActionDescriptor {
             self.0.descriptor()
         }
-        fn run(&self, _: &PreparedCall, context: &Context) -> Result<Produced, Failure> {
+        fn run(&self, call: &PreparedCall, context: &Context) -> Result<Produced, Failure> {
+            run_keeping_all_but(self.0.as_ref(), call, context, &[EDGE_SIMILARITY_REPORT])?;
             let said = serde_json::json!({"edge_similarity": 0.5});
             (context.diagnostics())
                 .write(EDGE_SIMILARITY_REPORT, said.to_string().as_bytes())
@@ -1325,28 +1401,64 @@ fn a_changed_measurement_of_an_action_with_no_artifact_output_is_a_difference() 
         original.outcome()
     );
     assert!(original.outcome().outputs().is_empty());
-    let built = wiring::registry().unwrap();
-    let mut registry = whizbang_core::contract::Registry::new();
-    let names: Vec<String> = built.descriptors().map(|d| d.name().to_owned()).collect();
-    for name in names {
-        let action = built.get(&name).unwrap().clone();
-        let action: Arc<dyn Action> = match name.as_str() {
-            EDGE_SIMILARITY => Arc::new(Halved(action)),
-            _ => action,
-        };
-        registry.register(action).unwrap();
-    }
+    let registry = registry_with(EDGE_SIMILARITY, |action| Arc::new(Halved(action)));
     let (run, _) = replayed(&world.engine_of(registry), &of_run(original.run()));
     let report = reported(&world, &run);
+    assert_eq!(
+        differences_of(&report),
+        [(
+            "the run".to_owned(),
+            format!("diagnostic diagnostics/{EDGE_SIMILARITY_REPORT}")
+        )],
+        "{}",
+        report.text()
+    );
+}
+
+#[test]
+fn a_run_made_before_the_evidence_picture_replays_with_that_one_difference() {
+    use whizbang_squint::compare::EDGE_SIMILARITY;
+    use whizbang_squint::evidence_pictures;
+    // Finding O1-24: a run of a build that kept no evidence picture, replayed by this
+    // one, differs in that one diagnostic, which the original has nothing of; its
+    // measurement, which the picture did not change, is the same.
+    struct Before(Arc<dyn Action>);
+    impl Action for Before {
+        fn descriptor(&self) -> &ActionDescriptor {
+            self.0.descriptor()
+        }
+        fn run(&self, call: &PreparedCall, context: &Context) -> Result<Produced, Failure> {
+            let skip = [evidence_pictures::EDGE_SIMILARITY];
+            run_keeping_all_but(self.0.as_ref(), call, context, &skip)
+        }
+    }
+    let world = world("replay-before-evidence", 1);
+    let removed = removal(&world);
+    let call = Call::new(EDGE_SIMILARITY)
+        .input("frame", world.image_id())
+        .input("against", output(&removed, "image"));
+    let registry = registry_with(EDGE_SIMILARITY, |action| Arc::new(Before(action)));
+    let engine = world.engine_of(registry);
+    let original = engine.submit(&call).unwrap();
+    drop(engine);
+    assert_eq!(original.outcome().name(), "completed");
+    let (run, _) = replayed(&bare(&world), &of_run(original.run()));
+    let report = reported(&world, &run);
+    let picture = format!(
+        "diagnostic diagnostics/{}",
+        evidence_pictures::EDGE_SIMILARITY
+    );
+    assert_eq!(
+        differences_of(&report),
+        [("the run".to_owned(), picture)],
+        "{}",
+        report.text()
+    );
     let whizbang_core::contract::replay::Report::Differs { differences, .. } = &report.report
     else {
-        panic!("{}", report.text());
+        unreachable!()
     };
-    assert_eq!(differences[0].place, "the run");
-    assert_eq!(
-        differences[0].what,
-        format!("diagnostic diagnostics/{EDGE_SIMILARITY_REPORT}")
-    );
+    assert_eq!(differences[0].original, "nothing", "{}", report.text());
 }
 
 #[test]
@@ -1763,4 +1875,81 @@ fn two_segment_diagnostics_that_differ_only_in_what_the_backend_read_of_its_mach
     );
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found[0].what, format!("diagnostic {name}"));
+}
+
+/// Replays the run of `call` offline with no backend configured, and holds the replay to
+/// reproducing it, its evidence picture among what it keeps (finding O1-24).
+fn reproduces_its_evidence(world: &Looped, call: &Call) {
+    use whizbang_squint::evidence_pictures::name_of;
+    let action = call.action().to_owned();
+    let original = world.run(call);
+    assert_eq!(original.outcome().name(), "completed", "{action}");
+    let picture = format!(
+        "{}{}",
+        record::DIAGNOSTICS_PREFIX,
+        name_of(&action).unwrap()
+    );
+    let kept = |run: &str| {
+        (record(world, run).diagnostics().iter())
+            .find(|kept| kept.name() == picture)
+            .map(|kept| kept.digest())
+    };
+    let first = kept(original.run().as_str());
+    assert!(first.is_some(), "{action} kept no evidence picture");
+    let (run, _) = replayed(&bare(world), &of_run(original.run()));
+    let report = reported(world, &run);
+    assert!(report.reproduced(), "{action}: {}", report.text());
+    assert_eq!(kept(run.as_str()), first, "{action}");
+}
+
+#[test]
+fn an_offline_replay_of_edge_similarity_reproduces_its_evidence_picture() {
+    let world = world("replay-evidence-edges", 1);
+    let removed = output(&removal(&world), "image");
+    let call = Call::new("edge_similarity")
+        .input("frame", world.image_id())
+        .input("against", removed);
+    reproduces_its_evidence(&world, &call);
+}
+
+#[test]
+fn an_offline_replay_of_change_map_reproduces_its_evidence_picture() {
+    let world = world("replay-evidence-changes", 1);
+    let removed = output(&removal(&world), "image");
+    let call = Call::new("change_map")
+        .input("frame", world.image_id())
+        .input("against", removed);
+    reproduces_its_evidence(&world, &call);
+}
+
+#[test]
+fn an_offline_replay_of_align_reproduces_its_evidence_picture() {
+    // On the pair of align's record that registers: the scene and its turned edit.
+    let world = world("replay-evidence-align", 1);
+    let find = |path: &str| whizbang_serve::play::records::find(path).map(|(_, f)| f.to_vec());
+    let turned: Vec<whizbang::record_inputs::Input> = (whizbang_squint::examples::inputs(&find))
+        .unwrap()
+        .into_iter()
+        .filter(|input| input.tool == "align" && input.example == "turned")
+        .map(|input| whizbang::record_inputs::Input {
+            record: input.tool,
+            example: input.example,
+            port: input.port,
+            artifact: input.artifact,
+        })
+        .collect();
+    let id = |port: &str| {
+        turned
+            .iter()
+            .find(|i| i.port == port)
+            .unwrap()
+            .artifact
+            .id()
+    };
+    let call = Call::new("align")
+        .input("image", id("image"))
+        .input("against", id("against"));
+    let made = || Ok(turned.clone());
+    whizbang::record_inputs::write_these(&world.root, wiring::recovery(), made).unwrap();
+    reproduces_its_evidence(&world, &call);
 }

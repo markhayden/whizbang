@@ -1220,6 +1220,11 @@ impl Kitted {
         self.address
     }
 
+    /// The host's token, as the page sends it.
+    pub(crate) fn token(&self) -> String {
+        self.token.hex()
+    }
+
     /// A picture sent as the page sends one.
     pub(crate) fn upload(&self, png: &[u8], name: &str) -> Answer {
         let mut head = format!(

@@ -327,18 +327,32 @@ When a run ends, its screen is the result:
 - **the canvas**, with views as the run has them: Original; Compare, the picture it was
   given and the one it made, side by side, swiped or as their difference, at one zoom,
   which by default fits both pictures to the space there is;
-  Result; Mask, the mask over the result; and, for a loop, each attempt's picture, marked as
-  a picture made on the way and not the result. A check's places are drawn on its picture;
+  Result; Mask, the mask over the result; for a loop, each attempt's picture, marked as
+  a picture made on the way and not the result; and **Evidence**, when the run's tool kept an
+  evidence picture (below). A check's places are drawn on its picture;
 - **the verdict card**: the verdict in words ("Check passed", "The check failed", "Not
   sure"), the attempt it is of, and its reasons;
 - **How it got there**, a loop's attempts, each with what changed, its verdict or why it was
   not checked, and which one was kept; and how the loop ended;
+- **Measurements**: what the run's tool measured, each by its name with its value and unit,
+  as its report (`<tool>.json`) states it;
 - **Cost**: each capability with how often it was asked and its backend, local work shown
   as free, and the total of the run and every run it called;
 - **the steps**, as the run said them, and **Recorded**, the run's whole id.
 
-The verdict card, How it got there, Cost, the steps and Recorded are in the right column,
-under **Summary**.
+The verdict card, How it got there, Measurements, Cost, the steps and Recorded are in the
+right column, under **Summary**.
+
+**Evidence** (finding O1-24). `edge_similarity`, `change_map` and `align` each keep, beside
+their numbers, a picture drawn from what the number was counted from, so a person can confirm
+or deny it by eye: the edges both images share and those only one has; the pixels counted as
+changed; the inliers and outliers of a registration with the other image's frame. Under the
+picture, the tool's own words say what its colours mean; each record says the same
+(`docs/reference/tools/`). The picture is one of the run's diagnostics, read with the token
+from `GET /api/runs/{id}/diagnostics/{name}` (ADR 0041), and never an output: no judge was
+shown it. A run that made no picture of its own, as `edge_similarity`, opens on Evidence, and
+its input stays under Original rather than standing in for a result. A run of `align` whose
+pair did not register keeps no picture, and has no Evidence view.
 
 A run whose judge had no key is shown done, with each attempt "not checked" and the reason
 the record gives, once; among its inputs the judge it named is marked "not used", with "no key" or "not ready".
@@ -346,8 +360,10 @@ A run whose prompt found nothing is tagged with "nothing found" and says so plai
 ('Nothing in the picture matched "the thing". Name what to remove more exactly.'), with
 the record's own words beside it, smaller.
 
-Held by `play_result::the_record_route_splits_cost_by_capability_and_backend_and_names_free_local_work`
-and `play_result::the_record_of_a_run_that_has_not_ended_is_refused_409` (fast tier);
+Held by `play_result::the_record_route_splits_cost_by_capability_and_backend_and_names_free_local_work`,
+`play_result::the_record_of_a_run_that_has_not_ended_is_refused_409` and
+`play_result::a_measuring_tools_record_lists_its_measurements_and_its_evidence_picture_is_served`
+(fast tier), and the result screen's unit tests (`result.test.tsx`, Evidence and Measurements);
 `compare.spec.ts: side by side, swipe and difference show the source and the result at one
 zoom`, `run.spec.ts: a rascal task runs from a picture and words to a result` and
 `run.spec.ts: a squint task runs from two pictures and a brief to a verdict` (Chrome tier);

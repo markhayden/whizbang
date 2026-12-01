@@ -1060,7 +1060,7 @@ fn pictures(shared: &Shared, guarded: &Guarded<'_>) -> Response {
 
 /// A place among the pictures being made for display, of one kind (thumbnails, or
 /// artifacts whole), given back when dropped.
-struct Making<'a> {
+pub(crate) struct Making<'a> {
     shared: &'a Shared,
     thumbnail: bool,
 }
@@ -1076,11 +1076,12 @@ impl Drop for Making<'_> {
     }
 }
 
-fn artifact_response(shared: &Shared, guarded: &Guarded<'_>, edge: Option<u32>) -> Response {
-    // At most two of each kind made at once, as uploads are: a page of pictures leaves
-    // the workers that polls, Stop and Quit need. The page retries a 429 after its
-    // `Retry-After`.
-    let thumbnail = edge.is_some();
+/// A place among what is shown whole or as thumbnails, or the 429 that says there is
+/// none: at most two of each kind made at once, as uploads are, so a page of pictures
+/// leaves the workers that polls, Stop and Quit need. The page retries a 429 after its
+/// `Retry-After`. A run's diagnostic takes a place among what is shown whole (finding
+/// O1-24).
+pub(crate) fn making(shared: &Shared, thumbnail: bool) -> Result<Making<'_>, Response> {
     {
         let mut state = shared.state();
         let made = match thumbnail {
@@ -1090,13 +1091,20 @@ fn artifact_response(shared: &Shared, guarded: &Guarded<'_>, edge: Option<u32>) 
         if *made >= super::DISPLAYS_LIMIT {
             let why = match thumbnail {
                 true => "at most two thumbnails are made at once",
-                false => "at most two artifacts are shown whole at once",
+                false => "at most two artifacts or diagnostics are shown whole at once",
             };
-            return Response::refused(429, why).with("Retry-After", "1");
+            return Err(Response::refused(429, why).with("Retry-After", "1"));
         }
         *made += 1;
     }
-    let _making = Making { shared, thumbnail };
+    Ok(Making { shared, thumbnail })
+}
+
+fn artifact_response(shared: &Shared, guarded: &Guarded<'_>, edge: Option<u32>) -> Response {
+    let _making = match making(shared, edge.is_some()) {
+        Ok(place) => place,
+        Err(refused) => return refused,
+    };
     let id = guarded
         .params
         .first()
