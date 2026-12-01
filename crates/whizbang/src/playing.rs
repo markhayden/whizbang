@@ -483,6 +483,10 @@ impl Play for Playground {
         Ok(made)
     }
 
+    fn overlay(&self, id: &str, on: Option<&str>) -> Result<(&'static str, Vec<u8>), Refused> {
+        crate::play_kept::overlay(self.store()?.as_ref(), id, on)
+    }
+
     fn location(&self, drawn: &Json) -> Result<Json, Refused> {
         crate::play_kept::location(self.store()?.as_ref(), drawn)
     }

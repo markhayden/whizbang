@@ -540,6 +540,23 @@ describe("the workspace", () => {
     view.unmount();
   });
 
+  it("opens a task that takes a mask and no picture on the chosen mask, drawn over its picture by the host", async () => {
+    // Finding O1-31: `close` takes a mask alone; the form showed "This task takes no picture".
+    const mask = `sha256:${"66".repeat(32)}`;
+    saveDraft(localStore(), { kit: "rascal", task: "close", values: { mask }, pictures: {}, at: 1 });
+    const hello: Hello = { version: "0.1.0", kits: [{ id: "rascal", name: "Rascal", tasks: [{ name: "close", title: "Close", fields: [{ name: "mask", kind: "artifact", artifact: "mask" }, { name: "radius_px", kind: "number" }] }] }] };
+    const request = vi.fn(() => Promise.resolve({ runs: [], more: false }));
+    const made = { ...client(() => ({ ready: false })), request } as unknown as Client;
+    const view = render(<Workspace kit="rascal" task="close" hello={hello} client={made} />);
+    await flush();
+    expect(view.all(".workspace__tabs [role=tab]").map((tab) => tab.textContent)).toEqual(["Original", "Mask"]);
+    expect(view.get(".workspace__tabs [role=tab][aria-selected=true]").textContent).toBe("Mask");
+    expect(made.blobUrl).toHaveBeenCalledWith(`/api/artifacts/${mask}/overlay`, expect.anything());
+    expect(view.text()).toContain("The mask this draft is given, over its picture.");
+    expect(view.text()).not.toContain("This task takes no picture");
+    view.unmount();
+  });
+
   it("offers a port's value that history does not list, as given to this draft", () => {
     const given = `sha256:${"44".repeat(32)}`;
     const listed = [{ id: `sha256:${"55".repeat(32)}`, type: "mask", run: "r-1", task: "Remove", when: "now" }];

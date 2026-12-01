@@ -6,7 +6,7 @@ import { DRAFTS_KEY, readDrafts } from "../../drafts";
 import type { Heard } from "../../form";
 import { HOSTILE, click, expectShownAsText, render } from "../../test/render";
 import { withJob } from "../workspace/Workspace";
-import { checksEnded, costLines, diagnosticPath, draftFrom, flagsOf, measuredWords, nothingFound, targetsOf, verdictTitle, type RunRecordView } from "./record";
+import { MASK_KEY, checksEnded, costLines, diagnosticPath, draftFrom, flagsOf, measuredWords, nothingFound, outputViews, targetsOf, verdictTitle, type RunRecordView } from "./record";
 import { Result, unusedWhy } from "./Result";
 
 const A = `sha256:${"a".repeat(64)}`;
@@ -233,6 +233,58 @@ describe("the result screen", () => {
     expect(view.all(".result__measurement")).toHaveLength(2);
     expect(view.get("[role=alert]").textContent).toBe("The evidence picture could not be loaded: the host was too busy");
     expectShownAsText(view);
+    view.unmount();
+  });
+
+  it("opens a run that made a mask on it, over its picture, with the mask it was given before it", async () => {
+    // Finding O1-31: `close` makes a mask from a mask; the page shows it, not "no picture".
+    const closed: RunRecordView = {
+      run: "1801-1",
+      action: "close",
+      outcome: "completed",
+      arguments: [],
+      inputs: [{ port: "mask", type: "mask", id: M, on: A }],
+      outputs: [{ port: "mask", type: "mask", id: B, on: A }],
+    };
+    const made = { request: vi.fn(() => Promise.resolve(closed)), blobUrl: vi.fn(() => new Promise(() => undefined)) } as unknown as Client;
+    const view = render(<Result id="1801-1" hello={HELLO} client={made} go={() => undefined} />);
+    await act(async () => undefined);
+    expect(view.all("[role=tab]").map((tab) => tab.textContent)).toEqual(["Mask", "Before / after"]);
+    expect(view.get("[role=tab][aria-selected=true]").textContent).toBe("Mask");
+    expect(made.blobUrl).toHaveBeenCalledWith(`/api/artifacts/${B}/overlay?on=${A}`, expect.anything());
+    expect(view.get(".result__key").textContent).toBe(MASK_KEY);
+    expect(view.text()).not.toContain("no picture to show");
+    click(view.all<HTMLElement>("[role=tab]")[1]!);
+    expect(made.blobUrl).toHaveBeenCalledWith(`/api/artifacts/${M}/overlay?on=${A}`, expect.anything());
+    view.unmount();
+  });
+
+  it("shows every picture and every mask a run made, each labelled", async () => {
+    // Finding O1-30: `details` makes several pictures, `segment` several masks.
+    const T = `sha256:${"d".repeat(64)}`;
+    const many: RunRecordView = {
+      run: "1801-2",
+      action: "details",
+      outcome: "completed",
+      arguments: [],
+      inputs: [{ port: "image", type: "image", id: A }],
+      outputs: [
+        { port: "images", type: "image", id: B },
+        { port: "images", type: "image", id: T },
+        { port: "map", type: "image", id: M },
+        { port: "mask", type: "mask", id: B, on: A },
+        { port: "mask", type: "mask", id: T, on: null },
+      ],
+    };
+    const made = { request: vi.fn(() => Promise.resolve(many)), blobUrl: vi.fn(() => new Promise(() => undefined)) } as unknown as Client;
+    const view = render(<Result id="1801-2" hello={HELLO} client={made} go={() => undefined} />);
+    await act(async () => undefined);
+    expect(view.all("[role=tab]").map((tab) => tab.textContent)).toEqual(["Original", "Compare", "images 1", "images 2", "map", "mask 1", "mask 2"]);
+    expect(view.get("[role=tab][aria-selected=true]").textContent).toBe("images 1");
+    click(view.all<HTMLElement>("[role=tab]")[6]!);
+    expect(made.blobUrl).toHaveBeenCalledWith(`/api/artifacts/${T}/overlay`, expect.anything());
+    expect(outputViews(many.outputs, "image", { value: "result", label: "Result" }).map((one) => one.value)).toEqual(["result-0", "result-1", "result-2"]);
+    expect(outputViews([many.outputs[0]!], "image", { value: "result", label: "Result" })).toEqual([{ value: "result", label: "Result", artifact: many.outputs[0] }]);
     view.unmount();
   });
 

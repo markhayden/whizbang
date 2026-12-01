@@ -126,6 +126,13 @@ pub(crate) const ROUTES: &[Route] = &[
         handler: thumb,
     },
     Route {
+        method: "GET",
+        pattern: "/api/artifacts/{id}/overlay",
+        body: Body::None,
+        query: &["on"],
+        handler: overlay,
+    },
+    Route {
         method: "POST",
         pattern: "/api/locations",
         body: Body::Json,
@@ -1118,6 +1125,24 @@ fn artifact_response(shared: &Shared, guarded: &Guarded<'_>, edge: Option<u32>) 
 
 fn artifact(shared: &Shared, guarded: &Guarded<'_>) -> Response {
     artifact_response(shared, guarded, None)
+}
+
+/// A mask over the image it lies on (finding O1-31): one of the two places of what is
+/// shown whole, as an artifact shown whole takes.
+fn overlay(shared: &Shared, guarded: &Guarded<'_>) -> Response {
+    let _making = match making(shared, false) {
+        Ok(place) => place,
+        Err(refused) => return refused,
+    };
+    let id = guarded
+        .params
+        .first()
+        .map(String::as_str)
+        .unwrap_or_default();
+    match shared.play.overlay(id, guarded.head.field("on")) {
+        Ok((content_type, bytes)) => Response::bytes(200, content_type, bytes),
+        Err(refused) => refused_by_play(&refused),
+    }
 }
 
 /// The longest side a thumbnail may be asked for.

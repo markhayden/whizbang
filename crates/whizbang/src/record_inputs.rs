@@ -216,6 +216,7 @@ pub fn write_these(
                 width: image.space().width(),
                 height: image.space().height(),
                 at_ms: now_ms(),
+                pixels: Some(image.identity().pixels.0.hex()),
             };
             let bytes = serde_json::to_vec(&kept).map_err(|error| error.to_string())?;
             publication.put(picture, &bytes).map_err(failed)?;

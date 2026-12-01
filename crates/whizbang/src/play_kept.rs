@@ -11,17 +11,23 @@
 //! keeps the newest name and moves to the front of the list: one picture, one entry. A
 //! picture that fails to decode, or to publish, leaves nothing behind.
 
+use std::cell::{Ref, RefCell};
+use std::collections::{BTreeSet, HashMap};
 use std::io::Cursor;
 
 use image::{ExtendedColorType, ImageEncoder, ImageReader};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
-use whizbang_core::artifact::{self, Artifact, ArtifactId, Location, Origin, Shape, Step};
+use whizbang_core::artifact::{
+    self, Artifact, ArtifactId, ArtifactType, Location, Mask, Origin, Shape, Step,
+};
 use whizbang_core::contract::RunId;
-use whizbang_core::identity::{DecodeLimits, Digest, IdentityError, Point, Projection};
+use whizbang_core::identity::{
+    DecodeLimits, Digest, IdentityError, PixelDigest, Point, Projection,
+};
 use whizbang_core::spend::fold::Folded;
 use whizbang_core::spend::reading::{Names, Reading};
-use whizbang_core::store::Store;
+use whizbang_core::store::{Generation, Store};
 use whizbang_serve::escaped;
 use whizbang_serve::play::Refused;
 
@@ -52,6 +58,11 @@ pub struct Named {
     pub width: u32,
     pub height: u32,
     pub at_ms: u64,
+    /// The hex of the picture's pixel digest, so that the image a mask lies on is found
+    /// by reading these small files (finding O1-31). A name kept before has none, and its
+    /// picture's file head is read instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pixels: Option<String>,
 }
 
 fn now_ms() -> u64 {
@@ -92,6 +103,7 @@ pub fn picture(store: &Store, bytes: &[u8], name: &str) -> Result<Json, Refused>
         width: space.width(),
         height: space.height(),
         at_ms: now_ms(),
+        pixels: Some(image.identity().pixels.0.hex()),
     };
     let text = serde_json::to_vec(&named).map_err(|_| Refused::new(500, "cannot keep the name"))?;
     let beside = vec![(format!("{PICTURES}{}", id.0.hex()), text)];
@@ -433,4 +445,227 @@ pub fn journal(store: &Store, run: &RunId) -> Option<(Vec<Json>, u64)> {
         .collect();
     let not_kept = journal.not_kept();
     Some((lines, not_kept.messages().saturating_add(not_kept.events())))
+}
+
+// --- a mask over the image it lies on (finding O1-31) ------------------------------------
+
+/// The most pictures of the playground's library looked through for the image a mask
+/// lies on, newest first, once the hints have not given it.
+pub const LIBRARY_LOOKED_THROUGH: usize = 256;
+
+/// The colours a mask is drawn in, as the tool records draw it
+/// (`crates/whizbang-rascal/tests/it/record.rs`): protected red, the core white, the
+/// blend in thirteen blues from faint to nearly whole; where it weighs nothing, the image
+/// dimmed, or the records' ground when the image is not found.
+const PROTECTED: [u8; 3] = [217, 72, 59];
+const CORE: [u8; 3] = [255, 255, 255];
+const GROUND: [u8; 3] = [30, 36, 48];
+/// How bright the image is left where the mask weighs nothing.
+const DIMMED: u32 = 35;
+
+fn blue(blend: u8) -> [u8; 3] {
+    let step = (u32::from(blend) - 1) * 13 / 255;
+    let mix = |from: u32, to: u32| (from + (to - from) * step.min(12) / 12) as u8;
+    [mix(52, 200), mix(72, 215), mix(110, 240)]
+}
+
+/// How many steps back a mask's provenance is followed, through the masks and locations
+/// it was made from.
+const PROVENANCE_DEPTH: usize = 8;
+
+/// What finds the image a mask lies on (finding O1-31), over one snapshot of the store,
+/// remembering each file it read: a page's record view makes one and asks it of every
+/// mask. It looks, in order, through the mask's provenance (the inputs of each step that
+/// made it, and of the masks and locations those were made from, which finds a picture
+/// imported from the command line too, though the library does not list it); the
+/// caller's hints (the pictures of the run, and of the runs it called); and last the
+/// newest pictures of the playground's library of the mask's size, by the pixel digest
+/// kept beside each name, or, for a name kept before that was kept, the picture's file
+/// head. No picture is decoded to find it.
+pub struct Finder<'a> {
+    store: &'a Store,
+    generation: Generation,
+    pixels: RefCell<HashMap<Digest, Option<PixelDigest>>>,
+    library: RefCell<Option<Vec<Named>>>,
+}
+
+impl<'a> Finder<'a> {
+    pub fn new(store: &'a Store) -> Result<Finder<'a>, Refused> {
+        let generation = store
+            .snapshot()
+            .map_err(|_| Refused::new(500, "the store could not answer"))?;
+        Ok(Finder {
+            store,
+            generation,
+            pixels: RefCell::default(),
+            library: RefCell::default(),
+        })
+    }
+
+    /// The pixel digest the store's image of this identity says it has, read once.
+    fn pixels_of(&self, id: Digest) -> Option<PixelDigest> {
+        if let Some(known) = self.pixels.borrow().get(&id) {
+            return *known;
+        }
+        let name = artifact::name(ArtifactType::Image, ArtifactId(id));
+        let found = (self.generation.get(&name))
+            .and_then(|entry| self.store.read(entry).ok())
+            .and_then(|bytes| artifact::image_pixels_of(&bytes));
+        self.pixels.borrow_mut().insert(id, found);
+        found
+    }
+
+    /// The artifact of this identity and type, when the store holds it.
+    fn artifact(&self, id: Digest, kind: ArtifactType) -> Option<Artifact> {
+        let entry = self.generation.get(&artifact::name(kind, ArtifactId(id)))?;
+        let bytes = self.store.read(entry).ok()?;
+        Artifact::from_bytes_as(kind, &bytes, &DecodeLimits::default()).ok()
+    }
+
+    /// The image among the inputs of these steps, or of the masks and locations among
+    /// them, `depth` steps back at most.
+    fn provenance(
+        &self,
+        steps: &[Step],
+        want: PixelDigest,
+        depth: usize,
+        seen: &mut BTreeSet<Digest>,
+    ) -> Option<ArtifactId> {
+        let inputs: Vec<Digest> = (steps.iter())
+            .flat_map(|step| step.inputs.iter().map(|(_, id)| *id))
+            .collect();
+        if let Some(found) = inputs.iter().find(|id| self.pixels_of(**id) == Some(want)) {
+            return Some(ArtifactId(*found));
+        }
+        if depth == 0 {
+            return None;
+        }
+        for id in inputs {
+            if !seen.insert(id) {
+                continue;
+            }
+            let earlier = match (self.artifact(id, ArtifactType::Mask))
+                .or_else(|| self.artifact(id, ArtifactType::Location))
+            {
+                Some(Artifact::Mask(mask)) => mask.origin().steps().to_vec(),
+                Some(Artifact::Location(location)) => location.origin().steps().to_vec(),
+                _ => continue,
+            };
+            if let Some(found) = self.provenance(&earlier, want, depth - 1, seen) {
+                return Some(found);
+            }
+        }
+        None
+    }
+
+    /// The library's names, newest first, read once and only when asked for.
+    fn library(&self) -> Ref<'_, Option<Vec<Named>>> {
+        if self.library.borrow().is_none() {
+            let mut listed: Vec<Named> = (self.generation.entries())
+                .range(PICTURES.to_owned()..)
+                .take_while(|(name, _)| name.starts_with(PICTURES))
+                .filter_map(|(_, entry)| {
+                    serde_json::from_slice::<Named>(&self.store.read(entry).ok()?).ok()
+                })
+                .collect();
+            listed.sort_by(|a, b| b.at_ms.cmp(&a.at_ms).then_with(|| a.id.cmp(&b.id)));
+            *self.library.borrow_mut() = Some(listed);
+        }
+        self.library.borrow()
+    }
+
+    /// The identity of the image the mask lies on, when the store holds it.
+    pub fn image_on(&self, mask: &Mask, hints: &[ArtifactId]) -> Option<ArtifactId> {
+        let want = mask.image();
+        let mut seen = BTreeSet::new();
+        let steps = mask.origin().steps();
+        if let Some(found) = self.provenance(steps, want, PROVENANCE_DEPTH, &mut seen) {
+            return Some(found);
+        }
+        if let Some(found) = hints.iter().find(|id| self.pixels_of(id.0) == Some(want)) {
+            return Some(*found);
+        }
+        let space = mask.space();
+        let hex = want.0.hex();
+        let library = self.library();
+        let sized = (library.iter().flatten())
+            .filter(|one| one.width == space.width() && one.height == space.height())
+            .take(LIBRARY_LOOKED_THROUGH);
+        for one in sized {
+            let Ok(id) = one.id.parse::<Digest>() else {
+                continue;
+            };
+            let matches = match &one.pixels {
+                Some(pixels) => *pixels == hex,
+                None => self.pixels_of(id) == Some(want),
+            };
+            if matches {
+                return Some(ArtifactId(id));
+            }
+        }
+        None
+    }
+}
+
+/// A mask drawn over the image it lies on, as a PNG: what the page shows of a mask
+/// (finding O1-31). The image is found as [`Finder`] finds it, `on` its hint; when the
+/// store holds none, the mask is drawn on the records' ground. 400 for an `on` that is no
+/// identity, 415 for an artifact that is no mask.
+pub fn overlay(
+    store: &Store,
+    id: &str,
+    on: Option<&str>,
+) -> Result<(&'static str, Vec<u8>), Refused> {
+    let hints: Vec<ArtifactId> = match on {
+        None => Vec::new(),
+        Some(on) => vec![
+            on.parse::<Digest>()
+                .map(ArtifactId)
+                .map_err(|_| Refused::new(400, "on is the identity of a picture"))?,
+        ],
+    };
+    let Artifact::Mask(mask) = read_any(store, id)? else {
+        return Err(Refused::new(415, "this artifact is no mask"));
+    };
+    let space = mask.space();
+    let (width, height) = (space.width(), space.height());
+    let limits = DecodeLimits::default();
+    let under = Finder::new(store)?
+        .image_on(&mask, &hints)
+        .and_then(|image| {
+            let found = artifact::get(store, artifact::ArtifactType::Image, image, &limits).ok()?;
+            let Artifact::Image(image) = found else {
+                return None;
+            };
+            let pixels = image.pixels(&limits).ok()?;
+            (pixels.width() == width && pixels.height() == height).then(|| pixels.rgba().to_vec())
+        });
+    let mut picture = whizbang_core::evidence::Picture::new(width, height, GROUND);
+    for y in 0..height {
+        for x in 0..width {
+            let at = (y * width + x) as usize;
+            let (core, blend, protect) = (mask.core()[at], mask.blend()[at], mask.protect()[at]);
+            let colour = if protect != 0 {
+                PROTECTED
+            } else if core != 0 {
+                CORE
+            } else if blend != 0 {
+                blue(blend)
+            } else if let Some(rgba) = &under {
+                let dim = |c: u8| (u32::from(c) * DIMMED / 100) as u8;
+                [
+                    dim(rgba[at * 4]),
+                    dim(rgba[at * 4 + 1]),
+                    dim(rgba[at * 4 + 2]),
+                ]
+            } else {
+                GROUND
+            };
+            picture.set(i64::from(x), i64::from(y), colour);
+        }
+    }
+    let png = picture
+        .png()
+        .map_err(|_| Refused::new(500, "cannot draw the mask"))?;
+    Ok(("image/png", png))
 }

@@ -252,8 +252,10 @@ as from the command line.
 
 **The canvas** shows the task's picture at fit or at a zoom you choose, with what you drew
 on it, under three tabs where the task has them: **Original**, the picture given; **Mask**,
-the draft's own mask, or else the last run's mask over that run's picture; and **Result**,
-the last run's picture. **The right column** lists the runs of this task still going and,
+the draft's own mask, or else the last run's mask, drawn over the picture it lies on as a
+result's mask is (below), with its key; and **Result**, the last run's picture. A task that
+takes a mask and no picture (`close`, `grow`, `feather`) opens on Mask once a mask is
+chosen, rather than saying it takes no picture. **The right column** lists the runs of this task still going and,
 under "Earlier runs", its runs from history, ten at a time, read again when a run ends (when
 history cannot be read, it says why); the tools it uses (each a link
 to its record); and "Read this task's record".
@@ -327,9 +329,17 @@ When a run ends, its screen is the result:
 - **the canvas**, with views as the run has them: Original; Compare, the picture it was
   given and the one it made, side by side, swiped or as their difference, at one zoom,
   which by default fits both pictures to the space there is;
-  Result; Mask, the mask over the result; for a loop, each attempt's picture, marked as
-  a picture made on the way and not the result; and **Evidence**, when the run's tool kept an
-  evidence picture (below). A check's places are drawn on its picture;
+  Result; Mask, the mask it made over the picture it lies on; for a loop, each attempt's
+  picture, marked as a picture made on the way and not the result; and **Evidence**, when
+  the run's tool kept an evidence picture (below). A run that made several pictures or several
+  masks (`details`' tiles, its aligned frame and change map; `segment`'s or `select`'s masks)
+  shows each, labelled by its port and its place among that port's ("images 1", "mask 2"). A
+  run whose result is a mask (`close`, `grow`, `select`) opens on it; when it was given a mask
+  too, **Before / after** sets the two side by side, swiped or as their difference. A mask is
+  drawn by the host as the tool records draw one: the core white, the blend in blues, lighter
+  where it weighs more, protected red, and the rest the picture it lies on, dimmed, with that
+  key under it (`GET /api/artifacts/{id}/overlay`, ADR 0041). A check's places are drawn on
+  its picture;
 - **the verdict card**: the verdict in words ("Check passed", "The check failed", "Not
   sure"), the attempt it is of, and its reasons;
 - **How it got there**, a loop's attempts, each with what changed, its verdict or why it was
