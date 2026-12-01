@@ -483,6 +483,11 @@ impl Play for Playground {
         Ok(made)
     }
 
+    fn overlay(&self, id: &str, on: Option<&str>) -> Result<(&'static str, Vec<u8>), Refused> {
+        let hints: Vec<String> = on.into_iter().map(str::to_owned).collect();
+        crate::play_kept::overlay(self.store()?.as_ref(), id, &hints)
+    }
+
     fn location(&self, drawn: &Json) -> Result<Json, Refused> {
         crate::play_kept::location(self.store()?.as_ref(), drawn)
     }

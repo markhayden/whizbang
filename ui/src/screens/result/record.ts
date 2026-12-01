@@ -17,7 +17,38 @@ export interface Artifact {
   port: string;
   type: string;
   id: string;
+  /** For a mask, the image it lies on, when the host found it (finding O1-31). */
+  on?: string | null;
 }
+
+/** A view of the canvas: its value, its label, and the artifact it shows. */
+export interface OutputView {
+  value: string;
+  label: string;
+  artifact: Artifact;
+}
+
+/**
+ * The views of a run's outputs of one type (finding O1-30, O1-31): one, named `single`, when
+ * there is one; else each labelled by its port, and by its place among that port's when
+ * the port has several.
+ */
+export function outputViews(artifacts: Artifact[], type: string, single: { value: string; label: string }): OutputView[] {
+  const of = artifacts.filter((one) => one.type === type);
+  if (of.length === 1) return [{ ...single, artifact: of[0]! }];
+  const counts = new Map<string, number>();
+  for (const one of of) counts.set(one.port, (counts.get(one.port) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  return of.map((one, index) => {
+    const place = (seen.get(one.port) ?? 0) + 1;
+    seen.set(one.port, place);
+    const label = (counts.get(one.port) ?? 0) > 1 ? `${one.port} ${place}` : one.port;
+    return { value: `${single.value}-${index}`, label, artifact: one };
+  });
+}
+
+/** What a mask view says of its colours. */
+export const MASK_KEY = "White: the core. Blue: the blend, lighter where it weighs more. Red: protected. The rest is the picture the mask lies on, dimmed.";
 
 /** A place a verdict's finding cites, in fractions of the picture, from 0 to 1. */
 export interface Place {

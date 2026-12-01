@@ -129,6 +129,11 @@ pub trait Play: Send + Sync {
     fn artifact(&self, _id: &str, _edge: Option<u32>) -> Result<(&'static str, Vec<u8>), Refused> {
         Err(Refused::new(404, "no artifact has that identity"))
     }
+    /// A mask of the store drawn over the image it lies on, as a PNG (finding O1-31):
+    /// `on` is the identity of that image when the page knows it, else the door finds it.
+    fn overlay(&self, _id: &str, _on: Option<&str>) -> Result<(&'static str, Vec<u8>), Refused> {
+        Err(Refused::new(404, "no artifact has that identity"))
+    }
     /// A shape drawn on a picture, committed as a location bound to it: what was made.
     fn location(&self, _drawn: &Json) -> Result<Json, Refused> {
         Err(Refused::new(501, "this build takes no drawn location yet"))

@@ -45,6 +45,31 @@ export function useArtifactState(client: Client, id: string | null | undefined, 
   return { url, failed };
 }
 
+/**
+ * The bytes at a path of the host's, shown by a `blob:` address, and why they could not be
+ * had: a run's diagnostic, a mask over its picture. Null asks for nothing.
+ */
+export function usePathState(client: Client, path: string | null): { url?: string; failed?: string } {
+  const [url, setUrl] = useState<string | undefined>(undefined);
+  const [failed, setFailed] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    setUrl(undefined);
+    setFailed(undefined);
+    if (!path) return;
+    let live = true;
+    const asking = new AbortController();
+    client.blobUrl(path, asking.signal).then(
+      (made) => live && setUrl(made),
+      (error: unknown) => live && setFailed(error instanceof Error ? error.message : String(error)),
+    );
+    return () => {
+      live = false;
+      asking.abort();
+    };
+  }, [path]);
+  return { url, failed };
+}
+
 /** The time now, again every `ms` while `on`. */
 export function useNow(on: boolean, ms = 250): number {
   const [now, setNow] = useState(Date.now());

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { ApiError, artifactPath, tasksOf, type Client, type Hello } from "../../api";
+import { ApiError, artifactPath, overlayPath, tasksOf, type Client, type Hello } from "../../api";
 import { Button } from "../../components/Button";
 import { Canvas } from "../../components/Canvas";
 import { Compare, type CompareMode } from "../../components/Compare";
@@ -17,14 +17,14 @@ import { VerdictCard } from "../../components/VerdictCard";
 import { draftOf, localStore, saveDraft } from "../../drafts";
 import { endTag, fieldsOf, labelOf, taskOf } from "../../form";
 import { dollars, elapsed, middle } from "../../format";
-import { useArtifact, useArtifactState, useImageSize } from "../../hooks";
+import { useArtifact, useArtifactState, useImageSize, usePathState } from "../../hooks";
 import { actionOf } from "../../keyboard";
 import { hrefOf } from "../../routes";
 import { chainOfRun, fetchReplayReport, type ReplayReport as Report } from "../../bundles";
 import { EXAMPLE_NAME_LIMIT, EXAMPLE_NOTES_LIMIT, readPin, saveExample, savePin, type Pin } from "../../saved";
 import { StoredPicture } from "../shared";
 import "./result.css";
-import { attemptWords, costLines, diagnosticPath, draftFrom, fetchCommand, fetchRecord, flagsOf, measuredWords, measurementsOf, nothingFound, targetsOf, verdictOf, verdictTitle, type CommandView, type OpenDraft, type RunRecordView } from "./record";
+import { MASK_KEY, attemptWords, costLines, diagnosticPath, outputViews, draftFrom, fetchCommand, fetchRecord, flagsOf, measuredWords, measurementsOf, nothingFound, targetsOf, verdictOf, verdictTitle, type Artifact, type CommandView, type OpenDraft, type RunRecordView } from "./record";
 
 export interface ResultProps {
   id: string;
@@ -118,22 +118,32 @@ export function Result(props: ResultProps) {
   const task = taskOf(tasksOf(props.hello), record?.action);
   const inputPicture = record?.inputs.find((one) => one.type === "image" && (one.port === "image" || one.port === "source"))?.id ?? record?.inputs.find((one) => one.type === "image")?.id ?? null;
   const resultPicture = record?.outputs.find((one) => one.type === "image")?.id ?? null;
-  const mask = record?.outputs.find((one) => one.type === "mask")?.id ?? null;
   const attempts = record?.attempts?.list ?? [];
   const evidence = record?.evidence && typeof record.evidence.name === "string" ? record.evidence : null;
+  // Every picture and every mask the run made, each labelled when there are several
+  // (findings O1-30 and O1-31); a mask is shown over the picture it lies on.
+  const outputs = Array.isArray(record?.outputs) ? record.outputs : [];
+  const pictureViews = outputViews(outputs, "image", { value: "result", label: "Result" });
+  const maskViews = outputViews(outputs, "mask", { value: "mask", label: "Mask" });
+  const maskBefore = (Array.isArray(record?.inputs) ? record.inputs : []).find((one) => one.type === "mask") ?? null;
+  const maskAfter = maskViews[0]?.artifact ?? null;
   const views = [
     ...(inputPicture ? [{ value: "original", label: "Original" }] : []),
     ...(inputPicture && resultPicture ? [{ value: "compare", label: "Compare" }] : []),
-    ...(resultPicture ? [{ value: "result", label: "Result" }] : []),
-    ...(mask ? [{ value: "mask", label: "Mask" }] : []),
+    ...pictureViews.map(({ value, label }) => ({ value, label })),
+    ...maskViews.map(({ value, label }) => ({ value, label })),
+    ...(maskBefore && maskAfter ? [{ value: "masks", label: "Before / after" }] : []),
     ...(evidence ? [{ value: "evidence", label: "Evidence" }] : []),
     ...attempts.filter((attempt) => attempt.picture).map((attempt) => ({ value: `attempt-${attempt.attempt}`, label: `Attempt ${attempt.attempt}` })),
   ];
   // A run that made no picture of its own but kept its evidence (edge_similarity) opens on
   // the evidence, never on its input as if that were what it made.
-  const chosen = views.find((one) => one.value === view)?.value ?? (resultPicture ? "result" : evidence ? "evidence" : (views[0]?.value ?? "original"));
+  // A run whose result is a mask opens on it.
+  const chosen = views.find((one) => one.value === view)?.value ?? (pictureViews[0]?.value ?? (evidence ? "evidence" : (maskViews[0]?.value ?? views[0]?.value ?? "original")));
   const attemptShown = attempts.find((attempt) => `attempt-${attempt.attempt}` === chosen);
-  const shownId = chosen === "result" || chosen === "mask" ? resultPicture : attemptShown ? attemptShown.picture : chosen === "original" ? inputPicture : null;
+  const pictureShown = pictureViews.find((one) => one.value === chosen)?.artifact ?? null;
+  const maskShown = maskViews.find((one) => one.value === chosen)?.artifact ?? null;
+  const shownId = pictureShown ? pictureShown.id : attemptShown ? attemptShown.picture : chosen === "original" ? inputPicture : null;
 
   const save = () => {
     if (!resultPicture) return;
@@ -427,8 +437,12 @@ export function Result(props: ResultProps) {
           <Compared client={props.client} before={inputPicture} after={resultPicture} mode={mode} onMode={setMode} />
         ) : chosen === "evidence" && evidence ? (
           <Evidence client={props.client} path={diagnosticPath(record.run, evidence.name)} colourKey={evidence.key} zoom={zoom} onZoom={setZoom} />
+        ) : maskShown ? (
+          <Evidence client={props.client} path={overlayPath(maskShown.id, maskShown.on)} colourKey={MASK_KEY} name={`the picture of the mask ${maskShown.port}`} zoom={zoom} onZoom={setZoom} />
+        ) : chosen === "masks" && maskBefore && maskAfter ? (
+          <MasksCompared client={props.client} before={maskBefore} after={maskAfter} mode={mode} onMode={setMode} />
         ) : (
-          <Shown client={props.client} id={shownId} mask={chosen === "mask" ? mask : null} record={record} zoom={zoom} onZoom={setZoom} diagnostic={attemptShown ? `Attempt ${attemptShown.attempt}: a picture the loop made on the way, not its result` : null} />
+          <Shown client={props.client} id={shownId} mask={null} record={record} zoom={zoom} onZoom={setZoom} diagnostic={attemptShown ? `Attempt ${attemptShown.attempt}: a picture the loop made on the way, not its result` : null} />
         )}
       </section>
       <aside class="workspace__right" aria-label="Summary">
@@ -554,44 +568,44 @@ function Compared(props: { client: Client; before: string; after: string; mode: 
  * A run's evidence picture (finding O1-24): a diagnostic, drawn by its tool from what it
  * counted, fetched with the token; what its colours mean under it, in the tool's words.
  */
-function Evidence(props: { client: Client; path: string; colourKey: string; zoom: number | "fit"; onZoom: (zoom: number | "fit") => void }) {
-  const [url, setUrl] = useState<string | undefined>(undefined);
-  const [failed, setFailed] = useState<string | undefined>(undefined);
-  useEffect(() => {
-    setUrl(undefined);
-    setFailed(undefined);
-    let live = true;
-    const asking = new AbortController();
-    props.client.blobUrl(props.path, asking.signal).then(
-      (made) => live && setUrl(made),
-      (error: unknown) => live && setFailed(error instanceof Error ? error.message : String(error)),
-    );
-    return () => {
-      live = false;
-      asking.abort();
-    };
-  }, [props.path]);
+function Evidence(props: { client: Client; path: string; colourKey: string; name?: string; zoom: number | "fit"; onZoom: (zoom: number | "fit") => void }) {
+  const { url, failed } = usePathState(props.client, props.path);
   const size = useImageSize(url);
+  const name = props.name ?? "the evidence picture";
   const key = <p class="workspace__purpose result__key">{props.colourKey}</p>;
   if (failed && !url) {
     return (
       <p class="field__error workspace__nothing" role="alert">
-        {`The evidence picture could not be loaded: ${failed}`}
+        {`${name.charAt(0).toUpperCase()}${name.slice(1)} could not be loaded: ${failed}`}
       </p>
     );
   }
   if (!url || !size) {
     return (
       <>
-        <p class="empty workspace__nothing">Loading the evidence picture…</p>
+        <p class="empty workspace__nothing">{`Loading ${name}…`}</p>
         {key}
       </>
     );
   }
   return (
     <>
-      <Canvas src={url} name="the evidence picture" width={size.width} height={size.height} marks={[]} zoom={props.zoom} onZoom={props.onZoom} />
+      <Canvas src={url} name={name} width={size.width} height={size.height} marks={[]} zoom={props.zoom} onZoom={props.onZoom} />
       {key}
+    </>
+  );
+}
+
+/** A mask the run was given and the one it made, each over its picture, compared at one zoom. */
+function MasksCompared(props: { client: Client; before: Artifact; after: Artifact; mode: CompareMode; onMode: (mode: CompareMode) => void }) {
+  const before = usePathState(props.client, overlayPath(props.before.id, props.before.on)).url;
+  const after = usePathState(props.client, overlayPath(props.after.id, props.after.on)).url;
+  const size = useImageSize(after);
+  if (!before || !after || !size) return <p class="empty workspace__nothing">Loading the masks…</p>;
+  return (
+    <>
+      <Compare before={before} after={after} width={size.width} height={size.height} mode={props.mode} zoom="fit" onMode={props.onMode} />
+      <p class="workspace__purpose result__key">{`Before: the mask it was given. After: the mask it made. ${MASK_KEY}`}</p>
     </>
   );
 }

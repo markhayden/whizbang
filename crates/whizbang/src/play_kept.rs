@@ -434,3 +434,122 @@ pub fn journal(store: &Store, run: &RunId) -> Option<(Vec<Json>, u64)> {
     let not_kept = journal.not_kept();
     Some((lines, not_kept.messages().saturating_add(not_kept.events())))
 }
+
+// --- a mask over the image it lies on (finding O1-31) ------------------------------------
+
+/// The most pictures of the playground's library looked through for the image a mask
+/// lies on, newest first, once the hints have not given it.
+pub const LIBRARY_LOOKED_THROUGH: usize = 256;
+
+/// The colours a mask is drawn in, as the tool records draw it
+/// (`crates/whizbang-rascal/tests/it/record.rs`): protected red, the core white, the
+/// blend in thirteen blues from faint to nearly whole; where it weighs nothing, the image
+/// dimmed, or the records' ground when the image is not found.
+const PROTECTED: [u8; 3] = [217, 72, 59];
+const CORE: [u8; 3] = [255, 255, 255];
+const GROUND: [u8; 3] = [30, 36, 48];
+/// How bright the image is left where the mask weighs nothing.
+const DIMMED: u32 = 35;
+
+fn blue(blend: u8) -> [u8; 3] {
+    let step = (u32::from(blend) - 1) * 13 / 255;
+    let mix = |from: u32, to: u32| (from + (to - from) * step.min(12) / 12) as u8;
+    [mix(52, 200), mix(72, 215), mix(110, 240)]
+}
+
+/// The identity of the image the mask lies on, when the store holds it among `hints`
+/// (identities the caller knows of, such as the pictures of the run that made the mask)
+/// or among the newest pictures of the playground's library: the first whose file says
+/// it has the pixels the mask's binding names. Read from each file's head; nothing is
+/// decoded.
+pub fn image_on(
+    store: &Store,
+    mask: &whizbang_core::artifact::Mask,
+    hints: &[String],
+) -> Option<ArtifactId> {
+    let generation = store.snapshot().ok()?;
+    let space = mask.space();
+    let mut library: Vec<Named> = generation
+        .entries()
+        .range(PICTURES.to_owned()..)
+        .take_while(|(name, _)| name.starts_with(PICTURES))
+        .filter_map(|(_, entry)| serde_json::from_slice::<Named>(&store.read(entry).ok()?).ok())
+        .filter(|one| one.width == space.width() && one.height == space.height())
+        .collect();
+    library.sort_by(|a, b| b.at_ms.cmp(&a.at_ms).then_with(|| a.id.cmp(&b.id)));
+    let looked = (hints.iter().cloned()).chain(
+        library
+            .into_iter()
+            .take(LIBRARY_LOOKED_THROUGH)
+            .map(|one| one.id),
+    );
+    for id in looked {
+        let Ok(digest) = id.parse::<Digest>() else {
+            continue;
+        };
+        let id = ArtifactId(digest);
+        let name = artifact::name(artifact::ArtifactType::Image, id);
+        let Some(entry) = generation.get(&name) else {
+            continue;
+        };
+        let Ok(bytes) = store.read(entry) else {
+            continue;
+        };
+        if artifact::image_pixels_of(&bytes) == Some(mask.image()) {
+            return Some(id);
+        }
+    }
+    None
+}
+
+/// A mask drawn over the image it lies on, as a PNG: what the page shows of a mask
+/// (finding O1-31). The image is found as [`image_on`] finds it; when the store holds
+/// none, the mask is drawn on the records' ground. 415 for an artifact that is no mask.
+pub fn overlay(
+    store: &Store,
+    id: &str,
+    hints: &[String],
+) -> Result<(&'static str, Vec<u8>), Refused> {
+    let Artifact::Mask(mask) = read_any(store, id)? else {
+        return Err(Refused::new(415, "this artifact is no mask"));
+    };
+    let space = mask.space();
+    let (width, height) = (space.width(), space.height());
+    let limits = DecodeLimits::default();
+    let under = image_on(store, &mask, hints).and_then(|image| {
+        let found = artifact::get(store, artifact::ArtifactType::Image, image, &limits).ok()?;
+        let Artifact::Image(image) = found else {
+            return None;
+        };
+        let pixels = image.pixels(&limits).ok()?;
+        (pixels.width() == width && pixels.height() == height).then(|| pixels.rgba().to_vec())
+    });
+    let mut picture = whizbang_core::evidence::Picture::new(width, height, GROUND);
+    for y in 0..height {
+        for x in 0..width {
+            let at = (y * width + x) as usize;
+            let (core, blend, protect) = (mask.core()[at], mask.blend()[at], mask.protect()[at]);
+            let colour = if protect != 0 {
+                PROTECTED
+            } else if core != 0 {
+                CORE
+            } else if blend != 0 {
+                blue(blend)
+            } else if let Some(rgba) = &under {
+                let dim = |c: u8| (u32::from(c) * DIMMED / 100) as u8;
+                [
+                    dim(rgba[at * 4]),
+                    dim(rgba[at * 4 + 1]),
+                    dim(rgba[at * 4 + 2]),
+                ]
+            } else {
+                GROUND
+            };
+            picture.set(i64::from(x), i64::from(y), colour);
+        }
+    }
+    let png = picture
+        .png()
+        .map_err(|_| Refused::new(500, "cannot draw the mask"))?;
+    Ok(("image/png", png))
+}

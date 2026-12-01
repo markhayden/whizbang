@@ -911,12 +911,37 @@ pub fn record_json(
             json!({"name": argument.name, "value": value})
         })
         .collect();
+    // The image each mask lies on, for the page to draw the mask over (finding O1-31):
+    // looked for first among the pictures of the run and the runs it called.
+    let hints: Vec<String> = (records.iter())
+        .flat_map(|one| {
+            let inputs = one.inputs().iter().map(|i| (i.artifact_type, i.artifact));
+            let outputs = one.outputs().iter().map(|o| (o.artifact_type, o.artifact));
+            inputs.chain(outputs).collect::<Vec<_>>()
+        })
+        .filter(|(kind, _)| *kind == ArtifactType::Image)
+        .map(|(_, id)| id.to_string())
+        .collect();
+    let on = |kind: ArtifactType, id: &whizbang_core::identity::Digest| -> Json {
+        if kind != ArtifactType::Mask {
+            return Json::Null;
+        }
+        let limits = whizbang_core::identity::DecodeLimits::default();
+        let id = whizbang_core::artifact::ArtifactId(*id);
+        match whizbang_core::artifact::get(store, ArtifactType::Mask, id, &limits) {
+            Ok(whizbang_core::artifact::Artifact::Mask(mask)) => {
+                crate::play_kept::image_on(store, &mask, &hints)
+                    .map_or(Json::Null, |image| json!(image.to_string()))
+            }
+            _ => Json::Null,
+        }
+    };
     let inputs: Vec<Json> = record
         .inputs()
         .iter()
         .map(|input| {
             json!({"port": input.port, "type": input.artifact_type.name(),
-                   "id": input.artifact.to_string()})
+                   "id": input.artifact.to_string(), "on": on(input.artifact_type, &input.artifact)})
         })
         .collect();
     let outputs: Vec<Json> = record
@@ -924,7 +949,7 @@ pub fn record_json(
         .iter()
         .map(|output| {
             json!({"port": output.port, "type": output.artifact_type.name(),
-                   "id": output.artifact.to_string()})
+                   "id": output.artifact.to_string(), "on": on(output.artifact_type, &output.artifact)})
         })
         .collect();
     let verdict = crate::door::verdict(root, run).map(|stated| {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { ApiError, backendsOf, IDENTITY, tasksOf, type Client, type Hello, type OpenRun, type Picture, type Prepared, type Task, type TaskField } from "../../api";
+import { ApiError, backendsOf, IDENTITY, overlayPath, tasksOf, type Client, type Hello, type OpenRun, type Picture, type Prepared, type Task, type TaskField } from "../../api";
 import { BindingPicker, type Binding } from "../../components/BindingPicker";
 import { Button } from "../../components/Button";
 import { Canvas, type DrawTool, type Mark } from "../../components/Canvas";
@@ -20,7 +20,7 @@ import { TextField } from "../../components/TextField";
 import { dropDraft, draftOf, localStore, saveDraft, type JobOf } from "../../drafts";
 import { argumentsOf, choicesFor, displayed, fieldsOf, given, labelOf, planNeeds, seeded, segmentQuery, shapeOf, whyNotRun, type Values } from "../../form";
 import { ago, dollars, middle } from "../../format";
-import { PICTURES_PAGE, useArtifact, useImageSize } from "../../hooks";
+import { PICTURES_PAGE, useArtifact, useImageSize, usePathState } from "../../hooks";
 import { actionOf } from "../../keyboard";
 import { createPreparer, type Preparer } from "../../preparer";
 import { hrefOf } from "../../routes";
@@ -28,7 +28,7 @@ import { chainOf, saveChain, withRun } from "../../bundles";
 import { asPicture, fellBackWords, listLibrary } from "../../saved";
 import { EmptyScreen } from "../Empty";
 import "../result/result.css";
-import { toneOf } from "../result/record";
+import { MASK_KEY, toneOf } from "../result/record";
 import { listRuns, runsMaking, type HistoryRun } from "../history/calls";
 import { Library } from "../shared";
 
@@ -453,7 +453,8 @@ function Draft(props: DraftProps) {
     ...(maskShown ? [{ value: "mask", label: "Mask" }] : []),
     ...(resultShown ? [{ value: "result", label: "Result" }] : []),
   ];
-  const chosen = views.find((one) => one.value === view)?.value ?? "original";
+  // A task that takes no picture but is given a mask opens on the mask (finding O1-31).
+  const chosen = views.find((one) => one.value === view)?.value ?? (!shown && draftMask ? "mask" : "original");
 
   const onDraw = (mark: Mark) => {
     if (!current) return;
@@ -656,8 +657,8 @@ function Draft(props: DraftProps) {
           <Segmented label="View" segments={views} value={chosen} onChange={setView} />
           {tools.length > 0 && chosen === "original" ? <Segmented label="Draw" segments={tools.map((one) => ({ value: one.value, label: one.label }))} value={current?.value ?? ""} onChange={setTool} /> : null}
         </div>
-        {chosen === "mask" && maskShown ? (
-          <Other client={client} id={maskShown.on} mask={maskShown.mask} zoom={zoom} onZoom={setZoom} note={draftMask ? "The mask this draft is given, over its picture." : `The mask of the last run, ${last?.run ?? ""}, over its picture.`} />
+        {chosen === "mask" && maskShown?.mask ? (
+          <MaskOver client={client} mask={maskShown.mask} on={maskShown.on} zoom={zoom} onZoom={setZoom} note={draftMask ? "The mask this draft is given, over its picture." : `The mask of the last run, ${last?.run ?? ""}, over its picture.`} />
         ) : chosen === "result" && resultShown ? (
           <Other client={client} id={resultShown} mask={null} zoom={zoom} onZoom={setZoom} note={`The result of the last run, ${last?.run ?? ""}.`} />
         ) : shownId && shownSrc && shownSize ? (
@@ -953,6 +954,38 @@ function OutputThumb(props: { client: Client; id: string }) {
 }
 
 /** A picture other than the draft's own (the last run's result, or a mask over its picture). */
+/**
+ * A mask over the picture it lies on, drawn by the host as the records draw a mask
+ * (finding O1-31): `on` is the picture when the draft knows it, else the host finds it.
+ */
+function MaskOver(props: { client: Client; mask: string; on: string | null; zoom: number | "fit"; onZoom: (zoom: number | "fit") => void; note: string }) {
+  const { url, failed } = usePathState(props.client, overlayPath(props.mask, props.on));
+  const size = useImageSize(url);
+  const note = <p class="workspace__purpose workspace__note">{props.note}</p>;
+  if (failed && !url) {
+    return (
+      <p class="field__error workspace__nothing" role="alert">
+        {`The mask could not be shown: ${failed}`}
+      </p>
+    );
+  }
+  if (!url || !size) {
+    return (
+      <>
+        {note}
+        <p class="empty workspace__nothing">Loading the mask…</p>
+      </>
+    );
+  }
+  return (
+    <>
+      {note}
+      <Canvas src={url} name={props.note} width={size.width} height={size.height} marks={[]} zoom={props.zoom} onZoom={props.onZoom} />
+      <p class="workspace__purpose">{MASK_KEY}</p>
+    </>
+  );
+}
+
 function Other(props: { client: Client; id: string | null; mask: string | null; zoom: number | "fit"; onZoom: (zoom: number | "fit") => void; note: string }) {
   const src = useArtifact(props.client, props.id);
   const maskSrc = useArtifact(props.client, props.mask);

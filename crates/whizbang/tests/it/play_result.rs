@@ -568,3 +568,53 @@ fn an_align_that_did_not_register_has_no_evidence_picture() {
     let measured = said["measurements"].as_array().unwrap();
     assert!(measured.iter().any(|m| m["name"] == "texture"), "{said}");
 }
+
+#[test]
+fn a_close_run_names_the_picture_its_masks_lie_on_and_serves_each_mask_over_it() {
+    // Finding O1-31: a mask tool's result is a mask; the record names the picture each
+    // mask lies on, and the host draws the mask over it, as the records draw a mask.
+    let kitted = Kitted::new("result-mask");
+    let picture = kitted.picture(50);
+    let boxed = ran(
+        &kitted,
+        "mask_rect",
+        &json!({"image": picture, "box": "8 8 30 30"}),
+    );
+    let given = record(&kitted, &boxed)["outputs"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let run = ran(&kitted, "close", &json!({"mask": given, "radius_px": 2}));
+    let said = record(&kitted, &run);
+    assert_eq!(said["outcome"], "completed", "{said}");
+    assert_eq!(said["inputs"][0]["on"], picture, "{said}");
+    let made = &said["outputs"][0];
+    assert_eq!(
+        (made["type"].as_str(), made["on"].as_str()),
+        (Some("mask"), Some(picture.as_str())),
+        "{said}"
+    );
+    let id = made["id"].as_str().unwrap();
+    let decoded = |bytes: &[u8]| image::load_from_memory(bytes).unwrap().to_rgb8();
+    // Found by the hint, and found by the host without one: the same picture.
+    let hinted = kitted.api(
+        "GET",
+        &format!("/api/artifacts/{id}/overlay?on={picture}"),
+        None,
+    );
+    assert_eq!(hinted.status, 200, "{}", hinted.text());
+    let found = kitted.api("GET", &format!("/api/artifacts/{id}/overlay"), None);
+    assert_eq!(found.body, hinted.body);
+    let drawn = decoded(&hinted.body);
+    assert_eq!(drawn.dimensions(), (64, 48));
+    // The core white, the rest the picture dimmed.
+    assert_eq!(drawn.get_pixel(15, 15).0, [255, 255, 255]);
+    let corner = drawn.get_pixel(60, 44).0;
+    assert!(
+        corner != [255, 255, 255] && corner != [30, 36, 48],
+        "{corner:?}"
+    );
+    // A picture is no mask.
+    let refused = kitted.api("GET", &format!("/api/artifacts/{picture}/overlay"), None);
+    assert_eq!(refused.status, 415, "{}", refused.text());
+}
