@@ -36,14 +36,18 @@ pub fn desaturated() -> Image {
 /// The change map's examples: the files beside its record, and what it said of each.
 fn change_examples() -> (Vec<(&'static str, Vec<u8>)>, String) {
     let (before, after, grey) = (fixture("before"), fixture("after"), desaturated());
-    let (added, added_map, _) = compare::change_map(&before, &after, &limits()).unwrap();
-    let (greyed, greyed_map, _) = compare::change_map(&before, &grey, &limits()).unwrap();
+    let (added, added_map, _, added_drawn) =
+        compare::change_map_drawn(&before, &after, &limits()).unwrap();
+    let (greyed, greyed_map, _, greyed_drawn) =
+        compare::change_map_drawn(&before, &grey, &limits()).unwrap();
     let files = vec![
         ("before.png", before.file().to_vec()),
         ("after.png", after.file().to_vec()),
         ("map.png", added_map.file().to_vec()),
+        ("evidence.png", added_drawn.png().unwrap()),
         ("desaturated.png", grey.file().to_vec()),
         ("desaturated-map.png", greyed_map.file().to_vec()),
+        ("desaturated-evidence.png", greyed_drawn.png().unwrap()),
     ];
     let said = format!(
         "\nOf the first: \"{}\"\n\nOf the second: \"{}\"\n\n",
@@ -56,7 +60,7 @@ fn change_examples() -> (Vec<(&'static str, Vec<u8>)>, String) {
 /// The edge similarity's examples: the files beside its record, and what it said of each.
 fn edge_examples() -> (Vec<(&'static str, Vec<u8>)>, String) {
     let names = ["scene", "toned", "other", "before", "after"];
-    let files = names
+    let mut files: Vec<(&'static str, Vec<u8>)> = names
         .iter()
         .map(|name| {
             let file: &'static str = match *name {
@@ -70,10 +74,17 @@ fn edge_examples() -> (Vec<(&'static str, Vec<u8>)>, String) {
         })
         .collect();
     let mut said = String::from("\n");
-    for (frame, against) in [("scene", "toned"), ("scene", "other"), ("before", "after")] {
-        let edges = compare::edge_similarity(&fixture(frame), &fixture(against), &limits());
-        let line = compare::edges_summary(&edges.unwrap(), frame, against);
+    let pairs = [
+        ("scene", "toned", "toned-evidence.png"),
+        ("scene", "other", "other-evidence.png"),
+        ("before", "after", "after-evidence.png"),
+    ];
+    for (frame, against, drawn) in pairs {
+        let edges = compare::edge_similarity_drawn(&fixture(frame), &fixture(against), &limits());
+        let (edges, picture) = edges.unwrap();
+        let line = compare::edges_summary(&edges, frame, against);
         said.push_str(&format!("- \"{line}\"\n"));
+        files.push((drawn, picture.png().unwrap()));
     }
     said.push('\n');
     (files, said)
@@ -101,6 +112,19 @@ fn the_records_examples_are_what_change_map_and_edge_similarity_give() {
     holds("change_map", &files, &said);
     let (files, said) = edge_examples();
     holds("edge_similarity", &files, &said);
+    // The change map's evidence picture is its count (finding O1-24): over the picture,
+    // above its caption, red is each counted pixel, enlarged by a whole factor.
+    let (before, after) = (fixture("before"), fixture("after"));
+    let (changes, map, _, drawn) = compare::change_map_drawn(&before, &after, &limits()).unwrap();
+    let (w, h) = (map.space().width(), map.space().height());
+    let factor = whizbang_core::evidence::enlargement(w, h);
+    let red = (0..h * factor)
+        .flat_map(|y| (0..w * factor).map(move |x| (x, y)))
+        .filter(|(x, y)| drawn.get(*x, *y) == [235, 40, 40])
+        .count();
+    let counted = (changes.fraction * f64::from(w * h)).round() as usize;
+    assert!(counted > 0);
+    assert_eq!(red, counted * (factor * factor) as usize);
 }
 
 fn timed(name: &str) -> String {
@@ -110,9 +134,9 @@ fn timed(name: &str) -> String {
         std::env::consts::OS,
         std::env::consts::ARCH,
         if name == compare::CHANGE_MAP {
-            ", the map's file included"
+            ", the map's file and the evidence picture's included"
         } else {
-            ""
+            ", the evidence picture's file included"
         },
     );
     for (width, height) in [(256u32, 192u32), (512, 384), (1024, 768), (2048, 1536)] {
@@ -121,10 +145,14 @@ fn timed(name: &str) -> String {
         let source = scene.render(width, size, &IDENTITY, scenes::same);
         let candidate = scene.render(width, size, &IDENTITY, scenes::restyled);
         let took: Duration = if name == compare::CHANGE_MAP {
-            time(5, || compare::change_map(&source, &candidate, &limits()))
+            time(5, || {
+                let drawn = compare::change_map_drawn(&source, &candidate, &limits());
+                drawn.unwrap().3.png().unwrap()
+            })
         } else {
             time(5, || {
-                compare::edge_similarity(&source, &candidate, &limits())
+                let drawn = compare::edge_similarity_drawn(&source, &candidate, &limits());
+                drawn.unwrap().1.png().unwrap()
             })
         };
         out.push_str(&format!(

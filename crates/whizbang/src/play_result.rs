@@ -20,6 +20,14 @@
 //! (`whizbang_rascal::checked::job`), which the check reads from the store by the run's
 //! id (`job_of`), never from the page.
 //!
+//! **Measurements and diagnostics** (finding O1-24 of milestone E's walkthroughs): the
+//! record lists what the run kept as diagnostics, each by its name, its kind (`image`,
+//! `json` or `text`) and its length, which `GET /api/runs/{id}/diagnostics/{name}`
+//! serves ([`diagnostic`]); the measurements its tool states in its report, the
+//! diagnostic `<action>.json`; and, when the tool kept an evidence picture, its name and
+//! what its colours mean, in the tool's own words
+//! (`whizbang_squint::evidence_pictures::key_of`).
+//!
 //! **Run again** is a new draft of the same task from the run's saved inputs and
 //! arguments, with each backend it resolved written out; it is a copy, and changing it
 //! changes nothing of the run.
@@ -29,10 +37,12 @@ use std::path::PathBuf;
 
 use serde_json::{Map, Value as Json, json};
 use whizbang_core::artifact::ArtifactType;
-use whizbang_core::contract::record::{self, ArgumentValue, Changed, Decision, RunRecord};
+use whizbang_core::contract::record::{
+    self, ArgumentValue, Changed, DIAGNOSTICS_PREFIX, Decision, RunRecord,
+};
 use whizbang_core::contract::{ActionDescriptor, Kind, RunId, Value};
 use whizbang_core::description::Kit;
-use whizbang_core::store::{Generation, Store};
+use whizbang_core::store::{Generation, Kind as StoredKind, Store};
 use whizbang_serve::escaped;
 use whizbang_serve::play::Refused;
 use whizbang_squint::job::{Job, Role};
@@ -726,6 +736,138 @@ fn attempts_json(store: &Store, record: &RunRecord) -> Json {
     json!({"list": list, "kept": attempted.kept, "ended": escaped(&attempted.ended), "reason": reason})
 }
 
+/// The longest diagnostic the page is given: what is longer stays for the command line.
+pub const DIAGNOSTIC_SHOWN_LIMIT: u64 = 32 * 1024 * 1024;
+
+/// The first bytes of every PNG file.
+const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n'];
+
+/// The kind of a diagnostic by its name, as the record lists it: `image` for a picture (a
+/// `.png`, or one of the `evidence-NNN` a check keeps of what its judge was shown),
+/// `json` for a `.json`, `text` for anything else.
+pub fn diagnostic_kind(name: &str) -> &'static str {
+    let numbered = name
+        .strip_prefix("evidence-")
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+    if name.ends_with(".png") || numbered {
+        "image"
+    } else if name.ends_with(".json") {
+        "json"
+    } else {
+        "text"
+    }
+}
+
+/// The bytes a run kept as the diagnostic `name` (without its `diagnostics/`), and the
+/// type of content they are served as: `image/png` when they are a PNG whatever the
+/// name, `application/json` for a `.json`, plain text otherwise. 404 when the run's
+/// record lists no such diagnostic, 413 past [`DIAGNOSTIC_SHOWN_LIMIT`].
+pub fn diagnostic(
+    store: &Store,
+    run: &RunId,
+    name: &str,
+) -> Result<(&'static str, Vec<u8>), Refused> {
+    if !record::is_diagnostic_name(name) {
+        return Err(no_such());
+    }
+    let record = record_of(store, run)?;
+    let bytes = kept(store, run, &record, name)?;
+    let content_type = if bytes.starts_with(&PNG_SIGNATURE) {
+        "image/png"
+    } else if name.ends_with(".json") {
+        "application/json"
+    } else {
+        "text/plain; charset=utf-8"
+    };
+    Ok((content_type, bytes))
+}
+
+fn no_such() -> Refused {
+    Refused::new(404, "the run keeps no diagnostic of that name")
+}
+
+/// The bytes of the diagnostic `name` of the run whose record this is, when its record
+/// lists it.
+fn kept(store: &Store, run: &RunId, record: &RunRecord, name: &str) -> Result<Vec<u8>, Refused> {
+    let full = format!("{DIAGNOSTICS_PREFIX}{name}");
+    if !record.diagnostics().iter().any(|kept| kept.name() == full) {
+        return Err(no_such());
+    }
+    let generation = store.snapshot().map_err(|_| busy())?;
+    let entry = generation
+        .run(run.as_str())
+        .and_then(|held| held.get(&full))
+        .filter(|entry| entry.kind == StoredKind::Diagnostic)
+        .ok_or_else(no_such)?;
+    if entry.bytes > DIAGNOSTIC_SHOWN_LIMIT {
+        return Err(Refused::new(
+            413,
+            "the diagnostic is too large to show: read it with whizbang runs show",
+        ));
+    }
+    store.read(entry).map_err(|_| busy())
+}
+
+/// The run's diagnostics as the record lists them: each kept by its action, by its name
+/// without `diagnostics/`, with its kind and length, in the record's order.
+fn diagnostics_json(record: &RunRecord) -> Vec<Json> {
+    (record.diagnostics().iter())
+        .filter_map(|kept| {
+            let name = kept.name().strip_prefix(DIAGNOSTICS_PREFIX)?;
+            Some(json!({"name": name, "kind": diagnostic_kind(name), "bytes": kept.bytes()}))
+        })
+        .collect()
+}
+
+/// What the run's tool measured, as its report states it: each of the `measurements`
+/// of the diagnostic `<action>.json` that has a name, a number and a unit, in its order,
+/// the words escaped. Empty when the run kept no such report.
+fn measurements_json(store: &Store, run: &RunId, record: &RunRecord) -> Vec<Json> {
+    let Some(action) = record.asked().action.as_deref() else {
+        return Vec::new();
+    };
+    let Ok(bytes) = kept(store, run, record, &format!("{action}.json")) else {
+        return Vec::new();
+    };
+    let Ok(report) = serde_json::from_slice::<Json>(&bytes) else {
+        return Vec::new();
+    };
+    let listed = report["measurements"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    listed
+        .iter()
+        .filter_map(|one| {
+            let (name, value, unit) = (
+                one["name"].as_str()?,
+                one["value"].as_f64()?,
+                one["unit"].as_str()?,
+            );
+            Some(json!({"name": escaped(name), "value": value, "unit": escaped(unit)}))
+        })
+        .collect()
+}
+
+/// The run's evidence picture, when its tool kept one: the diagnostic's name and what its
+/// colours mean.
+fn evidence_json(record: &RunRecord) -> Json {
+    let Some(action) = record.asked().action.as_deref() else {
+        return Json::Null;
+    };
+    let (Some(name), Some(key)) = (
+        whizbang_squint::evidence_pictures::name_of(action),
+        whizbang_squint::evidence_pictures::key_of(action),
+    ) else {
+        return Json::Null;
+    };
+    let full = format!("{DIAGNOSTICS_PREFIX}{name}");
+    match record.diagnostics().iter().any(|kept| kept.name() == full) {
+        true => json!({"name": name, "key": key}),
+        false => Json::Null,
+    }
+}
+
 /// What `GET /api/runs/{id}/record` answers: the run's record as the result screen reads
 /// it (the module's words), every text escaped.
 pub fn record_json(
@@ -820,6 +962,10 @@ pub fn record_json(
         "again": tasks.again(record, &used),
         // A replay, or a chain's step: the run it makes again (plan m7, task U2).
         "replayed": crate::play_bundles::replayed_json(record),
+        // What it kept beside its outputs, and what its tool measured (finding O1-24).
+        "diagnostics": diagnostics_json(record),
+        "measurements": measurements_json(store, run, record),
+        "evidence": evidence_json(record),
     }))
 }
 

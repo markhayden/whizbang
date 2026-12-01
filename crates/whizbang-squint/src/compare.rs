@@ -22,19 +22,23 @@ use whizbang_core::contract::{
     Action, ActionDescriptor, Context, Count, DescriptorError, Draft, Failure, InputPort, Kind,
     OutputPort, PreparedCall, Produced, ResultKind,
 };
+use whizbang_core::evidence::Picture;
 use whizbang_core::identity::{
     Binding, CanonicalPixels, DecodeLimits, Direction, Mapping, Projection, Topology,
 };
 
 use crate::align::gray::Gray;
+use crate::evidence_pictures;
 
 /// The change map's name.
 pub const CHANGE_MAP: &str = "change_map";
 /// The edge similarity's name.
 pub const EDGE_SIMILARITY: &str = "edge_similarity";
-/// The versions a result's origin records: squint's manifests'.
-pub const CHANGE_MAP_VERSION: &str = "1.1.0";
-pub const EDGE_SIMILARITY_VERSION: &str = "1.0.0";
+/// The versions a result's origin records: squint's manifests', each a minor version on
+/// since each keeps its evidence picture (finding O1-24), so a replay of a run from before
+/// is told why it has one diagnostic more ([`crate::evidence_pictures`]).
+pub const CHANGE_MAP_VERSION: &str = "1.2.0";
+pub const EDGE_SIMILARITY_VERSION: &str = "1.1.0";
 /// The version of each action's descriptor.
 pub const ACTION_VERSION: &str = "1.0.0";
 /// The name of the diagnostic in which each action states what it measured ([`report`]).
@@ -188,38 +192,70 @@ fn ncc(a: &Gray, b: &Gray) -> f64 {
     (cov / (va * vb).sqrt()).clamp(-1.0, 1.0)
 }
 
-/// `edge_similarity` of two pictures in one grid: squint's arithmetic.
-pub fn edges(frame: &RgbImage, against: &RgbImage) -> Result<Edges, CompareError> {
+/// The two edge maps of two pictures in one grid, at the working size: what
+/// `edge_similarity` measures, and what its evidence picture is drawn from.
+fn edge_maps(frame: &RgbImage, against: &RgbImage) -> Result<(Gray, Gray), CompareError> {
     one_grid(frame, against)?;
     let (ga, gb, _, _) = working(frame, against);
-    let (ea, eb) = (edge_magnitude(&ga), edge_magnitude(&gb));
-    let similarity = ncc(&ea, &eb);
+    Ok((edge_magnitude(&ga), edge_magnitude(&gb)))
+}
+
+fn edges_of(ea: &Gray, eb: &Gray) -> Edges {
+    let similarity = ncc(ea, eb);
     let energy = |e: &Gray| e.data.iter().map(|v| f64::from(*v)).sum::<f64>() / e.data.len() as f64;
-    Ok(Edges {
+    Edges {
         similarity,
-        energy: energy(&ea).min(energy(&eb)),
-    })
+        energy: energy(ea).min(energy(eb)),
+    }
+}
+
+/// `edge_similarity` of two pictures in one grid: squint's arithmetic.
+pub fn edges(frame: &RgbImage, against: &RgbImage) -> Result<Edges, CompareError> {
+    let (ea, eb) = edge_maps(frame, against)?;
+    Ok(edges_of(&ea, &eb))
+}
+
+/// The same, and its evidence picture, drawn from the same two edge maps
+/// ([`evidence_pictures::EDGE_SIMILARITY_KEY`]).
+pub fn edges_drawn(frame: &RgbImage, against: &RgbImage) -> Result<(Edges, Picture), CompareError> {
+    let (ea, eb) = edge_maps(frame, against)?;
+    let edges = edges_of(&ea, &eb);
+    let picture = evidence_pictures::edges(&ea, &eb, &edges);
+    Ok((edges, picture))
 }
 
 /// `change_map` of two pictures in one grid: squint's arithmetic.
 pub fn changes(frame: &RgbImage, against: &RgbImage) -> Result<Changes, CompareError> {
+    changes_drawn(frame, against).map(|(changes, _)| changes)
+}
+
+/// The same, and its evidence picture: the pixels it counted, in red over `frame`'s
+/// dimmed luminance, from the same loop ([`evidence_pictures::CHANGE_MAP_KEY`]).
+pub fn changes_drawn(
+    frame: &RgbImage,
+    against: &RgbImage,
+) -> Result<(Changes, Picture), CompareError> {
     one_grid(frame, against)?;
     let (ga, gb, w, h) = working(frame, against);
     let (la, lb) = (ga.lcn(4, 1e-3), gb.lcn(4, 1e-3));
     let mut map = RgbImage::new(w, h);
     let mut changed = 0usize;
-    for (p, (x, y)) in map.pixels_mut().zip(la.data.iter().zip(lb.data.iter())) {
+    let mut counted = vec![false; la.data.len()];
+    for ((p, (x, y)), counts) in (map.pixels_mut())
+        .zip(la.data.iter().zip(lb.data.iter()))
+        .zip(counted.iter_mut())
+    {
         let d = (x - y).abs();
         if d > CHANGED {
             changed += 1;
+            *counts = true;
         }
         let v = ((d / SATURATION).clamp(0.0, 1.0) * 255.0).round() as u8;
         *p = image::Rgb([v, v, v]);
     }
-    Ok(Changes {
-        map,
-        fraction: changed as f64 / f64::from(w * h),
-    })
+    let fraction = changed as f64 / f64::from(w * h);
+    let picture = evidence_pictures::changes(&ga, &counted, fraction);
+    Ok((Changes { map, fraction }, picture))
 }
 
 /// Squint's sentence of an edge similarity, the two images named as the caller names them.
@@ -293,6 +329,16 @@ pub fn edge_similarity(
     edges(&a, &b)
 }
 
+/// The same, and its evidence picture ([`edges_drawn`]): what the action keeps.
+pub fn edge_similarity_drawn(
+    frame: &Image,
+    against: &Image,
+    limits: &DecodeLimits,
+) -> Result<(Edges, Picture), CompareError> {
+    let (a, b) = pair(frame, against, limits)?;
+    edges_drawn(&a, &b)
+}
+
 /// The change map of two image artifacts, and the map as an image bound onto `frame` by a
 /// crop of the whole of it (ADR 0001), so a place on the map maps back to `frame`.
 pub fn change_map(
@@ -300,8 +346,18 @@ pub fn change_map(
     against: &Image,
     limits: &DecodeLimits,
 ) -> Result<(Changes, Image, Binding), CompareError> {
+    change_map_drawn(frame, against, limits)
+        .map(|(changes, map, binding, _)| (changes, map, binding))
+}
+
+/// The same, and its evidence picture ([`changes_drawn`]): what the action keeps.
+pub fn change_map_drawn(
+    frame: &Image,
+    against: &Image,
+    limits: &DecodeLimits,
+) -> Result<(Changes, Image, Binding, Picture), CompareError> {
     let (a, b) = pair(frame, against, limits)?;
-    let changes = changes(&a, &b)?;
+    let (changes, picture) = changes_drawn(&a, &b)?;
     let fault = |error: &dyn std::fmt::Display| CompareError::Failed(error.to_string());
     let rgba: Vec<u8> = changes
         .map
@@ -344,7 +400,7 @@ pub fn change_map(
         },
     )
     .map_err(|e| fault(&e))?;
-    Ok((changes, made, binding))
+    Ok((changes, made, binding, picture))
 }
 
 /// One of the two tools as an action.
@@ -357,7 +413,9 @@ enum Which {
 /// `change_map` or `edge_similarity` as an action: it takes `frame` and `against`; the change
 /// map returns its map at `map`; each states its measurements in its run's diagnostic
 /// ([`CHANGE_MAP_REPORT`], [`EDGE_SIMILARITY_REPORT`]): a port returns artifacts, and a
-/// measurement is none (`docs/carry-over.md`).
+/// measurement is none (`docs/carry-over.md`). Each keeps its evidence picture as a
+/// diagnostic too ([`evidence_pictures::name_of`]), which no port returns and no judge is
+/// shown.
 pub struct Compare {
     descriptor: ActionDescriptor,
     which: Which,
@@ -436,20 +494,27 @@ impl Action for Compare {
             other => failed(&other),
         };
         let mut produced = Produced::nothing();
-        let (measurements, report_name) = match self.which {
+        let (measurements, report_name, picture, picture_name) = match self.which {
             Which::EdgeSimilarity => {
-                let edges = edge_similarity(&frame, &against, &limits).map_err(refused)?;
-                (edges.measurements(), EDGE_SIMILARITY_REPORT)
+                let (edges, picture) =
+                    edge_similarity_drawn(&frame, &against, &limits).map_err(refused)?;
+                let named = evidence_pictures::EDGE_SIMILARITY;
+                (edges.measurements(), EDGE_SIMILARITY_REPORT, picture, named)
             }
             Which::ChangeMap => {
-                let (changes, map, _) = change_map(&frame, &against, &limits).map_err(refused)?;
+                let (changes, map, _, picture) =
+                    change_map_drawn(&frame, &against, &limits).map_err(refused)?;
                 produced = produced.with("map", map);
-                (changes.measurements(), CHANGE_MAP_REPORT)
+                let named = evidence_pictures::CHANGE_MAP;
+                (changes.measurements(), CHANGE_MAP_REPORT, picture, named)
             }
         };
         produced = produced.with_measurements(report(&measurements));
         let said = report(&measurements).to_string();
         let kept = context.diagnostics().write(report_name, said.as_bytes());
+        kept.map_err(|why| failed(&why))?;
+        let file = picture.png().map_err(|why| failed(&why))?;
+        let kept = context.diagnostics().write_exact(picture_name, &file);
         kept.map_err(|why| failed(&why))?;
         Ok(produced)
     }

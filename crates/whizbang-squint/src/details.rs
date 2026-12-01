@@ -410,6 +410,7 @@ fn summarised(report: &Json) -> align::Aligned {
         measurements: Vec::new(),
         transform: None,
         frame: None,
+        evidence: None,
     }
 }
 

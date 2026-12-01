@@ -43,6 +43,17 @@ side, at 768, bound onto `frame` by a crop of the whole of it (ADR 0001), so a b
 on it maps back; and `changed_fraction` (a ratio), in the run's diagnostic
 `change_map.json`. Squint's sentence of it (`whizbang_squint::compare::changes_summary`).
 
+**Evidence picture.** Each run also keeps a picture of what it counted, as its diagnostic
+`change_map-evidence.png` (finding O1-24; `whizbang_squint::evidence_pictures`): `frame`'s
+blurred luminance at the working size, dimmed, and in red every pixel counted in
+`changed_fraction`, where the locally normalised luminance differs by more than 1 unit. The grey
+map clips at 3 units and the fraction counts past 1, so the map alone does not show what was
+counted; the red does, pixel for pixel (`compare_record.rs` holds the red to the count). It is
+drawn in `frame`'s grid, so it assumes the pair is aligned, and says so under the picture. A
+picture smaller than 384 pixels on its longer side is enlarged by a whole factor. It is a
+diagnostic, not an output: the judge is given the map as before, never this. The playground
+shows it under **Evidence** (`docs/guides/playground.md`).
+
 **The method.** Squint's (`crates/squint-tools/src/builtin/compare.rs`, unchanged in its
 arithmetic and order): both images brought to `frame`'s grid at the working size (the
 `image` crate's triangle filter), their Rec. 601 luminance blurred by a 3 by 3 box, each
@@ -64,7 +75,10 @@ The edit moves one blob, adds a bright one near the top right, and shifts the wh
 | ![The source](change_map/before.png) | ![The edit](change_map/after.png) | ![The map](change_map/map.png) |
 
 What to look for: the outline of the added blob lights; the shift of tone leaves the rest
-dark. The fraction is small: the flat inside of the blob stays dark.
+dark. The fraction is small: the flat inside of the blob stays dark. The evidence picture
+shows the 0.1% that was counted: a few red pixels at the added blob's edge.
+
+![Evidence of the first](change_map/evidence.png)
 
 ### A box made grey, which it handles badly
 
@@ -75,7 +89,9 @@ The edit takes the colour out of a box of the scene, keeping each pixel's lumina
 | ![The source](change_map/before.png) | ![The edit, a box grey](change_map/desaturated.png) | ![The map of the grey box](change_map/desaturated-map.png) |
 
 What to look for: the map stays dark though the box plainly changed. The map is luminance
-structure only; a change of colour alone is not in it.
+structure only; a change of colour alone is not in it. Its evidence picture has no red.
+
+![Evidence of the grey box](change_map/desaturated-evidence.png)
 
 <!-- said: begin -->
 
@@ -150,13 +166,13 @@ whatever the image.
 
 <!-- timed: begin -->
 
-Measured in a release build on macos aarch64; each time is the middle one of five runs, in milliseconds, of `change_map` on a scene and its restyled copy, the map's file included.
+Measured in a release build on macos aarch64; each time is the middle one of five runs, in milliseconds, of `change_map` on a scene and its restyled copy, the map's file and the evidence picture's included.
 
 | Image | `change_map` |
 |---|---|
-| 256x192 | 3 |
-| 512x384 | 12 |
-| 1024x768 | 42 |
+| 256x192 | 4 |
+| 512x384 | 13 |
+| 1024x768 | 44 |
 | 2048x1536 | 104 |
 
 <!-- timed: end -->
@@ -186,3 +202,6 @@ alone is still the default of `--details first`.
   under `--details first --detail change_map`, and offered to a judge when a run names it.
 - 2026-11-19, plan m2c task F1: rung 2 on `source-fidelity/scenes-v1` (above); marked
   unverified.
+- 2026-12-01, milestone E, finding O1-24: keeps its evidence picture as a diagnostic; the
+  version its map's origin records is 1.2.0 (was 1.1.0), so a replay of an earlier run is told
+  why it has one diagnostic more. Its map and its number are unchanged.

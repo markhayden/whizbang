@@ -437,3 +437,97 @@ fn run_again_left_as_it_is_makes_the_recorded_call_with_what_no_field_shows() {
         crate::play_chain::arguments(&kitted, &chain.check)
     );
 }
+
+/// A GET as the page sends it, with `token`: the answer's head and body.
+fn raw_get(kitted: &Kitted, token: &str, path: &str) -> (String, Vec<u8>) {
+    use std::io::{Read, Write};
+    let bytes = request(kitted.address(), token, "GET", path, None, None);
+    let mut stream = std::net::TcpStream::connect(kitted.address()).unwrap();
+    stream
+        .set_read_timeout(Some(std::time::Duration::from_secs(20)))
+        .unwrap();
+    stream.write_all(&bytes).unwrap();
+    let mut answer = Vec::new();
+    let _ = stream.read_to_end(&mut answer);
+    let end = answer.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+    let head = String::from_utf8_lossy(&answer[..end]).into_owned();
+    (head, answer[end + 4..].to_vec())
+}
+
+#[test]
+fn a_measuring_tools_record_lists_its_measurements_and_its_evidence_picture_is_served() {
+    // Finding O1-24: a run of edge_similarity, which makes no picture of its own, keeps
+    // its evidence picture as a diagnostic; the record names it with its key and lists
+    // what the tool measured, and the route serves it, under the host's token and only
+    // by a name the run's record lists.
+    let kitted = Kitted::new("result-evidence");
+    let arguments = json!({"frame": kitted.picture(40), "against": kitted.picture(41)});
+    let run = ran(&kitted, "edge_similarity", &arguments);
+    let said = record(&kitted, &run);
+    assert_eq!(said["outputs"], json!([]), "{said}");
+    let measured: Vec<(String, String)> = (said["measurements"].as_array().unwrap().iter())
+        .map(|m| {
+            assert!(m["value"].is_number(), "{said}");
+            (
+                m["name"].as_str().unwrap().to_owned(),
+                m["unit"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    let named = |name: &str, unit: &str| (name.to_owned(), unit.to_owned());
+    assert_eq!(
+        measured,
+        [
+            named("edge_similarity", "ratio"),
+            named("edge_energy", "intensity per pixel")
+        ]
+    );
+    let picture = "edge_similarity-evidence.png";
+    assert_eq!(said["evidence"]["name"], picture, "{said}");
+    let key = said["evidence"]["key"].as_str().unwrap();
+    assert!(key.contains("Magenta: an edge only in frame"), "{key}");
+    let listed = said["diagnostics"].as_array().unwrap();
+    let kind = |name: &str| {
+        listed
+            .iter()
+            .find(|d| d["name"] == name)
+            .map(|d| d["kind"].clone())
+    };
+    assert_eq!(kind(picture), Some(json!("image")), "{said}");
+    assert_eq!(kind("edge_similarity.json"), Some(json!("json")), "{said}");
+    let token = kitted.token();
+    let (head, body) = raw_get(
+        &kitted,
+        &token,
+        &format!("/api/runs/{run}/diagnostics/{picture}"),
+    );
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    assert!(head.contains("Content-Type: image/png"), "{head}");
+    assert!(
+        head.contains("Content-Security-Policy: default-src 'none'; sandbox"),
+        "{head}"
+    );
+    assert!(body.starts_with(b"\x89PNG\r\n\x1a\n"));
+    let report = kitted.api(
+        "GET",
+        &format!("/api/runs/{run}/diagnostics/edge_similarity.json"),
+        None,
+    );
+    assert_eq!(report.status, 200, "{}", report.text());
+    assert_eq!(report.json()["measurements"][0]["name"], "edge_similarity");
+    // Only a name the record lists, only a name a diagnostic may have, only with the token.
+    for path in [
+        format!("/api/runs/{run}/diagnostics/change_map-evidence.png"),
+        format!("/api/runs/{run}/diagnostics/..%2frecord.json"),
+        format!("/api/runs/{run}/diagnostics/Record"),
+        "/api/runs/1-1/diagnostics/edge_similarity.json".to_owned(),
+    ] {
+        assert_eq!(kitted.api("GET", &path, None).status, 404, "{path}");
+    }
+    let (head, _) = raw_get(
+        &kitted,
+        "0",
+        &format!("/api/runs/{run}/diagnostics/{picture}"),
+    );
+    assert!(head.starts_with("HTTP/1.1 401"), "{head}");
+}

@@ -53,6 +53,20 @@ export interface Attempt {
   diagnostic: boolean;
 }
 
+/** A diagnostic the run kept beside its outputs: never an output. */
+export interface KeptDiagnostic {
+  name: string;
+  kind: "image" | "json" | "text";
+  bytes: number;
+}
+
+/** One thing a tool measured, as its report states it. */
+export interface Measurement {
+  name: string;
+  value: number;
+  unit: string;
+}
+
 /** What `GET /api/runs/{id}/record` answers. */
 export interface RunRecordView {
   run: string;
@@ -76,6 +90,27 @@ export interface RunRecordView {
   again?: OpenDraft | null;
   /** A replay, or a chain's step: the run it makes again (plan m7, task U2). */
   replayed?: { run: string; bundle: { digest: string; step: number } | null; mode: "offline" | "live" } | null;
+  /** What the run kept as diagnostics, what its tool measured, and its evidence picture with what its colours mean (finding O1-24). */
+  diagnostics?: KeptDiagnostic[];
+  measurements?: Measurement[];
+  evidence?: { name: string; key: string } | null;
+}
+
+/** Where the page reads one of a run's diagnostics, with the token. */
+export function diagnosticPath(run: string, name: string): string {
+  return `/api/runs/${encodeURIComponent(run)}/diagnostics/${encodeURIComponent(name)}`;
+}
+
+/** A measured value as the Measurements panel shows it: four significant digits, then its unit. */
+export function measuredWords(measurement: Measurement): string {
+  const value = Number.isFinite(measurement.value) ? Number(measurement.value.toPrecision(4)).toString() : String(measurement.value);
+  return measurement.unit ? `${value} ${measurement.unit}` : value;
+}
+
+/** The measurements of a record, those that are numbers with a name. */
+export function measurementsOf(record: Pick<RunRecordView, "measurements">): Measurement[] {
+  const listed = Array.isArray(record.measurements) ? record.measurements : [];
+  return listed.filter((one) => typeof one?.name === "string" && typeof one.value === "number");
 }
 
 /** What `GET /api/runs/{id}/command` answers. */

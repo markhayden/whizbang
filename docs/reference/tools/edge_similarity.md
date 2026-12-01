@@ -47,6 +47,18 @@ and `align` refuses an unrelated scene.
 edge strength, intensity per pixel), in the run's diagnostic `edge_similarity.json`; squint's
 sentence of them (`whizbang_squint::compare::edges_summary`). No image.
 
+**Evidence picture.** Each run also keeps a picture of what it measured, as its diagnostic
+`edge_similarity-evidence.png` (finding O1-24; `whizbang_squint::evidence_pictures`), drawn from
+the same two edge maps at the same working size, on a dark ground. White is an edge in both
+images, magenta an edge only in `frame`, green an edge only in `against`; an edge is a pixel
+above its own map's 75th percentile, and brighter is stronger; faint grey is an edge below that
+threshold. Both thresholds, `edge_similarity` and `edge_energy` are printed under it, because
+the score is a correlation over every pixel and the colours need a threshold: a picture with
+little white can still score high when edges are faint everywhere. A picture smaller than 384
+pixels on its longer side is enlarged by a whole factor. It is a diagnostic, not an output: no
+judge is shown it and `details` hands it to no one. The playground shows it under **Evidence**
+(`docs/guides/playground.md`).
+
 **The method.** Squint's (`crates/squint-tools/src/builtin/compare.rs`, unchanged in its
 arithmetic and order): both images brought to the first's grid at a working size of at most
 768 pixels on the longer side, their Rec. 601 luminance blurred by a 3 by 3 box; each pixel's
@@ -66,7 +78,13 @@ The scene against its tone-mapped copy, and against another scene.
 |---|---|---|
 | ![The scene](edge_similarity/scene.png) | ![Restyled](edge_similarity/toned.png) | ![Another scene](edge_similarity/other.png) |
 
-What to look for: the restyle scores near 1, the other scene near 0.
+What to look for: the restyle scores near 1, the other scene near 0. The evidence pictures
+show why: the restyle's edges are almost all white; the other scene's are magenta and green,
+nowhere both.
+
+| The restyle's evidence | The other scene's evidence |
+|---|---|
+| ![Evidence of the restyle](edge_similarity/toned-evidence.png) | ![Evidence of the other scene](edge_similarity/other-evidence.png) |
 
 ### A blob added and one moved, which it handles badly
 
@@ -75,7 +93,11 @@ What to look for: the restyle scores near 1, the other scene near 0.
 | ![The source](edge_similarity/before.png) | ![The edit](edge_similarity/after.png) |
 
 What to look for: the score stays near 1. A whole-image correlation hardly moves for a local
-change; `change_map` shows where it is.
+change; `change_map` shows where it is. The evidence picture shows it too: the added blob is a
+green ring, the moved one a magenta ghost beside a green one, small patches in a picture that
+is otherwise white.
+
+![Evidence of the edit](edge_similarity/after-evidence.png)
 
 <!-- said: begin -->
 
@@ -150,14 +172,14 @@ whatever the image.
 
 <!-- timed: begin -->
 
-Measured in a release build on macos aarch64; each time is the middle one of five runs, in milliseconds, of `edge_similarity` on a scene and its restyled copy.
+Measured in a release build on macos aarch64; each time is the middle one of five runs, in milliseconds, of `edge_similarity` on a scene and its restyled copy, the evidence picture's file included.
 
 | Image | `edge_similarity` |
 |---|---|
-| 256x192 | 2 |
-| 512x384 | 7 |
-| 1024x768 | 31 |
-| 2048x1536 | 94 |
+| 256x192 | 3 |
+| 512x384 | 8 |
+| 1024x768 | 35 |
+| 2048x1536 | 93 |
 
 <!-- timed: end -->
 
@@ -186,3 +208,6 @@ alone is still the default of `--details first`.
   `check` under `--details first --detail edge_similarity`, and offered to a judge when a run names it.
 - 2026-11-19, plan m2c task F1: rung 2 on `source-fidelity/scenes-v1` (above); marked
   unverified.
+- 2026-12-01, milestone E, finding O1-24: keeps its evidence picture as a diagnostic; the
+  version its runs record is 1.1.0 (was 1.0.0), so a replay of an earlier run is told why it
+  has one diagnostic more. Its number is unchanged.

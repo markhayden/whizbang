@@ -6,7 +6,7 @@ import { DRAFTS_KEY, readDrafts } from "../../drafts";
 import type { Heard } from "../../form";
 import { HOSTILE, click, expectShownAsText, render } from "../../test/render";
 import { withJob } from "../workspace/Workspace";
-import { checksEnded, costLines, draftFrom, flagsOf, nothingFound, targetsOf, verdictTitle, type RunRecordView } from "./record";
+import { checksEnded, costLines, diagnosticPath, draftFrom, flagsOf, measuredWords, nothingFound, targetsOf, verdictTitle, type RunRecordView } from "./record";
 import { Result, unusedWhy } from "./Result";
 
 const A = `sha256:${"a".repeat(64)}`;
@@ -172,6 +172,43 @@ describe("the result screen", () => {
     click(view.all<HTMLElement>("[role=tab]")[4]!);
     expect(view.text()).toContain("not its result");
     expectShownAsText(view);
+    view.unmount();
+  });
+
+  it("opens a run that made no picture on its evidence, with its key and its measurements", async () => {
+    // Finding O1-24: edge_similarity makes no picture; its input is not shown as its result.
+    const KEY = "White: an edge in both images. Magenta: an edge only in frame.";
+    const measured: RunRecordView = {
+      run: "1800-2",
+      action: "edge_similarity",
+      title: "edge_similarity",
+      outcome: "completed",
+      arguments: [],
+      inputs: [
+        { port: "frame", type: "image", id: A },
+        { port: "against", type: "image", id: B },
+      ],
+      outputs: [],
+      diagnostics: [
+        { name: "edge_similarity-evidence.png", kind: "image", bytes: 900 },
+        { name: "edge_similarity.json", kind: "json", bytes: 120 },
+      ],
+      measurements: [
+        { name: "edge_similarity", value: 0.97512345, unit: "ratio" },
+        { name: "edge_energy", value: 0.0238, unit: "intensity per pixel" },
+      ],
+      evidence: { name: "edge_similarity-evidence.png", key: KEY },
+    };
+    const made = { request: vi.fn(() => Promise.resolve(measured)), blobUrl: vi.fn(() => new Promise(() => undefined)) } as unknown as Client;
+    const view = render(<Result id="1800-2" hello={HELLO} client={made} go={() => undefined} />);
+    await act(async () => undefined);
+    expect(view.all("[role=tab]").map((tab) => tab.textContent)).toEqual(["Original", "Evidence"]);
+    expect(view.get("[role=tab][aria-selected=true]").textContent).toBe("Evidence");
+    expect(made.blobUrl).toHaveBeenCalledWith("/api/runs/1800-2/diagnostics/edge_similarity-evidence.png", expect.anything());
+    expect(view.get(".result__key").textContent).toBe(KEY);
+    expect(view.all(".result__measurement").map((one) => one.textContent)).toEqual(["edge_similarity0.9751 ratio", "edge_energy0.0238 intensity per pixel"]);
+    expect(measuredWords({ name: "n", value: 3, unit: "" })).toBe("3");
+    expect(diagnosticPath("1-1", "a b")).toBe("/api/runs/1-1/diagnostics/a%20b");
     view.unmount();
   });
 

@@ -9,6 +9,7 @@ use image::RgbImage;
 use whizbang_core::artifact::Image;
 use whizbang_core::identity::{Mapping, Point};
 use whizbang_squint::align::{self, Options, Status, align_flat};
+use whizbang_squint::evidence_pictures::{INLIER, OUTLIER};
 
 use super::scenes::{self, IDENTITY, Scene, perspective, similarity};
 use super::support::*;
@@ -248,7 +249,23 @@ fn the_ported_vectors_of_squint_give_squints_homography_and_residual() {
             &v.quality,
             v.name,
         );
+        // The evidence picture's arrays (finding O1-24): only for a pair that registered,
+        // and its classes are the count itself.
+        match &a.evidence {
+            None => assert_ne!(a.status, Status::Registered, "{}", v.name),
+            Some(kept) => {
+                assert_eq!(a.status, Status::Registered, "{}", v.name);
+                let count = |class: u8| kept.class.iter().filter(|c| **c == class).count();
+                let (inliers, outliers) = (count(INLIER), count(OUTLIER));
+                let fraction = inliers as f64 / (inliers + outliers) as f64;
+                assert_eq!(fraction, q.inlier_fraction, "{}", v.name);
+            }
+        }
         if v.status != Status::Registered || image.id() == against.id() {
+            if v.status != Status::Registered && image.id() != against.id() {
+                let aligned = align::align(&image, &against, &Options::default(), &limits());
+                assert!(aligned.unwrap().evidence.is_none(), "{}", v.name);
+            }
             continue;
         }
         // Through the tool: the same transform, squint's normalised one, and its motion.

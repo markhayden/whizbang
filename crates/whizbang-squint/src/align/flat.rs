@@ -9,6 +9,7 @@ use image::RgbImage;
 use super::gray::Gray;
 use super::linalg::{self, IDENTITY, Mat3};
 use super::{LCN_EPS, Options, Quality, Refinement, Status};
+use crate::evidence_pictures::{FLAT, INLIER, Inliers, OUTLIER, OUTSIDE};
 
 /// A step moving no source corner by more than this at the level has settled.
 const SETTLED_PX: f64 = 1e-3;
@@ -26,6 +27,10 @@ pub struct FlatAlignment {
     pub quality: Quality,
     /// Gauss-Newton iterations over all levels.
     pub iterations: usize,
+    /// When registered, what the inlier count was made of at the finest level: the
+    /// evidence picture's arrays (finding O1-24). None otherwise: without a transform
+    /// there is nothing to colour.
+    pub evidence: Option<Inliers>,
 }
 
 /// Coordinates normalised per image: `x_n = (x - w/2) / s`, `s = max(w, h) / 2`, so the same
@@ -96,6 +101,7 @@ pub fn align_flat(source: &RgbImage, candidate: &RgbImage, opts: &Options) -> Fl
             texture,
         },
         iterations: 0,
+        evidence: None,
     };
     if gs.width < 8 || gs.height < 8 || gc.width < 8 || gc.height < 8 {
         return not(Status::LowTexture, 0.0);
@@ -144,7 +150,7 @@ pub fn align_flat(source: &RgbImage, candidate: &RgbImage, opts: &Options) -> Fl
     let (s, c) = (&ps[finest], &pc[finest]);
     let (ns, nc) = (Norm::of(&s.lcn), Norm::of(&c.lcn));
     let hp_finest = to_pixels(&hn, &ns, &nc);
-    let (overlap, ncc, inliers) = measure(&s.lcn, &c.lcn, &hp_finest, opts);
+    let (overlap, ncc, inliers, class) = measure(&s.lcn, &c.lcn, &hp_finest, opts);
     let quality = Quality {
         overlap,
         ncc,
@@ -164,11 +170,30 @@ pub fn align_flat(source: &RgbImage, candidate: &RgbImage, opts: &Options) -> Fl
             &[1.0 / fs, 0.0, 0.0, 0.0, 1.0 / fs, 0.0, 0.0, 0.0, 1.0],
         ),
     ));
+    // Against's frame at the finest level, carried back onto the image's.
+    let back = linalg::invert(&hp_finest);
+    let evidence = back.filter(|_| registered).map(|back| {
+        let (cw, ch) = (c.lcn.width as f64, c.lcn.height as f64);
+        let corner = |x: f64, y: f64| linalg::apply(&back, x, y);
+        Inliers {
+            width: s.lcn.width,
+            height: s.lcn.height,
+            luminance: s.raw.data.clone(),
+            class,
+            frame: [
+                corner(0.0, 0.0),
+                corner(cw, 0.0),
+                corner(cw, ch),
+                corner(0.0, ch),
+            ],
+        }
+    });
     FlatAlignment {
         homography: if registered { homography } else { scale_only },
         status,
         quality,
         iterations,
+        evidence,
     }
 }
 
@@ -215,6 +240,9 @@ fn texture_of(g: &Gray) -> f64 {
 }
 
 struct Level {
+    /// The level's luminance before the blur and the normalisation: the evidence
+    /// picture's ground.
+    raw: Gray,
     lcn: Gray,
     gx: Gray,
     gy: Gray,
@@ -231,7 +259,7 @@ fn pyramid(g: &Gray, opts: &Options) -> Vec<Level> {
             // structure the residual is measured on.
             let lcn = raw.blur3().lcn(opts.lcn_radius, LCN_EPS);
             let (gx, gy) = lcn.gradients();
-            Level { lcn, gx, gy }
+            Level { raw, lcn, gx, gy }
         })
         .collect()
 }
@@ -463,24 +491,35 @@ fn delta_pixels(delta: &[f64], ns: &Norm, nc: &Norm) -> f64 {
 /// Overlap, NCC and inlier fraction of `s` against `c` warped by `hp`. Inliers are counted over
 /// the structured pixels of the overlap: where the normalised source departs from its local mean
 /// by at least the structure floor, so flat areas (which agree with anything) do not count.
-fn measure(s: &Gray, c: &Gray, hp: &Mat3, opts: &Options) -> (f64, f64, f64) {
+///
+/// With them, the class of each pixel of `s` in that count, which the evidence picture
+/// colours: an inlier, an outlier, a flat pixel inside the overlap, or one not measured. A
+/// flat pixel is looked up in `c` only to be classed; nothing counted changes by it.
+fn measure(s: &Gray, c: &Gray, hp: &Mat3, opts: &Options) -> (f64, f64, f64, Vec<u8>) {
     let (ncc, overlap) = ncc_warped(s, c, hp);
     let (mut n, mut inl) = (0usize, 0usize);
+    let mut class = vec![OUTSIDE; s.width * s.height];
     let thr = f64::from(opts.inlier_residual);
     let m = margin(s);
     for y in m..s.height.saturating_sub(m) {
         for x in m..s.width.saturating_sub(m) {
             let a = f64::from(s.get(x, y));
+            let (px, py) = linalg::apply(hp, x as f64 + 0.5, y as f64 + 0.5);
             if a.abs() < super::STRUCTURE_FLOOR {
+                if sample_inside(c, px, py).is_some() {
+                    class[y * s.width + x] = FLAT;
+                }
                 continue;
             }
-            let (px, py) = linalg::apply(hp, x as f64 + 0.5, y as f64 + 0.5);
             let Some(b) = sample_inside(c, px, py) else {
                 continue;
             };
             n += 1;
             if (f64::from(b) - a).abs() < thr {
                 inl += 1;
+                class[y * s.width + x] = INLIER;
+            } else {
+                class[y * s.width + x] = OUTLIER;
             }
         }
     }
@@ -488,5 +527,6 @@ fn measure(s: &Gray, c: &Gray, hp: &Mat3, opts: &Options) -> (f64, f64, f64) {
         overlap,
         ncc,
         if n == 0 { 0.0 } else { inl as f64 / n as f64 },
+        class,
     )
 }

@@ -7,6 +7,7 @@ pub mod config;
 pub mod contract;
 pub mod description;
 pub mod egress;
+pub mod evidence;
 pub mod identity;
 pub mod recipe;
 pub mod spend;

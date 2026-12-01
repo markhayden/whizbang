@@ -1342,10 +1342,13 @@ fn a_changed_measurement_of_an_action_with_no_artifact_output_is_a_difference() 
     else {
         panic!("{}", report.text());
     };
-    assert_eq!(differences[0].place, "the run");
-    assert_eq!(
-        differences[0].what,
-        format!("diagnostic diagnostics/{EDGE_SIMILARITY_REPORT}")
+    // The changed build keeps no evidence picture either (finding O1-24), a difference
+    // of its own; the measurement's is there beside it.
+    let report_changed = format!("diagnostic diagnostics/{EDGE_SIMILARITY_REPORT}");
+    assert!(
+        (differences.iter()).any(|d| d.place == "the run" && d.what == report_changed),
+        "{}",
+        report.text()
     );
 }
 
@@ -1763,4 +1766,74 @@ fn two_segment_diagnostics_that_differ_only_in_what_the_backend_read_of_its_mach
     );
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found[0].what, format!("diagnostic {name}"));
+}
+
+#[test]
+fn an_offline_replay_of_each_measuring_tool_reproduces_its_evidence_picture() {
+    // Finding O1-24: `edge_similarity`, `change_map` and `align` keep an evidence picture
+    // as a diagnostic, which replay compares whole: a replay of a new run reproduces it,
+    // the picture with the rest. On the pair of align's record that registers: the scene
+    // and its turned, restyled edit, which share one grid too.
+    use whizbang_squint::evidence_pictures::name_of;
+    let world = world("replay-evidence", 1);
+    let find = |path: &str| whizbang_serve::play::records::find(path).map(|(_, f)| f.to_vec());
+    let turned: Vec<whizbang::record_inputs::Input> = (whizbang_squint::examples::inputs(&find))
+        .unwrap()
+        .into_iter()
+        .filter(|input| input.tool == "align" && input.example == "turned")
+        .map(|input| whizbang::record_inputs::Input {
+            record: input.tool,
+            example: input.example,
+            port: input.port,
+            artifact: input.artifact,
+        })
+        .collect();
+    let id = |port: &str| {
+        turned
+            .iter()
+            .find(|i| i.port == port)
+            .unwrap()
+            .artifact
+            .id()
+    };
+    let (candidate, source) = (id("image"), id("against"));
+    let made = || Ok(turned.clone());
+    whizbang::record_inputs::write_these(&world.root, wiring::recovery(), made).unwrap();
+    let calls = [
+        Call::new("edge_similarity")
+            .input("frame", source)
+            .input("against", candidate),
+        Call::new("change_map")
+            .input("frame", source)
+            .input("against", candidate),
+        Call::new("align")
+            .input("image", candidate)
+            .input("against", source),
+    ];
+    let originals: Vec<(String, RunId)> = (calls.iter())
+        .map(|call| {
+            let original = world.run(call);
+            let action = call.action().to_owned();
+            assert_eq!(original.outcome().name(), "completed", "{action}");
+            (action, original.run().clone())
+        })
+        .collect();
+    for (action, original) in originals {
+        let picture = format!(
+            "{}{}",
+            record::DIAGNOSTICS_PREFIX,
+            name_of(&action).unwrap()
+        );
+        let kept = |run: &str| {
+            (record(&world, run).diagnostics().iter())
+                .find(|kept| kept.name() == picture)
+                .map(|kept| kept.digest())
+        };
+        let first = kept(original.as_str());
+        assert!(first.is_some(), "{action} kept no evidence picture");
+        let (run, _) = replayed(&bare(&world), &of_run(&original));
+        let report = reported(&world, &run);
+        assert!(report.reproduced(), "{action}: {}", report.text());
+        assert_eq!(kept(run.as_str()), first, "{action}");
+    }
 }
