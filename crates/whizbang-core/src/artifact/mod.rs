@@ -406,7 +406,6 @@ fn picture(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
-/// The type whose file these bytes start as.
 /// The pixel digest an image's canonical file says its picture has, read from the file's
 /// head without decoding the picture: what a page uses to find the image a mask lies on
 /// (finding O1-31). It is the file's word, not checked against the picture; reading the
@@ -420,6 +419,7 @@ pub fn image_pixels_of(bytes: &[u8]) -> Option<crate::identity::PixelDigest> {
     reader.digest().ok().map(crate::identity::PixelDigest)
 }
 
+/// The type whose file these bytes start as.
 fn type_of(bytes: &[u8]) -> Result<(ArtifactType, Reader<'_>)> {
     let mut reader = Reader::new(bytes);
     let kind = reader.kind().map_err(|error| match picture(bytes) {

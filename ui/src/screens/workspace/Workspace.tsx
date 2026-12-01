@@ -322,7 +322,7 @@ function Draft(props: DraftProps) {
   const open = going.open.filter((run) => run.action === task.name);
   const earlier = useEarlier(client, task.name, going.ended);
   const bindings = useBindings(client, bindingTypes(fields), going.ended);
-  const [view, setView] = useState("original");
+  const [view, setView] = useState<string | null>(null);
   const preparer = useRef<Preparer | null>(null);
   // The call the preparer was last told of. A render whose call differs comes before the
   // effect that tells it, and its preparation is of another call: Run waits for it, or a
@@ -953,7 +953,6 @@ function OutputThumb(props: { client: Client; id: string }) {
   return src ? <img class="binding-picker__thumb" src={src} alt="" /> : <span class="binding-picker__thumb" aria-hidden="true" />;
 }
 
-/** A picture other than the draft's own (the last run's result, or a mask over its picture). */
 /**
  * A mask over the picture it lies on, drawn by the host as the records draw a mask
  * (finding O1-31): `on` is the picture when the draft knows it, else the host finds it.
@@ -986,6 +985,7 @@ function MaskOver(props: { client: Client; mask: string; on: string | null; zoom
   );
 }
 
+/** A picture other than the draft's own (the last run's result, or a mask over its picture). */
 function Other(props: { client: Client; id: string | null; mask: string | null; zoom: number | "fit"; onZoom: (zoom: number | "fit") => void; note: string }) {
   const src = useArtifact(props.client, props.id);
   const maskSrc = useArtifact(props.client, props.mask);

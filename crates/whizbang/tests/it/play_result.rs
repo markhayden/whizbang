@@ -614,7 +614,87 @@ fn a_close_run_names_the_picture_its_masks_lie_on_and_serves_each_mask_over_it()
         corner != [255, 255, 255] && corner != [30, 36, 48],
         "{corner:?}"
     );
-    // A picture is no mask.
+    // A picture is no mask, and `on` is a picture's identity.
     let refused = kitted.api("GET", &format!("/api/artifacts/{picture}/overlay"), None);
     assert_eq!(refused.status, 415, "{}", refused.text());
+    let malformed = kitted.api(
+        "GET",
+        &format!("/api/artifacts/{id}/overlay?on=nothing"),
+        None,
+    );
+    assert_eq!(malformed.status, 400, "{}", malformed.text());
+    // The blend in blue and protect in red, on a mask kept while no host holds the store,
+    // whose picture is found through the closed mask it was made from.
+    use whizbang_core::artifact::{self, Artifact, ArtifactType, Mask};
+    use whizbang_core::identity::Digest;
+    let mut shaded = None;
+    let kitted = kitted.restarted_after(|root| {
+        let store = whizbang_core::store::Store::open(root, Arc::new(RealFs)).unwrap();
+        let limits = whizbang_core::identity::DecodeLimits::default();
+        let digest = id.parse::<Digest>().unwrap();
+        let Artifact::Mask(closed) = artifact::get(
+            &store,
+            ArtifactType::Mask,
+            artifact::ArtifactId(digest),
+            &limits,
+        )
+        .unwrap() else {
+            unreachable!()
+        };
+        let mut mask: Mask = closed.clone();
+        let mut blend = vec![0u8; 64 * 48];
+        blend[40 * 64 + 40] = 200;
+        mask.set_blend(blend).unwrap();
+        let mut protect = vec![0u8; 64 * 48];
+        protect[2 * 64 + 2] = 255;
+        mask.protect_union(&protect).unwrap();
+        let mut publication = store.begin().unwrap();
+        artifact::import(&mut publication, &Artifact::Mask(mask.clone()), false).unwrap();
+        publication.publish().unwrap();
+        shaded = Some(mask.id().to_string());
+    });
+    let drawn = |mask: &str| {
+        let answer = kitted.api("GET", &format!("/api/artifacts/{mask}/overlay"), None);
+        assert_eq!(answer.status, 200, "{}", answer.text());
+        decoded(&answer.body)
+    };
+    let shaded = drawn(&shaded.unwrap());
+    let blue = shaded.get_pixel(40, 40).0;
+    assert!(blue[2] > blue[0] && blue[2] > 200, "{blue:?}");
+    assert_eq!(shaded.get_pixel(2, 2).0, [217, 72, 59]);
+}
+
+#[test]
+fn a_mask_whose_picture_the_store_holds_nowhere_is_drawn_on_the_ground() {
+    use whizbang_core::artifact::{self, Artifact, Mask, Origin, Source, Step, UseCase};
+    use whizbang_core::identity::{Binding, Digest, PixelDigest, Space};
+    let kitted = Kitted::new("result-mask-nowhere");
+    let mut made = None;
+    let kitted = kitted.restarted_after(|root| {
+        let store = whizbang_core::store::Store::open(root, Arc::new(RealFs)).unwrap();
+        let nowhere = Binding::root(
+            PixelDigest(Digest::of_bytes(b"a picture the store does not hold")),
+            Space::flat(8, 6).unwrap(),
+        );
+        let mut core = vec![0u8; 8 * 6];
+        core[0] = 255;
+        let origin = Origin::new(Step::new("test", "1")).unwrap();
+        let mask =
+            Mask::from_core(nowhere, UseCase::Remove, core, Source::default(), origin).unwrap();
+        let mut publication = store.begin().unwrap();
+        artifact::import(&mut publication, &Artifact::Mask(mask.clone()), false).unwrap();
+        publication.publish().unwrap();
+        made = Some(mask.id().to_string());
+    });
+    let answer = kitted.api(
+        "GET",
+        &format!("/api/artifacts/{}/overlay", made.unwrap()),
+        None,
+    );
+    assert_eq!(answer.status, 200, "{}", answer.text());
+    let drawn = image::load_from_memory(&answer.body).unwrap().to_rgb8();
+    assert_eq!(
+        (drawn.get_pixel(0, 0).0, drawn.get_pixel(5, 5).0),
+        ([255, 255, 255], [30, 36, 48])
+    );
 }

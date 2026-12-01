@@ -694,7 +694,6 @@ export function createClient(options: ClientOptions): Client {
 /** An artifact's identity as the host writes it. */
 export const IDENTITY = /^sha256:[0-9a-f]{64}$/;
 
-/** Where the page reads an artifact's bytes, or its thumbnail at most `edge` pixels. */
 /**
  * Where a mask is shown over the image it lies on (finding O1-31): `on` is that image when
  * the page knows it; the host finds it otherwise.
@@ -704,6 +703,7 @@ export function overlayPath(mask: string, on?: string | null): string {
   return on && IDENTITY.test(on) ? `/api/artifacts/${mask}/overlay?on=${on}` : `/api/artifacts/${mask}/overlay`;
 }
 
+/** Where the page reads an artifact's bytes, or its thumbnail at most `edge` pixels. */
 export function artifactPath(id: string, edge?: number): string {
   if (!IDENTITY.test(id)) throw new Error("not an artifact identity");
   return edge === undefined ? `/api/artifacts/${id}` : `/api/artifacts/${id}/thumb?edge=${Math.round(edge)}`;

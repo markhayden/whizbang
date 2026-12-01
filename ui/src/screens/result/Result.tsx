@@ -442,7 +442,7 @@ export function Result(props: ResultProps) {
         ) : chosen === "masks" && maskBefore && maskAfter ? (
           <MasksCompared client={props.client} before={maskBefore} after={maskAfter} mode={mode} onMode={setMode} />
         ) : (
-          <Shown client={props.client} id={shownId} mask={null} record={record} zoom={zoom} onZoom={setZoom} diagnostic={attemptShown ? `Attempt ${attemptShown.attempt}: a picture the loop made on the way, not its result` : null} />
+          <Shown client={props.client} id={shownId} record={record} zoom={zoom} onZoom={setZoom} diagnostic={attemptShown ? `Attempt ${attemptShown.attempt}: a picture the loop made on the way, not its result` : null} />
         )}
       </section>
       <aside class="workspace__right" aria-label="Summary">
@@ -596,25 +596,36 @@ function Evidence(props: { client: Client; path: string; colourKey: string; name
   );
 }
 
-/** A mask the run was given and the one it made, each over its picture, compared at one zoom. */
+/**
+ * A mask the run was given and the one it made, each over its picture, compared at one
+ * zoom. The mask given is drawn over the picture the mask made lies on when the record
+ * found none for it: the two lie on one picture.
+ */
 function MasksCompared(props: { client: Client; before: Artifact; after: Artifact; mode: CompareMode; onMode: (mode: CompareMode) => void }) {
-  const before = usePathState(props.client, overlayPath(props.before.id, props.before.on)).url;
-  const after = usePathState(props.client, overlayPath(props.after.id, props.after.on)).url;
-  const size = useImageSize(after);
-  if (!before || !after || !size) return <p class="empty workspace__nothing">Loading the masks…</p>;
+  const before = usePathState(props.client, overlayPath(props.before.id, props.before.on ?? props.after.on));
+  const after = usePathState(props.client, overlayPath(props.after.id, props.after.on));
+  const size = useImageSize(after.url);
+  const failed = before.failed ?? after.failed;
+  if (failed && !(before.url && after.url)) {
+    return (
+      <p class="field__error workspace__nothing" role="alert">
+        {`The masks could not be shown: ${failed}`}
+      </p>
+    );
+  }
+  if (!before.url || !after.url || !size) return <p class="empty workspace__nothing">Loading the masks…</p>;
   return (
     <>
-      <Compare before={before} after={after} width={size.width} height={size.height} mode={props.mode} zoom="fit" onMode={props.onMode} />
+      <Compare before={before.url} after={after.url} width={size.width} height={size.height} mode={props.mode} zoom="fit" onMode={props.onMode} />
       <p class="workspace__purpose result__key">{`Before: the mask it was given. After: the mask it made. ${MASK_KEY}`}</p>
     </>
   );
 }
 
-/** One picture with its marks: the mask over the result, or the verdict's places. */
-function Shown(props: { client: Client; id: string | null; mask: string | null; record: RunRecordView; zoom: number | "fit"; onZoom: (zoom: number | "fit") => void; diagnostic: string | null }) {
+/** One picture with its marks: the verdict's places. */
+function Shown(props: { client: Client; id: string | null; record: RunRecordView; zoom: number | "fit"; onZoom: (zoom: number | "fit") => void; diagnostic: string | null }) {
   const shown = useArtifactState(props.client, props.id);
   const src = shown.url;
-  const maskSrc = useArtifact(props.client, props.mask);
   const size = useImageSize(src);
   const note = props.diagnostic ? <p class="workspace__purpose result__diagnostic">{props.diagnostic}</p> : null;
   if (!props.id) return <p class="empty workspace__nothing">This run made no picture to show.</p>;
@@ -633,7 +644,7 @@ function Shown(props: { client: Client; id: string | null; mask: string | null; 
       </>
     );
   }
-  const marks = maskSrc ? [{ kind: "mask" as const, src: maskSrc, label: "mask" }] : flagsOf(props.record.verdict?.places, props.id, size.width, size.height);
+  const marks = flagsOf(props.record.verdict?.places, props.id, size.width, size.height);
   return (
     <>
       {note}
