@@ -29,16 +29,29 @@ export interface PreparerOptions {
   prepare: (action: string, args: Record<string, unknown>) => Promise<Prepared>;
   /** The answer to the newest call asked for, and only that one, with the call it is of. */
   onAnswer: (answer: Prepared, call: PreparedFor) => void;
-  onError: (error: unknown) => void;
+  /** The failure of the newest call asked for, and only that one, with the call it is of. */
+  onError: (error: unknown, call: PreparedFor) => void;
   /** Whether a preparation is waiting or out: the plan block is shown as stale meanwhile. */
   onBusy: (busy: boolean) => void;
   delay?: number;
   timers?: { set: (run: () => void, ms: number) => unknown; clear: (timer: unknown) => void };
 }
 
-/** The key a call is held by: the same action and arguments, the same key. */
+/**
+ * The key a call is held by: the same action and arguments, the same key, whatever order
+ * the arguments' fields were set in.
+ */
 export function callKey(action: string, args: Record<string, unknown>): string {
-  return JSON.stringify([action, args]);
+  return JSON.stringify([action, sortedKeys(args)]);
+}
+
+/** A value with every object's fields in the order of their names, at every depth. */
+function sortedKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortedKeys);
+  if (value === null || typeof value !== "object") return value;
+  const sorted: Record<string, unknown> = {};
+  for (const name of Object.keys(value).sort()) sorted[name] = sortedKeys((value as Record<string, unknown>)[name]);
+  return sorted;
 }
 
 export function createPreparer(options: PreparerOptions): Preparer {
@@ -64,7 +77,7 @@ export function createPreparer(options: PreparerOptions): Preparer {
       (error: unknown) => {
         if (stopped || mine !== asked) return;
         options.onBusy(false);
-        options.onError(error);
+        options.onError(error, { action, args });
       },
     );
   };

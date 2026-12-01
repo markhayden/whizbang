@@ -1,7 +1,7 @@
 // Preparing on every change: once a pause, and only the newest answer shown (plan m5, task W1, item 5).
 import { describe, expect, it } from "vitest";
 import type { Prepared } from "./api";
-import { createPreparer } from "./preparer";
+import { callKey, createPreparer } from "./preparer";
 
 function timers() {
   const pending: Array<{ run: () => void; id: number }> = [];
@@ -83,5 +83,11 @@ describe("the preparer", () => {
     await Promise.resolve();
     expect(answers).toEqual([{ handle: "new", args: { a: 2 } }]);
     expect(busy.at(-1)).toBe(false);
+  });
+
+  it("keys a call by its arguments whatever order they were set in", () => {
+    expect(callKey("t", { a: 1, b: { d: [1, { f: 2, e: 3 }], c: 4 } })).toBe(callKey("t", { b: { c: 4, d: [1, { e: 3, f: 2 }] }, a: 1 }));
+    expect(callKey("t", { a: 1 })).not.toBe(callKey("u", { a: 1 }));
+    expect(callKey("t", { a: 1 })).not.toBe(callKey("t", { a: 2 }));
   });
 });

@@ -59,6 +59,7 @@ export function NumberField(props: NumberFieldProps) {
         value={text}
         disabled={props.disabled}
         aria-invalid={error ? "true" : undefined}
+        aria-describedby={error || props.help || bounds ? `${props.id}-note` : undefined}
         onInput={(event) => {
           const next = (event.currentTarget as HTMLInputElement).value;
           setText(next);

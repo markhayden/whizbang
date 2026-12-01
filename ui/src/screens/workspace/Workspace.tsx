@@ -314,6 +314,13 @@ function Draft(props: DraftProps) {
   // What each number field says of a value typed into it that it does not take: the form
   // holds the last value it took, so Run waits until the field takes one (finding O1-33).
   const [invalid, setInvalid] = useState<Record<string, string>>({});
+  // The key of a call whose preparation failed: Run says so, not "Preparing…", until the
+  // call changes or is prepared again.
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+  // How many picture uploads, and how many locations drawn, are on their way: the value
+  // they give is not on screen yet, so Run waits for them.
+  const [uploading, setUploading] = useState(0);
+  const [placing, setPlacing] = useState(0);
   const [preparing, setPreparing] = useState(false);
   // Whether a preparation has settled yet, answered or failed: until then a backend hello
   // is not sure of says CHECKING, and after it, NOT READY.
@@ -362,15 +369,21 @@ function Draft(props: DraftProps) {
   };
   const args = { ...recorded, ...withJob(argumentsOf(task, values), jobOf) };
   const argsKey = JSON.stringify(args);
+  // The call on screen, as of the latest render: what a start refused as stale prepares
+  // again, whatever was edited while the start was out.
+  const shownCall = useRef({ action: task.name, args });
+  shownCall.current = { action: task.name, args };
 
   useEffect(() => {
     const made = createPreparer({
       prepare: (action, sent) => client.prepare(action, sent),
       onAnswer: (answer, call) => {
         setAnswered({ key: callKey(call.action, call.args), prepared: answer });
+        setFailedKey(null);
         setSettled(true);
       },
-      onError: (error) => {
+      onError: (error, call) => {
+        setFailedKey(callKey(call.action, call.args));
         setSettled(true);
         setProblem(error instanceof ApiError ? error.message : String(error));
       },
@@ -422,14 +435,19 @@ function Draft(props: DraftProps) {
   const upload = async (files: File[]): Promise<Picture[]> => {
     setProblem(null);
     const made: Picture[] = [];
-    for (const file of files) {
-      try {
-        const picture = await client.uploadPicture(file);
-        keep(picture);
-        made.push(picture);
-      } catch (error) {
-        setProblem(error instanceof ApiError ? error.message : String(error));
+    setUploading((now) => now + 1);
+    try {
+      for (const file of files) {
+        try {
+          const picture = await client.uploadPicture(file);
+          keep(picture);
+          made.push(picture);
+        } catch (error) {
+          setProblem(error instanceof ApiError ? error.message : String(error));
+        }
       }
+    } finally {
+      setUploading((now) => now - 1);
     }
     return made;
   };
@@ -470,12 +488,17 @@ function Draft(props: DraftProps) {
     const picture = firstId(values[field.on ?? shown?.name ?? ""]);
     if (!shape || !picture) return;
     setProblem(null);
+    setPlacing((now) => now + 1);
     client.commitLocation(picture, shape).then(
       (made) => {
+        setPlacing((now) => now - 1);
         set(field.name, made.id);
         setDrawn((now) => ({ ...now, [field.name]: mark.kind === "box" ? { ...mark, label: labelOf(field) } : mark }));
       },
-      (error: unknown) => setProblem(error instanceof ApiError ? error.message : String(error)),
+      (error: unknown) => {
+        setPlacing((now) => now - 1);
+        setProblem(error instanceof ApiError ? error.message : String(error));
+      },
     );
   };
 
@@ -483,8 +506,15 @@ function Draft(props: DraftProps) {
   // none otherwise. A render after an edit comes before the effect that asks for its
   // preparation, and an answer can come of a call since changed: either way the answer held
   // is of another call, and Run waits (finding O1-33).
-  const forScreen = answered !== null && answered.key === callKey(task.name, args) ? answered.prepared : null;
-  const why = whyNotRun(task, values, forScreen, preparing, invalid);
+  const screenKey = callKey(task.name, args);
+  const forScreen = answered !== null && answered.key === screenKey ? answered.prepared : null;
+  const failed = failedKey === screenKey;
+  const why = whyNotRun(task, values, forScreen, preparing, { invalid, failed, pending: uploading > 0 ? "Uploading…" : placing > 0 ? "Preparing…" : undefined });
+  const prepareAgain = () => {
+    setProblem(null);
+    setFailedKey(null);
+    preparer.current?.now(shownCall.current.action, shownCall.current.args);
+  };
   const bound = prepared?.bound ?? 0;
   const run = () => {
     if (why !== null || starting || !forScreen?.handle) return;
@@ -506,7 +536,7 @@ function Draft(props: DraftProps) {
         if (error instanceof ApiError && error.status === 409 && error.kind === "stale") {
           setAnswered(null);
           setProblem(`${error.message} Nothing ran. The call is being prepared again with the values shown: look at the plan and press Run once more.`);
-          preparer.current?.now(task.name, args);
+          preparer.current?.now(shownCall.current.action, shownCall.current.args);
           return;
         }
         setProblem(error instanceof ApiError ? error.message : String(error));
@@ -652,11 +682,16 @@ function Draft(props: DraftProps) {
           ))}
         </div>
         <footer class="workspace__foot">
-          <PlanBlock needs={planNeeds(prepared, backendsOf(props.hello))} bound={bound} attempts={prepared?.attempts ?? undefined} stale={preparing || forScreen === null || Object.keys(invalid).length > 0} ready={prepared ? prepared.ready : undefined} />
+          <PlanBlock needs={planNeeds(prepared, backendsOf(props.hello))} bound={bound} attempts={prepared?.attempts ?? undefined} stale={preparing} unmatched={!preparing && (forScreen === null || Object.keys(invalid).length > 0)} ready={prepared ? prepared.ready : undefined} />
           {problem ? (
             <p class="field__error" role="alert">
               {problem}
             </p>
+          ) : null}
+          {failed && !preparing ? (
+            <button type="button" class="link-button" onClick={prepareAgain}>
+              Prepare it again
+            </button>
           ) : null}
           <div class="workspace__run">
             <span class="workspace__bound mono">{why === null && forScreen?.ready ? (bound > 0 ? `up to ${dollars(bound)}` : "free") : ""}</span>

@@ -255,6 +255,123 @@ describe("the workspace", () => {
     view.unmount();
   });
 
+  it("prepares the values on screen again when a start out during an edit is refused as stale", async () => {
+    let refuse: (error: unknown) => void = () => undefined;
+    const start = vi.fn(() => new Promise<{ run: string; requestId: string }>((_, reject) => (refuse = reject)));
+    const made = client((args) => ({ ready: true, handle: `h-${String(args.long_edge)}`, bound: 0 }), start);
+    const view = render(<Workspace kit="rascal" task="resize" hello={RESIZE} client={made} />);
+    const run = () => view.get<HTMLButtonElement>(".button--primary");
+    input(view.get<HTMLInputElement>("#field-long_edge"), "256");
+    await later(300);
+    click(run());
+    await later(0);
+    expect(start).toHaveBeenCalledTimes(1);
+    // 512 is typed while the start of 256 is out, and prepared; then 256's start is refused.
+    input(view.get<HTMLInputElement>("#field-long_edge"), "512");
+    await later(300);
+    await act(async () => {
+      refuse(new ApiError(409, "Stale.", "stale"));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await later(0);
+    expect((made.prepare as ReturnType<typeof vi.fn>).mock.calls.map((call) => call[1])).toEqual([{ long_edge: 256 }, { long_edge: 512 }, { long_edge: 512 }]);
+    expect(view.get("[role=alert]").textContent).toContain("Nothing ran.");
+    expect(run().disabled).toBe(false);
+    start.mockImplementation(() => Promise.resolve({ run: "r-1", requestId: "x" }));
+    click(run());
+    await later(0);
+    expect(start).toHaveBeenLastCalledWith({ action: "resize", arguments: { long_edge: 512 }, handle: "h-512" });
+    view.unmount();
+  });
+
+  it("says a preparation that failed could not be made, and prepares again when asked or on the next edit", async () => {
+    let fail = true;
+    const made = {
+      ...client(() => ({ ready: false })),
+      prepare: vi.fn((_: string, args: Record<string, unknown>) => (fail ? Promise.reject(new ApiError(500, "The host is out.", "internal")) : Promise.resolve<Prepared>({ ready: true, handle: `h-${String(args.long_edge)}`, bound: 0 }))),
+    } as unknown as Client;
+    const view = render(<Workspace kit="rascal" task="resize" hello={RESIZE} client={made} />);
+    const run = () => view.get<HTMLButtonElement>(".button--primary");
+    input(view.get<HTMLInputElement>("#field-long_edge"), "256");
+    await later(300);
+    expect(run().disabled).toBe(true);
+    expect(view.text()).toContain("The call could not be prepared.");
+    expect(view.text()).not.toContain("Preparing…");
+    expect(view.get(".plan-block").getAttribute("aria-busy")).toBeNull();
+    // Asked again, and it is made.
+    fail = false;
+    const again = view.all<HTMLButtonElement>("button").find((one) => one.textContent === "Prepare it again");
+    expect(again).toBeDefined();
+    click(again!);
+    await later(0);
+    expect(run().disabled).toBe(false);
+    expect(view.text()).not.toContain("Prepare it again");
+    // It fails again, and the next edit prepares again by itself.
+    fail = true;
+    input(view.get<HTMLInputElement>("#field-long_edge"), "300");
+    await later(300);
+    expect(view.text()).toContain("The call could not be prepared.");
+    fail = false;
+    input(view.get<HTMLInputElement>("#field-long_edge"), "320");
+    await later(300);
+    expect(run().disabled).toBe(false);
+    view.unmount();
+  });
+
+  it("marks a plan of another call than the one on screen without calling it busy", async () => {
+    const made = client((args) => ({ ready: true, handle: `h-${String(args.long_edge)}`, bound: 0 }));
+    const view = render(<Workspace kit="rascal" task="resize" hello={RESIZE} client={made} />);
+    input(view.get<HTMLInputElement>("#field-long_edge"), "256");
+    await later(300);
+    input(view.get<HTMLInputElement>("#field-long_edge"), "32");
+    const plan = view.get(".plan-block");
+    expect(plan.getAttribute("aria-busy")).toBeNull();
+    expect(plan.getAttribute("data-unmatched")).toBe("true");
+    expect(view.get("#field-long_edge").getAttribute("aria-describedby")).toBe("field-long_edge-note");
+    view.unmount();
+  });
+
+  it("holds Run while a picture is uploading, and runs with it once it is given and prepared", async () => {
+    const PICTURED: Hello = {
+      version: "0.1.0",
+      kits: [{ id: "rascal", name: "Rascal", tasks: [{ name: "resize", title: "Resize", kind: "primitive", tools: ["resize"], fields: [{ name: "image", kind: "picture" }, { name: "long_edge", kind: "integer", min: 64, max: 8192, required: true }] }] }],
+      backends: [],
+    };
+    let uploaded: (picture: unknown) => void = () => undefined;
+    const start = vi.fn(() => Promise.resolve({ run: "r-1", requestId: "x" }));
+    const made = {
+      ...client((args) => ({ ready: true, handle: `h-${String(args.image ?? "none")}`, bound: 0 }), start),
+      uploadPicture: vi.fn(() => new Promise((resolve) => (uploaded = resolve))),
+    } as unknown as Client;
+    const view = render(<Workspace kit="rascal" task="resize" hello={PICTURED} client={made} />);
+    const run = () => view.get<HTMLButtonElement>(".button--primary");
+    input(view.get<HTMLInputElement>("#field-long_edge"), "256");
+    await later(300);
+    expect(run().disabled).toBe(false);
+    const chooser = view.get<HTMLInputElement>(".field:has(#field-image) input[type=file]");
+    Object.defineProperty(chooser, "files", { value: [new File(["x"], "a.png", { type: "image/png" })], configurable: true });
+    act(() => {
+      chooser.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(run().disabled).toBe(true);
+    expect(view.text()).toContain("Uploading…");
+    click(run());
+    await later(0);
+    expect(start).not.toHaveBeenCalled();
+    await act(async () => {
+      uploaded({ id: "sha256:a", name: "a.png", width: 1024, height: 512 });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await later(300);
+    expect(run().disabled).toBe(false);
+    click(run());
+    await later(0);
+    expect(start).toHaveBeenCalledWith({ action: "resize", arguments: { image: "sha256:a", long_edge: 256 }, handle: "h-sha256:a" });
+    view.unmount();
+  });
+
   it("lists the task's earlier runs from history, a page at a time, and opens one", async () => {
     const page = (from: number, more: boolean) => ({
       runs: Array.from({ length: 10 }, (_, at) => ({ run: `r-${from + at}`, action: "remove_prompt", result: at === 0 ? "cancelled" : "done", words: [`the hose ${from + at}`], at_ms: Date.now() })),

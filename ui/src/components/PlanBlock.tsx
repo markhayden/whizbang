@@ -26,6 +26,12 @@ export interface PlanBlockProps {
   attempts?: { asked: number; allowed: number };
   /** The preparation is being made again, after a change. */
   stale?: boolean;
+  /**
+   * What is shown is the preparation of another call than the one on screen, and none is
+   * being made: a field holds a value it does not take, or the preparation failed. Shown
+   * faded, as a stale one, but not said to be busy.
+   */
+  unmatched?: boolean;
   /** False when the call cannot run as prepared: nothing is held, and nothing is free. */
   ready?: boolean;
 }
@@ -47,7 +53,7 @@ export function attemptWords(attempts: { asked: number; allowed: number }, ready
 /** What the call needs, by capability, and the most it may cost before Run. */
 export function PlanBlock(props: PlanBlockProps) {
   return (
-    <section class="plan-block" aria-label="Plan" aria-busy={props.stale ? "true" : undefined}>
+    <section class="plan-block" aria-label="Plan" aria-busy={props.stale ? "true" : undefined} data-unmatched={props.unmatched ? "true" : undefined}>
       {props.needs.map((need) => (
         <div class="plan-block__row" key={`${need.capability}:${need.backend}:${need.model ?? ""}`}>
           <span class="plan-block__name mono">
