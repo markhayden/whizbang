@@ -518,6 +518,10 @@ impl Play for Playground {
         Ok(said)
     }
 
+    fn diagnostic(&self, run: &RunId, name: &str) -> Result<(&'static str, Vec<u8>), Refused> {
+        crate::play_result::diagnostic(self.store()?.as_ref(), run, name)
+    }
+
     fn command(&self, run: &RunId) -> Result<Json, Refused> {
         let Some(commands) = &self.commands else {
             return Err(Refused::new(

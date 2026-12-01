@@ -60,6 +60,20 @@ diagnostics/align.json`).
 The action returns the frame as its output and states the rest in its run's diagnostic
 `align.json`: a port returns artifacts, and a measurement is none (`docs/carry-over.md`).
 
+**Evidence picture.** A run whose pair registered also keeps a picture of its inlier count,
+as its diagnostic `align-evidence.png` (finding O1-24; `whizbang_squint::evidence_pictures`),
+drawn in `image`'s grid at the finest level the quality was measured at. Green is a structure
+pixel of `image` that agrees with `against` under the transform (an inlier), red one that does
+not (an outlier); grey is a flat pixel, which is not counted; dark is outside the overlap or in
+the margin, not measured. Yellow is the outline of `against`'s frame as the transform places it
+on `image`. `inlier_fraction` is green over green and red, exactly (`align.rs` holds it). A
+pair that did not register keeps no picture: under no transform there is nothing to colour,
+and a picture under the scale-only guess would look like a failed registration of a real one.
+A picture smaller than 384 pixels on its longer side is enlarged by a whole factor. It is a
+diagnostic, not an output: `details` takes `align`'s last output as the aligned frame, so a
+second output would be taken for it, and no judge is shown it. The playground shows it under
+**Evidence** (`docs/guides/playground.md`).
+
 **The method.** Squint's estimator, ported unchanged in its arithmetic and order
 (`crates/squint-tools/src/align/`, ADR 0014 there): a luminance pyramid of each image, each
 level locally contrast-normalised so tone and colour matter little; a coarse search over
@@ -86,7 +100,10 @@ shift, with its tone changed: darker shadows, lifted highlights.
 
 What to look for: the aligned frame lies on the scene's grid, so it can be set beside the
 scene and compared feature for feature; its corners are black where the turned candidate had
-no pixels. The tone change did not stop the registration.
+no pixels. The tone change did not stop the registration. Its evidence picture is all green,
+inside the turned yellow frame.
+
+![Evidence of the first](align/aligned-evidence.png)
 
 <!-- said: begin -->
 
@@ -107,7 +124,11 @@ structure changed and the camera did not.
 What to look for: it registers, with high agreement. Registration matches the camera, not
 the content: the frame around the change holds the transform, and the change is a small
 share of the pixels. So a close fit is no evidence that a structure held; squint's own
-sentence says so, and the judge is told it with every registration.
+sentence says so, and the judge is told it with every registration. The evidence picture is
+where it shows: the moved block is a red cluster among green, the 17% of structure that
+disagrees.
+
+![Evidence of the second](align/reshaped-evidence.png)
 
 ### The inputs, in a store
 
@@ -169,14 +190,14 @@ level whose longer side is 1,024.
 
 <!-- timed: begin -->
 
-Measured in a release build on macos aarch64; each time is the middle one of five runs, in milliseconds, of `align` on a scene and its turned, restyled edit, the aligned frame included.
+Measured in a release build on macos aarch64; each time is the middle one of five runs, in milliseconds, of `align` on a scene and its turned, restyled edit, the aligned frame and the evidence picture's file included.
 
 | Image | `align` |
 |---|---|
-| 256x192 | 67 |
-| 512x384 | 105 |
-| 1024x768 | 270 |
-| 2048x1536 | 277 |
+| 256x192 | 65 |
+| 512x384 | 103 |
+| 1024x768 | 264 |
+| 2048x1536 | 273 |
 
 <!-- timed: end -->
 
@@ -214,3 +235,8 @@ none.
   `view`'s never was: a control carries none. Nothing it does changed. `whizbang describe`
   lists it without a mark, and when `check` measures it first (`--details first`) the judge
   is told `align (control)`, where it was told `align (unverified)`.
+- 2026-12-01, milestone E, finding O1-24: keeps its evidence picture as a diagnostic when
+  the pair registers. The frame and every measurement are unchanged, and so is its version,
+  which keys the decision cache. A replay of a registered run made before reports one
+  difference, the new diagnostic `diagnostics/align-evidence.png`, which the original has
+  nothing of.

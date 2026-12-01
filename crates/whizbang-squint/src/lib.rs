@@ -13,6 +13,8 @@ pub mod check;
 pub mod checklist;
 pub mod compare;
 pub mod details;
+// The evidence pictures of the measuring tools (finding O1-24).
+pub mod evidence_pictures;
 // The inputs of the tool records' worked examples (plan E, task O1).
 pub mod examples;
 pub mod files;

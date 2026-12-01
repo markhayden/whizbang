@@ -24,7 +24,7 @@ import { chainOfRun, fetchReplayReport, type ReplayReport as Report } from "../.
 import { EXAMPLE_NAME_LIMIT, EXAMPLE_NOTES_LIMIT, readPin, saveExample, savePin, type Pin } from "../../saved";
 import { StoredPicture } from "../shared";
 import "./result.css";
-import { attemptWords, costLines, draftFrom, fetchCommand, fetchRecord, flagsOf, nothingFound, targetsOf, verdictOf, verdictTitle, type CommandView, type OpenDraft, type RunRecordView } from "./record";
+import { attemptWords, costLines, diagnosticPath, draftFrom, fetchCommand, fetchRecord, flagsOf, measuredWords, measurementsOf, nothingFound, targetsOf, verdictOf, verdictTitle, type CommandView, type OpenDraft, type RunRecordView } from "./record";
 
 export interface ResultProps {
   id: string;
@@ -120,14 +120,18 @@ export function Result(props: ResultProps) {
   const resultPicture = record?.outputs.find((one) => one.type === "image")?.id ?? null;
   const mask = record?.outputs.find((one) => one.type === "mask")?.id ?? null;
   const attempts = record?.attempts?.list ?? [];
+  const evidence = record?.evidence && typeof record.evidence.name === "string" ? record.evidence : null;
   const views = [
     ...(inputPicture ? [{ value: "original", label: "Original" }] : []),
     ...(inputPicture && resultPicture ? [{ value: "compare", label: "Compare" }] : []),
     ...(resultPicture ? [{ value: "result", label: "Result" }] : []),
     ...(mask ? [{ value: "mask", label: "Mask" }] : []),
+    ...(evidence ? [{ value: "evidence", label: "Evidence" }] : []),
     ...attempts.filter((attempt) => attempt.picture).map((attempt) => ({ value: `attempt-${attempt.attempt}`, label: `Attempt ${attempt.attempt}` })),
   ];
-  const chosen = views.find((one) => one.value === view)?.value ?? (resultPicture ? "result" : (views[0]?.value ?? "original"));
+  // A run that made no picture of its own but kept its evidence (edge_similarity) opens on
+  // the evidence, never on its input as if that were what it made.
+  const chosen = views.find((one) => one.value === view)?.value ?? (resultPicture ? "result" : evidence ? "evidence" : (views[0]?.value ?? "original"));
   const attemptShown = attempts.find((attempt) => `attempt-${attempt.attempt}` === chosen);
   const shownId = chosen === "result" || chosen === "mask" ? resultPicture : attemptShown ? attemptShown.picture : chosen === "original" ? inputPicture : null;
 
@@ -421,6 +425,8 @@ export function Result(props: ResultProps) {
         <div class="workspace__tabs">{views.length > 0 ? <Segmented label="View" segments={views} value={chosen} onChange={setView} /> : null}</div>
         {chosen === "compare" && inputPicture && resultPicture ? (
           <Compared client={props.client} before={inputPicture} after={resultPicture} mode={mode} onMode={setMode} />
+        ) : chosen === "evidence" && evidence ? (
+          <Evidence client={props.client} path={diagnosticPath(record.run, evidence.name)} colourKey={evidence.key} zoom={zoom} onZoom={setZoom} />
         ) : (
           <Shown client={props.client} id={shownId} mask={chosen === "mask" ? mask : null} record={record} zoom={zoom} onZoom={setZoom} diagnostic={attemptShown ? `Attempt ${attemptShown.attempt}: a picture the loop made on the way, not its result` : null} />
         )}
@@ -454,6 +460,20 @@ export function Result(props: ResultProps) {
               ))}
             </ol>
             {record.attempts?.ended ? <p class="workspace__purpose">{record.attempts.ended}</p> : null}
+          </section>
+        ) : null}
+        {measurementsOf(record).length > 0 ? (
+          <section aria-label="Measurements">
+            <h2 class="section-title">Measurements</h2>
+            <dl class="result__measurements">
+              {measurementsOf(record).map((one, index) => (
+                <div class="result__measurement" key={`${index}-${one.name}`}>
+                  <dt class="mono">{one.name}</dt>
+                  <dd class="mono">{measuredWords(one)}</dd>
+                </div>
+              ))}
+            </dl>
+            {evidence ? <p class="workspace__purpose">{chosen === "evidence" ? "The Evidence view shows what these were counted from." : "Open Evidence to see what these were counted from."}</p> : null}
           </section>
         ) : null}
         <section aria-label="Cost">
@@ -528,6 +548,52 @@ function Compared(props: { client: Client; before: string; after: string; mode: 
   if (!before || !after || !size) return <p class="empty workspace__nothing">Loading the pictures…</p>;
   // One zoom for both, at which the two fit the stage side by side, as it is measured.
   return <Compare before={before} after={after} width={size.width} height={size.height} mode={props.mode} zoom="fit" onMode={props.onMode} />;
+}
+
+/**
+ * A run's evidence picture (finding O1-24): a diagnostic, drawn by its tool from what it
+ * counted, fetched with the token; what its colours mean under it, in the tool's words.
+ */
+function Evidence(props: { client: Client; path: string; colourKey: string; zoom: number | "fit"; onZoom: (zoom: number | "fit") => void }) {
+  const [url, setUrl] = useState<string | undefined>(undefined);
+  const [failed, setFailed] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    setUrl(undefined);
+    setFailed(undefined);
+    let live = true;
+    const asking = new AbortController();
+    props.client.blobUrl(props.path, asking.signal).then(
+      (made) => live && setUrl(made),
+      (error: unknown) => live && setFailed(error instanceof Error ? error.message : String(error)),
+    );
+    return () => {
+      live = false;
+      asking.abort();
+    };
+  }, [props.path]);
+  const size = useImageSize(url);
+  const key = <p class="workspace__purpose result__key">{props.colourKey}</p>;
+  if (failed && !url) {
+    return (
+      <p class="field__error workspace__nothing" role="alert">
+        {`The evidence picture could not be loaded: ${failed}`}
+      </p>
+    );
+  }
+  if (!url || !size) {
+    return (
+      <>
+        <p class="empty workspace__nothing">Loading the evidence picture…</p>
+        {key}
+      </>
+    );
+  }
+  return (
+    <>
+      <Canvas src={url} name="the evidence picture" width={size.width} height={size.height} marks={[]} zoom={props.zoom} onZoom={props.onZoom} />
+      {key}
+    </>
+  );
 }
 
 /** One picture with its marks: the mask over the result, or the verdict's places. */
