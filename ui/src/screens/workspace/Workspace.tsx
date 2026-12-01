@@ -22,7 +22,7 @@ import { argumentsOf, choicesFor, displayed, fieldsOf, given, labelOf, planNeeds
 import { ago, dollars, middle } from "../../format";
 import { PICTURES_PAGE, useArtifact, useImageSize } from "../../hooks";
 import { actionOf } from "../../keyboard";
-import { createPreparer, type Preparer } from "../../preparer";
+import { callKey, createPreparer, type Preparer } from "../../preparer";
 import { hrefOf } from "../../routes";
 import { chainOf, saveChain, withRun } from "../../bundles";
 import { asPicture, fellBackWords, listLibrary } from "../../saved";
@@ -307,7 +307,20 @@ function Draft(props: DraftProps) {
   const [pictures, setPictures] = useState<Record<string, Picture>>(kept?.pictures ?? {});
   const [library, setLibrary] = useState<Picture[] | null>(null);
   const [picking, setPicking] = useState<string | null>(null);
-  const [prepared, setPrepared] = useState<Prepared | null>(null);
+  // The last preparation answered, and the key of the call it is of. It is shown in the
+  // plan while the next is made; Run takes it only while its call is the one on screen.
+  const [answered, setAnswered] = useState<{ key: string; prepared: Prepared } | null>(null);
+  const prepared = answered?.prepared ?? null;
+  // What each number field says of a value typed into it that it does not take: the form
+  // holds the last value it took, so Run waits until the field takes one (finding O1-33).
+  const [invalid, setInvalid] = useState<Record<string, string>>({});
+  // The key of a call whose preparation failed: Run says so, not "Preparing…", until the
+  // call changes or is prepared again.
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+  // How many picture uploads, and how many locations drawn, are on their way: the value
+  // they give is not on screen yet, so Run waits for them.
+  const [uploading, setUploading] = useState(0);
+  const [placing, setPlacing] = useState(0);
   const [preparing, setPreparing] = useState(false);
   // Whether a preparation has settled yet, answered or failed: until then a backend hello
   // is not sure of says CHECKING, and after it, NOT READY.
@@ -324,10 +337,6 @@ function Draft(props: DraftProps) {
   const bindings = useBindings(client, bindingTypes(fields), going.ended);
   const [view, setView] = useState("original");
   const preparer = useRef<Preparer | null>(null);
-  // The call the preparer was last told of. A render whose call differs comes before the
-  // effect that tells it, and its preparation is of another call: Run waits for it, or a
-  // click in that frame would start with the old handle and be refused as stale.
-  const changedFor = useRef<string | null>(null);
   // A draft Send to opened (plan m5, task W2, item 3): where it came from, the fields it
   // filled, tagged until changed, and the run whose job a check takes, until the brief
   // is changed. A check run again keeps its run's job the same way (item 4).
@@ -360,15 +369,21 @@ function Draft(props: DraftProps) {
   };
   const args = { ...recorded, ...withJob(argumentsOf(task, values), jobOf) };
   const argsKey = JSON.stringify(args);
+  // The call on screen, as of the latest render: what a start refused as stale prepares
+  // again, whatever was edited while the start was out.
+  const shownCall = useRef({ action: task.name, args });
+  shownCall.current = { action: task.name, args };
 
   useEffect(() => {
     const made = createPreparer({
       prepare: (action, sent) => client.prepare(action, sent),
-      onAnswer: (answer) => {
-        setPrepared(answer);
+      onAnswer: (answer, call) => {
+        setAnswered({ key: callKey(call.action, call.args), prepared: answer });
+        setFailedKey(null);
         setSettled(true);
       },
-      onError: (error) => {
+      onError: (error, call) => {
+        setFailedKey(callKey(call.action, call.args));
         setSettled(true);
         setProblem(error instanceof ApiError ? error.message : String(error));
       },
@@ -379,7 +394,6 @@ function Draft(props: DraftProps) {
   }, [client]);
 
   useEffect(() => {
-    changedFor.current = argsKey;
     preparer.current?.change(task.name, args);
     // A draft is what the person gave: what every field shows of itself alone is none.
     const shownAlone = JSON.stringify(argumentsOf(task, seeded(task, {}, backends)));
@@ -421,14 +435,19 @@ function Draft(props: DraftProps) {
   const upload = async (files: File[]): Promise<Picture[]> => {
     setProblem(null);
     const made: Picture[] = [];
-    for (const file of files) {
-      try {
-        const picture = await client.uploadPicture(file);
-        keep(picture);
-        made.push(picture);
-      } catch (error) {
-        setProblem(error instanceof ApiError ? error.message : String(error));
+    setUploading((now) => now + 1);
+    try {
+      for (const file of files) {
+        try {
+          const picture = await client.uploadPicture(file);
+          keep(picture);
+          made.push(picture);
+        } catch (error) {
+          setProblem(error instanceof ApiError ? error.message : String(error));
+        }
       }
+    } finally {
+      setUploading((now) => now - 1);
     }
     return made;
   };
@@ -469,23 +488,40 @@ function Draft(props: DraftProps) {
     const picture = firstId(values[field.on ?? shown?.name ?? ""]);
     if (!shape || !picture) return;
     setProblem(null);
+    setPlacing((now) => now + 1);
     client.commitLocation(picture, shape).then(
       (made) => {
+        setPlacing((now) => now - 1);
         set(field.name, made.id);
         setDrawn((now) => ({ ...now, [field.name]: mark.kind === "box" ? { ...mark, label: labelOf(field) } : mark }));
       },
-      (error: unknown) => setProblem(error instanceof ApiError ? error.message : String(error)),
+      (error: unknown) => {
+        setPlacing((now) => now - 1);
+        setProblem(error instanceof ApiError ? error.message : String(error));
+      },
     );
   };
 
-  const why = whyNotRun(task, values, prepared, preparing || changedFor.current !== argsKey);
+  // The preparation Run sends: the answer of exactly the call the values on screen make, and
+  // none otherwise. A render after an edit comes before the effect that asks for its
+  // preparation, and an answer can come of a call since changed: either way the answer held
+  // is of another call, and Run waits (finding O1-33).
+  const screenKey = callKey(task.name, args);
+  const forScreen = answered !== null && answered.key === screenKey ? answered.prepared : null;
+  const failed = failedKey === screenKey;
+  const why = whyNotRun(task, values, forScreen, preparing, { invalid, failed, pending: uploading > 0 ? "Uploading…" : placing > 0 ? "Preparing…" : undefined });
+  const prepareAgain = () => {
+    setProblem(null);
+    setFailedKey(null);
+    preparer.current?.now(shownCall.current.action, shownCall.current.args);
+  };
   const bound = prepared?.bound ?? 0;
   const run = () => {
-    if (why !== null || starting || !prepared?.handle) return;
+    if (why !== null || starting || !forScreen?.handle) return;
     setStarting(true);
     setProblem(null);
     const replay = chain ? { replay: { bundle: chain.digest, step: chain.step } } : {};
-    client.start({ action: task.name, arguments: args, handle: prepared.handle, ...replay }).then(
+    client.start({ action: task.name, arguments: args, handle: forScreen.handle, ...replay }).then(
       (started) => {
         dropDraft(store, task.name);
         if (chain) {
@@ -498,9 +534,9 @@ function Draft(props: DraftProps) {
       (error: unknown) => {
         setStarting(false);
         if (error instanceof ApiError && error.status === 409 && error.kind === "stale") {
-          setPrepared(null);
-          setProblem(`${error.message} The call was prepared again: look at the plan and press Run once more.`);
-          preparer.current?.now(task.name, args);
+          setAnswered(null);
+          setProblem(`${error.message} Nothing ran. The call is being prepared again with the values shown: look at the plan and press Run once more.`);
+          preparer.current?.now(shownCall.current.action, shownCall.current.args);
           return;
         }
         setProblem(error instanceof ApiError ? error.message : String(error));
@@ -618,6 +654,15 @@ function Draft(props: DraftProps) {
               bindingsError={field.kind === "artifact" && field.artifact ? bindings.error(field.artifact) : undefined}
               from={fromFields.includes(field.name) ? fromWords : undefined}
               onChange={(value) => set(field.name, value)}
+              onInvalid={(error) =>
+                setInvalid((now) => {
+                  if (now[field.name] === error) return now;
+                  const next = { ...now };
+                  if (error === undefined) delete next[field.name];
+                  else next[field.name] = error;
+                  return next;
+                })
+              }
               onClear={() => {
                 set(field.name, undefined);
                 setDrawn((now) => {
@@ -637,14 +682,19 @@ function Draft(props: DraftProps) {
           ))}
         </div>
         <footer class="workspace__foot">
-          <PlanBlock needs={planNeeds(prepared, backendsOf(props.hello))} bound={bound} attempts={prepared?.attempts ?? undefined} stale={preparing} ready={prepared ? prepared.ready : undefined} />
+          <PlanBlock needs={planNeeds(prepared, backendsOf(props.hello))} bound={bound} attempts={prepared?.attempts ?? undefined} stale={preparing} unmatched={!preparing && (forScreen === null || Object.keys(invalid).length > 0)} ready={prepared ? prepared.ready : undefined} />
           {problem ? (
             <p class="field__error" role="alert">
               {problem}
             </p>
           ) : null}
+          {failed && !preparing ? (
+            <button type="button" class="link-button" onClick={prepareAgain}>
+              Prepare it again
+            </button>
+          ) : null}
           <div class="workspace__run">
-            <span class="workspace__bound mono">{prepared?.ready ? (bound > 0 ? `up to ${dollars(bound)}` : "free") : ""}</span>
+            <span class="workspace__bound mono">{why === null && forScreen?.ready ? (bound > 0 ? `up to ${dollars(bound)}` : "free") : ""}</span>
             <Button variant="primary" hint="⌘↵" disabled={why !== null || starting} why={why ?? undefined} busy={starting} onClick={run}>
               Run
             </Button>
@@ -736,6 +786,8 @@ interface InputProps {
   /** Why the earlier outputs could not be read, when they could not. */
   bindingsError?: string;
   onChange: (value: unknown) => void;
+  /** What a field says of a value typed into it that it does not take, or undefined. */
+  onInvalid: (error: string | undefined) => void;
   onClear: () => void;
   onUpload: (files: File[]) => Promise<Picture[]>;
   onLibrary: () => void;
@@ -771,7 +823,7 @@ function Input(props: InputProps) {
           </Field>
         );
       }
-      return <NumberField id={id} label={label} value={typeof props.value === "number" ? props.value : null} integer={integer} min={min} max={max} optional={optional} help={help} onInput={props.onChange} />;
+      return <NumberField id={id} label={label} value={typeof props.value === "number" ? props.value : null} integer={integer} min={min} max={max} optional={optional} help={help} onInput={props.onChange} onInvalid={props.onInvalid} />;
     }
     case "boolean": {
       const shown = displayed(field, props.value, props.backends) === true;

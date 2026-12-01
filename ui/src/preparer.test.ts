@@ -1,7 +1,7 @@
 // Preparing on every change: once a pause, and only the newest answer shown (plan m5, task W1, item 5).
 import { describe, expect, it } from "vitest";
 import type { Prepared } from "./api";
-import { createPreparer } from "./preparer";
+import { callKey, createPreparer } from "./preparer";
 
 function timers() {
   const pending: Array<{ run: () => void; id: number }> = [];
@@ -55,5 +55,39 @@ describe("the preparer", () => {
     preparer.stop();
     preparer.change("t", {});
     expect(clock.pending).toHaveLength(0);
+  });
+
+  it("drops an answer that comes back after a change, before the changed call is sent (finding O1-33)", async () => {
+    const clock = timers();
+    const answers: Array<{ handle: string | undefined; args: Record<string, unknown> }> = [];
+    const busy: boolean[] = [];
+    const resolvers: Array<(answer: Prepared) => void> = [];
+    const preparer = createPreparer({
+      prepare: () => new Promise<Prepared>((resolve) => resolvers.push(resolve)),
+      onAnswer: (answer, call) => answers.push({ handle: answer.handle ?? undefined, args: call.args }),
+      onError: () => undefined,
+      onBusy: (now) => busy.push(now),
+      timers: clock,
+    });
+    preparer.change("t", { a: 1 });
+    clock.fire();
+    preparer.change("t", { a: 2 });
+    resolvers[0]!({ ready: true, handle: "old" });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(answers).toEqual([]);
+    expect(busy.at(-1)).toBe(true);
+    clock.fire();
+    resolvers[1]!({ ready: true, handle: "new" });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(answers).toEqual([{ handle: "new", args: { a: 2 } }]);
+    expect(busy.at(-1)).toBe(false);
+  });
+
+  it("keys a call by its arguments whatever order they were set in", () => {
+    expect(callKey("t", { a: 1, b: { d: [1, { f: 2, e: 3 }], c: 4 } })).toBe(callKey("t", { b: { c: 4, d: [1, { e: 3, f: 2 }] }, a: 1 }));
+    expect(callKey("t", { a: 1 })).not.toBe(callKey("u", { a: 1 }));
+    expect(callKey("t", { a: 1 })).not.toBe(callKey("t", { a: 2 }));
   });
 });

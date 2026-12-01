@@ -65,6 +65,15 @@ describe("the form", () => {
     expect(whyNotRun(TASK, values, { ready: false, missing: [{ capability: "fill", kind: "no_key", why: "the filler needs FAL_KEY in your env file" }] }, false)).toBe("The filler needs FAL_KEY in your env file.");
     expect(whyNotRun(TASK, values, { ready: false, refused: true, why: "no such picture" }, false)).toBe("no such picture");
     expect(whyNotRun(TASK, values, { ready: true, handle: "h" }, false)).toBeNull();
+    // A value a field does not take is said in the field's own words, before all else.
+    expect(whyNotRun(TASK, values, { ready: true, handle: "h" }, false, { invalid: { prompt: "At least 64." } })).toBe("At least 64.");
+    expect(whyNotRun(TASK, {}, null, true, { invalid: { prompt: "At least 64." } })).toBe("At least 64.");
+    // A picture on its way, or a location being committed, holds Run with what is happening.
+    expect(whyNotRun(TASK, {}, null, false, { pending: "Uploading…" })).toBe("Uploading…");
+    expect(whyNotRun(TASK, values, { ready: true, handle: "h" }, false, { pending: "Preparing…" })).toBe("Preparing…");
+    // A preparation that failed says so, not that it is being made; one being made again says that.
+    expect(whyNotRun(TASK, values, null, false, { failed: true })).toBe("The call could not be prepared.");
+    expect(whyNotRun(TASK, values, null, true, { failed: true })).toBe("Preparing…");
   });
 
   it("lays out each need's bound for the plan block", () => {

@@ -74,6 +74,11 @@ export async function give(page: Page, field: string, files: ReturnType<typeof f
  * shows, the running one or its result once it has ended: the line that names the run.
  * A start the host refused leaves the workspace saying why, which is named here rather
  * than waited past. The address is checked after.
+ *
+ * One refusal as stale is pressed past: the host may make a preparation old between the
+ * answer and the press (a config or a price read again), and the page then prepares the
+ * call on screen again and says so (finding O1-33). Run is pressed once more when that
+ * preparation has enabled it; a second refusal fails the case.
  */
 export async function runWhenReady(page: Page): Promise<void> {
   const run = page.locator(".workspace__run .button--primary");
@@ -82,6 +87,11 @@ export async function runWhenReady(page: Page): Promise<void> {
   const named = page.locator(".workspace__head .workspace__purpose.mono", { hasText: /^run \S/ });
   const refused = page.locator(".workspace__foot:has(.workspace__run) .field__error[role=alert]");
   await expect(named.or(refused).first()).toBeVisible();
+  const stale = refused.filter({ hasText: "Nothing ran. The call is being prepared again" });
+  if (!(await named.isVisible()) && (await stale.isVisible())) {
+    await expect(run).toBeEnabled();
+    await run.click();
+  }
   // A problem said before the click may linger a moment after it: the run's screen is
   // still waited for, and a failure names what the workspace said.
   if (!(await named.isVisible())) await expect(named, `the run's screen, after: ${(await refused.allTextContents()).join(" ") || "nothing"}`).toBeVisible();

@@ -167,10 +167,35 @@ export function planNeeds(prepared: Prepared | null, backends: HelloBackend[] = 
   }));
 }
 
-/** Why Run cannot be pressed now, in words; null when it can. */
-export function whyNotRun(task: Task | undefined, values: Values, prepared: Prepared | null, preparing: boolean): string | null {
+/** What else holds Run, beside the values and their preparation (finding O1-33). */
+export interface RunHolds {
+  /**
+   * What a field says, by its name, of a value typed into it that it does not take ("At
+   * least 64."): such a value is not in the values, so the call would not be the one shown.
+   */
+  invalid?: Record<string, string>;
+  /** A picture is being uploaded, or a location drawn is being committed: what to say. */
+  pending?: string;
+  /** The preparation of the call on screen failed, and none is being made. */
+  failed?: boolean;
+}
+
+/** What Run says while the preparation of the call on screen failed. */
+export const NOT_PREPARED = "The call could not be prepared.";
+
+/**
+ * Why Run cannot be pressed now, in words; null when it can. `prepared` is the preparation
+ * of exactly the call the values on screen make, or null when there is none yet: one of an
+ * earlier call is never passed, and a value a field does not take never runs.
+ */
+export function whyNotRun(task: Task | undefined, values: Values, prepared: Prepared | null, preparing: boolean, holds: RunHolds = {}): string | null {
+  const invalid = holds.invalid ?? {};
+  const wrong = fieldsOf(task).find((field) => invalid[field.name]);
+  if (wrong) return invalid[wrong.name] ?? null;
+  if (holds.pending) return holds.pending;
   const empty = unfilled(task, values);
   if (empty.length > 0) return `Give ${empty.join(", ")}.`;
+  if (!preparing && !prepared && holds.failed) return NOT_PREPARED;
   if (preparing || !prepared) return "Preparing…";
   if (prepared.refused) return prepared.why ?? "The host refused this call.";
   if (!prepared.ready) {
