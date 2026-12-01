@@ -212,6 +212,30 @@ describe("the result screen", () => {
     view.unmount();
   });
 
+  it("shows a measurement's words as text, and says so when the evidence picture cannot be had", async () => {
+    const hostile: RunRecordView = {
+      run: "1800-3",
+      action: "change_map",
+      outcome: "completed",
+      arguments: [],
+      inputs: [{ port: "frame", type: "image", id: A }],
+      outputs: [],
+      measurements: [
+        { name: HOSTILE, value: 1, unit: HOSTILE },
+        { name: HOSTILE, value: 2, unit: "ratio" },
+      ],
+      evidence: { name: "change_map-evidence.png", key: HOSTILE },
+    };
+    const made = { request: vi.fn(() => Promise.resolve(hostile)), blobUrl: vi.fn(() => Promise.reject(new Error("the host was too busy"))) } as unknown as Client;
+    const view = render(<Result id="1800-3" hello={HELLO} client={made} go={() => undefined} />);
+    await act(async () => undefined);
+    await act(async () => undefined);
+    expect(view.all(".result__measurement")).toHaveLength(2);
+    expect(view.get("[role=alert]").textContent).toBe("The evidence picture could not be loaded: the host was too busy");
+    expectShownAsText(view);
+    view.unmount();
+  });
+
   it("sends the result to another task as a new draft, runs it again, and copies its command", async () => {
     localStorage.removeItem(DRAFTS_KEY);
     const made = client();

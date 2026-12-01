@@ -26,10 +26,11 @@ use super::{Options, Quality, Status, align_flat};
 
 /// The tool's name.
 pub const NAME: &str = "align";
-/// The version an aligned frame's origin records: squint's manifest's, a minor version on
-/// since `align` keeps its evidence picture (finding O1-24), so a replay of a run from
-/// before is told why it has one diagnostic more.
-pub const VERSION: &str = "1.2.0";
+/// The version an aligned frame's origin records: squint's manifest's. It keys the
+/// decision cache; the evidence picture (finding O1-24) left the frame and every
+/// measurement as they were, so it did not move. A replay of a run made before the
+/// picture reports one difference, the new diagnostic.
+pub const VERSION: &str = "1.1.0";
 /// The version of the action's descriptor.
 pub const ACTION_VERSION: &str = "1.0.0";
 /// The aligned frame's longer side is capped here; its coordinates stay the parent's.
@@ -77,11 +78,11 @@ pub struct Aligned {
     pub measurements: Vec<Measurement>,
     pub transform: Option<Transform>,
     pub frame: Option<Frame>,
-    /// When the pair registered, the evidence picture: the inliers and outliers of the
-    /// count at the finest level, and against's frame placed by the transform
-    /// ([`crate::evidence_pictures::ALIGN_KEY`]). None when it did not: a picture under
-    /// no transform would look like a failed registration of a real one.
-    pub evidence: Option<whizbang_core::evidence::Picture>,
+    /// When the pair registered, what its evidence picture is drawn from: the class of
+    /// each pixel in the inlier count at the finest level, and against's frame placed by
+    /// the transform ([`crate::evidence_pictures::aligned`]). None when it did not: a
+    /// picture under no transform would look like a failed registration of a real one.
+    pub inliers: Option<crate::evidence_pictures::Inliers>,
 }
 
 /// Why `align` returned nothing.
@@ -230,7 +231,7 @@ pub fn measure(
         measurements: Vec::new(),
         transform: None,
         frame: None,
-        evidence: None,
+        inliers: None,
     };
     let mut registered = None;
     if a.status == Status::Registered {
@@ -258,9 +259,7 @@ pub fn measure(
             params: normalise_homography(&h, img, tgt),
         });
         registered = Some(h);
-        aligned.evidence = (a.evidence.as_ref()).map(|kept| {
-            crate::evidence_pictures::inliers(kept, quality.inlier_fraction, quality.overlap)
-        });
+        aligned.inliers = a.evidence;
     }
     aligned.measurements.extend([
         measurement("ncc", quality.ncc, "ratio"),
@@ -522,7 +521,7 @@ impl Action for Align {
         kept.map_err(|why| failed(&why))?;
         // The evidence picture, when the pair registered: a diagnostic, which no port
         // returns, so `details`, which takes the last output as the frame, never sees it.
-        if let Some(picture) = &aligned.evidence {
+        if let Some(picture) = crate::evidence_pictures::aligned(&aligned) {
             let file = picture.png().map_err(|why| failed(&why))?;
             let kept = (context.diagnostics()).write_exact(crate::evidence_pictures::ALIGN, &file);
             kept.map_err(|why| failed(&why))?;

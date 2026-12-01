@@ -202,6 +202,7 @@ alone is still the default of `--details first`.
   under `--details first --detail change_map`, and offered to a judge when a run names it.
 - 2026-11-19, plan m2c task F1: rung 2 on `source-fidelity/scenes-v1` (above); marked
   unverified.
-- 2026-12-01, milestone E, finding O1-24: keeps its evidence picture as a diagnostic; the
-  version its map's origin records is 1.2.0 (was 1.1.0), so a replay of an earlier run is told
-  why it has one diagnostic more. Its map and its number are unchanged.
+- 2026-12-01, milestone E, finding O1-24: keeps its evidence picture as a diagnostic. Its map
+  and its number are unchanged, and so is its version, which keys the decision cache. A
+  replay of a run made before reports one difference, the new diagnostic
+  `diagnostics/change_map-evidence.png`, which the original has nothing of.

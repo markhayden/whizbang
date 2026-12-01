@@ -466,8 +466,8 @@ export function Result(props: ResultProps) {
           <section aria-label="Measurements">
             <h2 class="section-title">Measurements</h2>
             <dl class="result__measurements">
-              {measurementsOf(record).map((one) => (
-                <div class="result__measurement" key={one.name}>
+              {measurementsOf(record).map((one, index) => (
+                <div class="result__measurement" key={`${index}-${one.name}`}>
                   <dt class="mono">{one.name}</dt>
                   <dd class="mono">{measuredWords(one)}</dd>
                 </div>

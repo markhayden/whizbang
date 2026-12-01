@@ -23,7 +23,9 @@ pub const ALIGN: &str = "align-evidence.png";
 pub const EDGE_SIMILARITY_KEY: &str = "White: an edge in both images. Magenta: an edge only in \
     frame. Green: an edge only in against. An edge is a pixel above its own map's 75th \
     percentile, printed under the picture; brighter is stronger, and faint grey is an edge \
-    below that threshold.";
+    below that threshold. The colours are a view of the score, not the score: the 75th \
+    percentile line is the picture's own, while edge_similarity correlates the strength of \
+    every pixel.";
 pub const CHANGE_MAP_KEY: &str = "Red: the pixels counted in changed_fraction, where the \
     locally normalised luminance differs by more than 1 unit. The rest is frame, dimmed. It is \
     drawn in frame's grid, so it assumes the pair is aligned.";
@@ -61,8 +63,11 @@ const GROUND: Rgb = [16, 16, 16];
 /// The border around `align`'s picture, and its colour.
 const BORDER: u32 = 6;
 const BORDER_GROUND: Rgb = [40, 40, 40];
-/// An edge over its threshold is drawn at least this bright, so a faint one still shows.
+/// An edge over its threshold is drawn at least this bright, so a faint one still shows;
+/// one in both at least [`BOTH_FLOOR`], so a weak shared edge never reads as the faint
+/// grey of an edge under the threshold, which is at most a quarter.
 const FLOOR: f64 = 0.35;
+const BOTH_FLOOR: f64 = 0.6;
 
 /// The values at the 75th and the 99th percentiles (the nearest rank below each). The
 /// value at a rank is the same whatever order a selection leaves the rest in.
@@ -93,7 +98,7 @@ pub(crate) fn edges(ea: &Gray, eb: &Gray, measured: &Edges) -> Picture {
         let (sa, sb) = (f64::from(*a) / fa, f64::from(*b) / fb);
         let (over_a, over_b) = (*a > ta && *a > 0.0, *b > tb && *b > 0.0);
         let colour = match (over_a, over_b) {
-            (true, true) => scaled(WHITE, sa.max(sb).clamp(FLOOR, 1.0)),
+            (true, true) => scaled(WHITE, sa.max(sb).clamp(BOTH_FLOOR, 1.0)),
             (true, false) => scaled(MAGENTA, sa.clamp(FLOOR, 1.0)),
             (false, true) => scaled(GREEN, sb.clamp(FLOOR, 1.0)),
             (false, false) => {
@@ -116,6 +121,7 @@ pub(crate) fn edges(ea: &Gray, eb: &Gray, measured: &Edges) -> Picture {
             "edge_similarity {:.3}, edge_energy {:.4}",
             measured.similarity, measured.energy
         )),
+        Caption::words("the colours are a view of the score: the 75th percentile line is the picture's, not the score's"),
     ])
 }
 
@@ -167,8 +173,16 @@ pub const INLIER: u8 = 2;
 /// One that does not.
 pub const OUTLIER: u8 = 3;
 
+/// `align`'s evidence picture, drawn from what it kept of its finest level; none when
+/// the pair did not register.
+pub fn aligned(found: &crate::align::Aligned) -> Option<Picture> {
+    let kept = found.inliers.as_ref()?;
+    let quality = found.quality;
+    Some(inliers(kept, quality.inlier_fraction, quality.overlap))
+}
+
 /// `align`'s picture, from what it kept of its finest level.
-pub(crate) fn inliers(kept: &Inliers, inlier_fraction: f64, overlap: f64) -> Picture {
+fn inliers(kept: &Inliers, inlier_fraction: f64, overlap: f64) -> Picture {
     let mut picture = Picture::new(kept.width as u32, kept.height as u32, GROUND);
     for (at, (luma, class)) in kept.luminance.iter().zip(kept.class.iter()).enumerate() {
         let luma = f64::from(*luma);

@@ -58,6 +58,10 @@ fn diagnostic(shared: &Shared, guarded: &Guarded<'_>) -> Response {
     if !whizbang_core::contract::record::is_diagnostic_name(name) {
         return Response::refused(404, "the run keeps no diagnostic of that name");
     }
+    let _making = match super::routes::making(shared, false) {
+        Ok(place) => place,
+        Err(refused) => return refused,
+    };
     match shared.play.diagnostic(&run, name) {
         Ok((content_type, bytes)) => Response::bytes(200, content_type, bytes)
             .with("Content-Security-Policy", DIAGNOSTIC_POLICY),

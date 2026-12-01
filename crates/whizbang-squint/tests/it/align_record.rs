@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use whizbang_core::artifact::Image;
 use whizbang_squint::align::{self, Options};
+use whizbang_squint::evidence_pictures::aligned;
 
 use super::record::{between, replaced, time, tools};
 use super::scenes::{self, IDENTITY, Scene, similarity};
@@ -57,7 +58,7 @@ fn examples() -> Examples {
         align::summary(&first, "candidate", "source"),
         align::summary(&second, "candidate", "source"),
     ];
-    let drawn = |aligned: &align::Aligned| aligned.evidence.as_ref().unwrap().png().unwrap();
+    let drawn = |found: &align::Aligned| aligned(found).unwrap().png().unwrap();
     Examples {
         evidence: [drawn(&first), drawn(&second)],
         aligned: first.frame.unwrap().image,
@@ -136,8 +137,8 @@ fn timed() -> String {
         let turn = similarity(size, 1.03, 0.03, (4.0, -3.0));
         let candidate = scene.render(width, size, &turn, scenes::restyled);
         let took = time(5, || {
-            let aligned = align::align(&candidate, &source, &Options::default(), &limits());
-            aligned.unwrap().evidence.map(|drawn| drawn.png().unwrap())
+            let found = align::align(&candidate, &source, &Options::default(), &limits());
+            aligned(&found.unwrap()).map(|drawn| drawn.png().unwrap())
         });
         out.push_str(&format!("| {width}x{height} | {} |\n", millis(took)));
     }

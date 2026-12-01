@@ -530,4 +530,41 @@ fn a_measuring_tools_record_lists_its_measurements_and_its_evidence_picture_is_s
         &format!("/api/runs/{run}/diagnostics/{picture}"),
     );
     assert!(head.starts_with("HTTP/1.1 401"), "{head}");
+    // Past the limit it is refused 413, and the command line reads it instead.
+    let id = whizbang_core::contract::RunId::parse(&run).unwrap();
+    kitted.restarted_after(|root| {
+        let store = whizbang_core::store::Store::open(root, Arc::new(RealFs)).unwrap();
+        let within = |limit| whizbang::play_result::diagnostic_within(&store, &id, picture, limit);
+        assert_eq!(within(body.len() as u64).unwrap().1, body);
+        assert_eq!(within(body.len() as u64 - 1).unwrap_err().status, 413);
+    });
+}
+
+#[test]
+fn an_align_that_did_not_register_has_no_evidence_picture() {
+    // Finding O1-24: under no transform there is nothing to colour, so the record names
+    // no evidence; what align measured is listed all the same.
+    let kitted = Kitted::new("result-no-evidence");
+    let flat = {
+        use image::ImageEncoder;
+        let mut png = Vec::new();
+        image::codecs::png::PngEncoder::new(&mut png)
+            .write_image(&[128; 64 * 48 * 3], 64, 48, image::ExtendedColorType::Rgb8)
+            .unwrap();
+        png
+    };
+    let sent = kitted.upload(&flat, "flat.png");
+    assert_eq!(sent.status, 201, "{}", sent.text());
+    let flat = sent.json()["id"].as_str().unwrap().to_owned();
+    let arguments = json!({"image": flat, "against": kitted.picture(42)});
+    let run = ran(&kitted, "align", &arguments);
+    let said = record(&kitted, &run);
+    assert_eq!(said["evidence"], Json::Null, "{said}");
+    let listed = said["diagnostics"].as_array().unwrap();
+    assert!(
+        listed.iter().all(|d| d["name"] != "align-evidence.png"),
+        "{said}"
+    );
+    let measured = said["measurements"].as_array().unwrap();
+    assert!(measured.iter().any(|m| m["name"] == "texture"), "{said}");
 }

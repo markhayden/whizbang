@@ -262,10 +262,6 @@ fn the_ported_vectors_of_squint_give_squints_homography_and_residual() {
             }
         }
         if v.status != Status::Registered || image.id() == against.id() {
-            if v.status != Status::Registered && image.id() != against.id() {
-                let aligned = align::align(&image, &against, &Options::default(), &limits());
-                assert!(aligned.unwrap().evidence.is_none(), "{}", v.name);
-            }
             continue;
         }
         // Through the tool: the same transform, squint's normalised one, and its motion.

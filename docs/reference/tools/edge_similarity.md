@@ -52,9 +52,11 @@ sentence of them (`whizbang_squint::compare::edges_summary`). No image.
 the same two edge maps at the same working size, on a dark ground. White is an edge in both
 images, magenta an edge only in `frame`, green an edge only in `against`; an edge is a pixel
 above its own map's 75th percentile, and brighter is stronger; faint grey is an edge below that
-threshold. Both thresholds, `edge_similarity` and `edge_energy` are printed under it, because
-the score is a correlation over every pixel and the colours need a threshold: a picture with
-little white can still score high when edges are faint everywhere. A picture smaller than 384
+threshold; an edge in both is drawn at least at 60% brightness, so a weak shared edge never
+reads as that grey. Both thresholds, `edge_similarity` and `edge_energy` are printed under it.
+The colours are a view of the score, not the score: the 75th-percentile line is the
+picture's own, while `edge_similarity` correlates the strength of every pixel, so a picture
+with little white can still score high when edges are faint everywhere. A picture smaller than 384
 pixels on its longer side is enlarged by a whole factor. It is a diagnostic, not an output: no
 judge is shown it and `details` hands it to no one. The playground shows it under **Evidence**
 (`docs/guides/playground.md`).
@@ -208,6 +210,7 @@ alone is still the default of `--details first`.
   `check` under `--details first --detail edge_similarity`, and offered to a judge when a run names it.
 - 2026-11-19, plan m2c task F1: rung 2 on `source-fidelity/scenes-v1` (above); marked
   unverified.
-- 2026-12-01, milestone E, finding O1-24: keeps its evidence picture as a diagnostic; the
-  version its runs record is 1.1.0 (was 1.0.0), so a replay of an earlier run is told why it
-  has one diagnostic more. Its number is unchanged.
+- 2026-12-01, milestone E, finding O1-24: keeps its evidence picture as a diagnostic. Its
+  numbers are unchanged, and so is its version, which keys the decision cache: a decision
+  kept before stays valid. A replay of a run made before reports one difference, the new
+  diagnostic `diagnostics/edge_similarity-evidence.png`, which the original has nothing of.

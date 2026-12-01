@@ -767,11 +767,21 @@ pub fn diagnostic(
     run: &RunId,
     name: &str,
 ) -> Result<(&'static str, Vec<u8>), Refused> {
+    diagnostic_within(store, run, name, DIAGNOSTIC_SHOWN_LIMIT)
+}
+
+/// [`diagnostic`], refusing 413 past `limit` bytes rather than its own limit.
+pub fn diagnostic_within(
+    store: &Store,
+    run: &RunId,
+    name: &str,
+    limit: u64,
+) -> Result<(&'static str, Vec<u8>), Refused> {
     if !record::is_diagnostic_name(name) {
         return Err(no_such());
     }
     let record = record_of(store, run)?;
-    let bytes = kept(store, run, &record, name)?;
+    let bytes = kept(store, run, &record, name, limit)?;
     let content_type = if bytes.starts_with(&PNG_SIGNATURE) {
         "image/png"
     } else if name.ends_with(".json") {
@@ -788,7 +798,13 @@ fn no_such() -> Refused {
 
 /// The bytes of the diagnostic `name` of the run whose record this is, when its record
 /// lists it.
-fn kept(store: &Store, run: &RunId, record: &RunRecord, name: &str) -> Result<Vec<u8>, Refused> {
+fn kept(
+    store: &Store,
+    run: &RunId,
+    record: &RunRecord,
+    name: &str,
+    limit: u64,
+) -> Result<Vec<u8>, Refused> {
     let full = format!("{DIAGNOSTICS_PREFIX}{name}");
     if !record.diagnostics().iter().any(|kept| kept.name() == full) {
         return Err(no_such());
@@ -799,7 +815,7 @@ fn kept(store: &Store, run: &RunId, record: &RunRecord, name: &str) -> Result<Ve
         .and_then(|held| held.get(&full))
         .filter(|entry| entry.kind == StoredKind::Diagnostic)
         .ok_or_else(no_such)?;
-    if entry.bytes > DIAGNOSTIC_SHOWN_LIMIT {
+    if entry.bytes > limit {
         return Err(Refused::new(
             413,
             "the diagnostic is too large to show: read it with whizbang runs show",
@@ -826,7 +842,8 @@ fn measurements_json(store: &Store, run: &RunId, record: &RunRecord) -> Vec<Json
     let Some(action) = record.asked().action.as_deref() else {
         return Vec::new();
     };
-    let Ok(bytes) = kept(store, run, record, &format!("{action}.json")) else {
+    let name = format!("{action}.json");
+    let Ok(bytes) = kept(store, run, record, &name, DIAGNOSTIC_SHOWN_LIMIT) else {
         return Vec::new();
     };
     let Ok(report) = serde_json::from_slice::<Json>(&bytes) else {
@@ -863,7 +880,7 @@ fn evidence_json(record: &RunRecord) -> Json {
     };
     let full = format!("{DIAGNOSTICS_PREFIX}{name}");
     match record.diagnostics().iter().any(|kept| kept.name() == full) {
-        true => json!({"name": name, "key": key}),
+        true => json!({"name": name, "key": escaped(key)}),
         false => Json::Null,
     }
 }

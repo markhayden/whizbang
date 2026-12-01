@@ -34,11 +34,12 @@ use crate::evidence_pictures;
 pub const CHANGE_MAP: &str = "change_map";
 /// The edge similarity's name.
 pub const EDGE_SIMILARITY: &str = "edge_similarity";
-/// The versions a result's origin records: squint's manifests', each a minor version on
-/// since each keeps its evidence picture (finding O1-24), so a replay of a run from before
-/// is told why it has one diagnostic more ([`crate::evidence_pictures`]).
-pub const CHANGE_MAP_VERSION: &str = "1.2.0";
-pub const EDGE_SIMILARITY_VERSION: &str = "1.1.0";
+/// The versions a result's origin records: squint's manifests'. They key the decision
+/// cache; the evidence pictures (finding O1-24) left every measurement as it was, so they
+/// did not move. A replay of a run made before the pictures reports one difference, the
+/// new diagnostic ([`crate::evidence_pictures`]).
+pub const CHANGE_MAP_VERSION: &str = "1.1.0";
+pub const EDGE_SIMILARITY_VERSION: &str = "1.0.0";
 /// The version of each action's descriptor.
 pub const ACTION_VERSION: &str = "1.0.0";
 /// The name of the diagnostic in which each action states what it measured ([`report`]).
@@ -226,7 +227,21 @@ pub fn edges_drawn(frame: &RgbImage, against: &RgbImage) -> Result<(Edges, Pictu
 
 /// `change_map` of two pictures in one grid: squint's arithmetic.
 pub fn changes(frame: &RgbImage, against: &RgbImage) -> Result<Changes, CompareError> {
-    changes_drawn(frame, against).map(|(changes, _)| changes)
+    changes_counted(frame, against).map(|(changes, _)| changes)
+}
+
+/// What `change_map` counted, kept to draw its evidence picture from: `frame`'s blurred
+/// luminance at the working size, and whether each pixel was counted as changed.
+pub struct Counted {
+    frame: Gray,
+    counted: Vec<bool>,
+}
+
+impl Counted {
+    /// The evidence picture of what was counted ([`evidence_pictures::CHANGE_MAP_KEY`]).
+    pub fn picture(&self, fraction: f64) -> Picture {
+        evidence_pictures::changes(&self.frame, &self.counted, fraction)
+    }
 }
 
 /// The same, and its evidence picture: the pixels it counted, in red over `frame`'s
@@ -235,6 +250,15 @@ pub fn changes_drawn(
     frame: &RgbImage,
     against: &RgbImage,
 ) -> Result<(Changes, Picture), CompareError> {
+    let (changes, counted) = changes_counted(frame, against)?;
+    let picture = counted.picture(changes.fraction);
+    Ok((changes, picture))
+}
+
+fn changes_counted(
+    frame: &RgbImage,
+    against: &RgbImage,
+) -> Result<(Changes, Counted), CompareError> {
     one_grid(frame, against)?;
     let (ga, gb, w, h) = working(frame, against);
     let (la, lb) = (ga.lcn(4, 1e-3), gb.lcn(4, 1e-3));
@@ -254,8 +278,7 @@ pub fn changes_drawn(
         *p = image::Rgb([v, v, v]);
     }
     let fraction = changed as f64 / f64::from(w * h);
-    let picture = evidence_pictures::changes(&ga, &counted, fraction);
-    Ok((Changes { map, fraction }, picture))
+    Ok((Changes { map, fraction }, Counted { frame: ga, counted }))
 }
 
 /// Squint's sentence of an edge similarity, the two images named as the caller names them.
@@ -346,18 +369,30 @@ pub fn change_map(
     against: &Image,
     limits: &DecodeLimits,
 ) -> Result<(Changes, Image, Binding), CompareError> {
-    change_map_drawn(frame, against, limits)
+    change_map_counted(frame, against, limits)
         .map(|(changes, map, binding, _)| (changes, map, binding))
 }
 
-/// The same, and its evidence picture ([`changes_drawn`]): what the action keeps.
+/// The same, and its evidence picture ([`changes_drawn`]): what the records show.
 pub fn change_map_drawn(
     frame: &Image,
     against: &Image,
     limits: &DecodeLimits,
 ) -> Result<(Changes, Image, Binding, Picture), CompareError> {
+    let (changes, map, binding, counted) = change_map_counted(frame, against, limits)?;
+    let picture = counted.picture(changes.fraction);
+    Ok((changes, map, binding, picture))
+}
+
+/// The change map of two image artifacts, and what it counted, which the action draws
+/// its evidence picture from.
+pub fn change_map_counted(
+    frame: &Image,
+    against: &Image,
+    limits: &DecodeLimits,
+) -> Result<(Changes, Image, Binding, Counted), CompareError> {
     let (a, b) = pair(frame, against, limits)?;
-    let (changes, picture) = changes_drawn(&a, &b)?;
+    let (changes, counted) = changes_counted(&a, &b)?;
     let fault = |error: &dyn std::fmt::Display| CompareError::Failed(error.to_string());
     let rgba: Vec<u8> = changes
         .map
@@ -400,7 +435,7 @@ pub fn change_map_drawn(
         },
     )
     .map_err(|e| fault(&e))?;
-    Ok((changes, made, binding, picture))
+    Ok((changes, made, binding, counted))
 }
 
 /// One of the two tools as an action.

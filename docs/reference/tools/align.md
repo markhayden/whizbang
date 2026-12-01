@@ -236,6 +236,7 @@ none.
   lists it without a mark, and when `check` measures it first (`--details first`) the judge
   is told `align (control)`, where it was told `align (unverified)`.
 - 2026-12-01, milestone E, finding O1-24: keeps its evidence picture as a diagnostic when
-  the pair registers; the version its aligned frame's origin records is 1.2.0 (was 1.1.0), so
-  a replay of an earlier run is told why it has one diagnostic more. The frame's pixels and
-  every measurement are unchanged.
+  the pair registers. The frame and every measurement are unchanged, and so is its version,
+  which keys the decision cache. A replay of a registered run made before reports one
+  difference, the new diagnostic `diagnostics/align-evidence.png`, which the original has
+  nothing of.
