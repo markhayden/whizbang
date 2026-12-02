@@ -660,8 +660,66 @@ fn a_close_run_names_the_picture_its_masks_lie_on_and_serves_each_mask_over_it()
     };
     let shaded = drawn(&shaded.unwrap());
     let blue = shaded.get_pixel(40, 40).0;
-    assert!(blue[2] > blue[0] && blue[2] > 200, "{blue:?}");
+    assert!(blue[2] > blue[0] && blue[2] > 180, "{blue:?}");
     assert_eq!(shaded.get_pixel(2, 2).0, [217, 72, 59]);
+    // Finding O1-44: the blend is a blue laid over the picture, not a colour of its own:
+    // where it weighs nothing the picture is as dimmed as on the closed mask.
+    let plain = decoded(&found.body);
+    assert_eq!(shaded.get_pixel(41, 40).0, plain.get_pixel(41, 40).0);
+}
+
+#[test]
+fn a_blend_fades_into_what_it_lies_on_with_no_edge_and_no_steps() {
+    // Finding O1-44: the blend is the full blue only where it weighs all it can; where it
+    // weighs 1 out of 255 it is within a level of what lies under it, and between the two
+    // it grows with the blend, one weight at a time, with no steps.
+    use whizbang_core::artifact::{self, Artifact, Mask, Origin, Source, Step, UseCase};
+    use whizbang_core::identity::{Binding, Digest, PixelDigest, Space};
+    let kitted = Kitted::new("result-mask-blend");
+    let mut made = None;
+    let kitted = kitted.restarted_after(|root| {
+        let store = whizbang_core::store::Store::open(root, Arc::new(RealFs)).unwrap();
+        let nowhere = Binding::root(
+            PixelDigest(Digest::of_bytes(b"a picture the store does not hold")),
+            Space::flat(256, 2).unwrap(),
+        );
+        let mut core = vec![0u8; 256 * 2];
+        core[256] = 255;
+        let origin = Origin::new(Step::new("test", "1")).unwrap();
+        let mut mask =
+            Mask::from_core(nowhere, UseCase::Remove, core, Source::default(), origin).unwrap();
+        // The first row weighs its column: 0 to 255.
+        let blend: Vec<u8> = (0..256 * 2)
+            .map(|at| if at < 256 { at as u8 } else { 0 })
+            .collect();
+        mask.set_blend(blend).unwrap();
+        let mut publication = store.begin().unwrap();
+        artifact::import(&mut publication, &Artifact::Mask(mask.clone()), false).unwrap();
+        publication.publish().unwrap();
+        made = Some(mask.id().to_string());
+    });
+    let answer = kitted.api(
+        "GET",
+        &format!("/api/artifacts/{}/overlay", made.unwrap()),
+        None,
+    );
+    assert_eq!(answer.status, 200, "{}", answer.text());
+    let drawn = image::load_from_memory(&answer.body).unwrap().to_rgb8();
+    let ground = [30u8, 36, 48];
+    let at = |x: u32| drawn.get_pixel(x, 0).0;
+    assert_eq!(at(0), ground);
+    for (got, under) in at(1).iter().zip(ground) {
+        assert!(got.abs_diff(under) <= 1, "{:?} over {ground:?}", at(1));
+    }
+    assert_eq!(at(255), [120, 170, 250]);
+    for x in 1..256 {
+        let (before, now) = (at(x - 1), at(x));
+        for c in 0..3 {
+            assert!(now[c] >= before[c], "{before:?} then {now:?} at {x}");
+            assert!(now[c] - before[c] <= 1, "{before:?} then {now:?} at {x}");
+        }
+    }
+    assert_eq!(drawn.get_pixel(0, 1).0, [255, 255, 255]);
 }
 
 #[test]
