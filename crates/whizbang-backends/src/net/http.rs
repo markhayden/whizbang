@@ -310,7 +310,7 @@ impl<'a> Chunks<'a> {
         let mut buffer = [0u8; 16 * 1024];
         let read = (self.more)(&mut buffer)?;
         if read == 0 {
-            return Err(Fault::new(FaultKind::Malformed, super::wire::CUT).unresolved());
+            return Err(super::wire::body_cut());
         }
         self.held.extend_from_slice(&buffer[..read]);
         Ok(())
@@ -507,7 +507,7 @@ impl Dechunk {
         let mut buffer = [0u8; 16 * 1024];
         let read = more(&mut buffer)?;
         if read == 0 {
-            return Err(Fault::new(FaultKind::Malformed, super::wire::CUT).unresolved());
+            return Err(super::wire::body_cut());
         }
         self.held.extend_from_slice(&buffer[..read]);
         Ok(())

@@ -309,13 +309,14 @@ fn answer_head(wire: &mut Wire<'_>) -> Result<(http::Head, Vec<u8>), Fault> {
             }
             let read = wire.read(&mut buffer)?;
             if read == 0 {
-                return Err(Fault::new(FaultKind::Malformed, super::wire::CUT).unresolved());
+                return Err(wire.cut());
             }
             scanned = head.len();
             head.extend_from_slice(&buffer[..read]);
         };
         let rest = head.split_off(end);
         let head = http::head(&head)?;
+        wire.reading_body();
         Ok((head, rest))
     }
 }
@@ -381,7 +382,7 @@ impl Downloader for Client {
             }
             let read = wire.read(&mut buffer)?;
             if read == 0 {
-                return Err(Fault::new(FaultKind::Malformed, super::wire::CUT).unresolved());
+                return Err(wire.cut());
             }
             piece.clear();
             piece.extend_from_slice(&buffer[..read]);
@@ -454,7 +455,7 @@ impl Sender for Client {
         while body.len() < length {
             let read = wire.read(&mut buffer)?;
             if read == 0 {
-                return Err(Fault::new(FaultKind::Malformed, super::wire::CUT).unresolved());
+                return Err(wire.cut());
             }
             let room = length - body.len();
             body.extend_from_slice(&buffer[..read.min(room)]);
@@ -702,9 +703,7 @@ impl io::Read for BodyReader<'_, '_> {
                 } else {
                     let most = usize::try_from(*left).unwrap_or(usize::MAX).min(into.len());
                     match wire.read(&mut into[..most]) {
-                        Ok(0) => {
-                            Err(Fault::new(FaultKind::Malformed, super::wire::CUT).unresolved())
-                        }
+                        Ok(0) => Err(super::wire::body_cut()),
                         Ok(read) => {
                             *left -= read as u64;
                             Ok(read)
@@ -751,7 +750,7 @@ impl Prober for Client {
                 while body.len() < wanted {
                     let read = wire.read(&mut buffer)?;
                     if read == 0 {
-                        return Err(Fault::new(FaultKind::Malformed, super::wire::CUT).unresolved());
+                        return Err(wire.cut());
                     }
                     let room = wanted - body.len();
                     body.extend_from_slice(&buffer[..read.min(room)]);

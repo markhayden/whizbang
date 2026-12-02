@@ -75,6 +75,56 @@ fn unresolved(kind: FaultKind, why: &'static str) -> Fault {
     Fault::new(kind, why).unresolved()
 }
 
+/// Where a connection was when it failed: what a fault of its socket, or of its end,
+/// names, so that a run's record says which part of the exchange broke.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Phase {
+    /// The socket's options being set, before the handshake.
+    Opening,
+    /// The TLS handshake.
+    Handshake,
+    /// The request being written.
+    Sending,
+    /// The answer's status line and head being read.
+    Head,
+    /// The answer's body being read.
+    Body,
+}
+
+impl Phase {
+    fn words(self) -> &'static str {
+        match self {
+            Phase::Opening => "while the connection was set up",
+            Phase::Handshake => "in the TLS handshake",
+            Phase::Sending => "while the request was being sent",
+            Phase::Head => "while the answer's status line and head were read",
+            Phase::Body => "while the answer's body was read",
+        }
+    }
+}
+
+/// A fault of the connection in `phase`: `why`, where it happened, and the kind of the
+/// socket's error when one was given (its kind alone, as `io error: broken pipe`: never its
+/// text). Unresolved, as every fault here is.
+pub(crate) fn failed_in(
+    kind: FaultKind,
+    why: &str,
+    phase: Phase,
+    error: Option<io::ErrorKind>,
+) -> Fault {
+    let mut sentence = format!("{why} {}", phase.words());
+    if let Some(error) = error {
+        sentence.push_str(&format!(" (io error: {error})"));
+    }
+    Fault::new(kind, &sentence).unresolved()
+}
+
+/// The answer ended, as TLS says to end, before its body was whole: what the readers
+/// of a body say ([`super::http`], [`super::client`]).
+pub(crate) fn body_cut() -> Fault {
+    failed_in(FaultKind::Malformed, CUT, Phase::Body, None)
+}
+
 /// The bytes received in each of the last 61 seconds of a connection, by the clock: so
 /// the bytes of any whole minute, counted in whole seconds, from the second 60 seconds
 /// back to the one that is running.
@@ -161,6 +211,11 @@ pub(crate) struct Wire<'a> {
     sending: bool,
     /// A byte of the request was written to the socket.
     request_left: bool,
+    /// Where the exchange is, for what a fault says.
+    phase: Phase,
+    /// The server began its answer before the whole request was written: the rest is
+    /// not written, and the answer is read.
+    answered_early: bool,
 }
 
 impl<'a> Wire<'a> {
@@ -176,8 +231,13 @@ impl<'a> Wire<'a> {
             .set_read_timeout(poll)
             .and_then(|()| socket.set_write_timeout(poll))
             .and_then(|()| socket.set_nodelay(true));
-        if set.is_err() {
-            return Err(unresolved(FaultKind::Unavailable, BROKEN));
+        if let Err(error) = set {
+            return Err(failed_in(
+                FaultKind::Unavailable,
+                BROKEN,
+                Phase::Opening,
+                Some(error.kind()),
+            ));
         }
         let now = clock.now();
         Ok(Wire {
@@ -193,6 +253,8 @@ impl<'a> Wire<'a> {
             ended: false,
             sending: false,
             request_left: false,
+            phase: Phase::Opening,
+            answered_early: false,
         })
     }
 
@@ -233,21 +295,73 @@ impl<'a> Wire<'a> {
         }
     }
 
-    /// Writes what TLS holds to be written.
+    /// A fault of this connection where it is now.
+    fn failed(&self, kind: FaultKind, why: &str, error: Option<io::ErrorKind>) -> Fault {
+        failed_in(kind, why, self.phase, error)
+    }
+
+    /// Writes what TLS holds to be written. While the request is being written, a
+    /// server that has stopped reading it may have answered already (as one does that
+    /// refuses a request from its head, and then closes): each time the socket takes
+    /// nothing, and when it fails, what has come is looked at, and an answer that has
+    /// begun ends the writing ([`Wire::send`]).
     fn flush(&mut self) -> Result<(), Fault> {
         while self.tls.wants_write() {
             self.look()?;
             match self.tls.write_tls(&mut self.socket) {
-                Ok(0) => return Err(unresolved(FaultKind::Unavailable, CUT)),
+                Ok(0) => return Err(self.failed(FaultKind::Unavailable, CUT, None)),
                 Ok(_) => {
                     self.request_left |= self.sending;
                     self.moved(0);
                 }
-                Err(error) if waited(&error) => self.quiet += 1,
-                Err(_) => return Err(unresolved(FaultKind::Unavailable, BROKEN)),
+                Err(error) if waited(&error) => {
+                    self.quiet += 1;
+                    if self.sending && self.answer_begun() {
+                        return Ok(());
+                    }
+                }
+                Err(error) => {
+                    if self.sending && self.answer_begun() {
+                        return Ok(());
+                    }
+                    let kind = error.kind();
+                    return Err(self.failed(FaultKind::Unavailable, BROKEN, Some(kind)));
+                }
             }
         }
         Ok(())
+    }
+
+    /// Whether the answer has begun, looked at without waiting: what the socket holds
+    /// now is handed to TLS, and any byte of the answer it makes counts. Once it has,
+    /// the request is written no further.
+    fn answer_begun(&mut self) -> bool {
+        if !self.answered_early {
+            self.answered_early = self.look_without_waiting();
+        }
+        self.answered_early
+    }
+
+    fn look_without_waiting(&mut self) -> bool {
+        if !self.ended {
+            if self.socket.set_nonblocking(true).is_err() {
+                return false;
+            }
+            let read = self.tls.read_tls(&mut self.socket);
+            // The read and write limits are the socket's own, kept across this.
+            if self.socket.set_nonblocking(false).is_err() {
+                return false;
+            }
+            match read {
+                Ok(0) => self.ended = true,
+                Ok(_) => self.unanswered = self.unanswered.saturating_add(1),
+                Err(_) => {}
+            }
+        }
+        // A fault of TLS is found again, and said, when the answer is read.
+        self.tls
+            .process_new_packets()
+            .is_ok_and(|state| state.plaintext_bytes_to_read() > 0)
     }
 
     /// Reads what the socket has, once, and hands it to TLS.
@@ -266,7 +380,10 @@ impl<'a> Wire<'a> {
                     return self.process();
                 }
                 Err(error) if waited(&error) => self.quiet += 1,
-                Err(_) => return Err(unresolved(FaultKind::Unavailable, BROKEN)),
+                Err(error) => {
+                    let kind = error.kind();
+                    return Err(self.failed(FaultKind::Unavailable, BROKEN, Some(kind)));
+                }
             }
         }
     }
@@ -284,11 +401,12 @@ impl<'a> Wire<'a> {
     /// The handshake: the server's certificate is checked against the roots and the
     /// address's host here, before a byte of the request is written.
     pub(crate) fn handshake(&mut self) -> Result<(), Fault> {
+        self.phase = Phase::Handshake;
         while self.tls.is_handshaking() {
             if self.tls.wants_write() {
                 self.flush()?;
             } else if self.ended {
-                return Err(unresolved(FaultKind::Unavailable, CUT));
+                return Err(self.failed(FaultKind::Unavailable, CUT, None));
             } else {
                 self.pull()?;
             }
@@ -299,19 +417,45 @@ impl<'a> Wire<'a> {
     /// Writes the request whole. TLS takes a bounded amount of it at once (64 KiB by
     /// default), so a larger request is handed over in turns, what TLS holds written
     /// to the socket between them, each wait bounded as every other is.
+    ///
+    /// A server may answer before it has read the whole request, and then stop reading
+    /// it and close: fal does, to a request it refuses from its head. Writing on would
+    /// end in a broken connection with the answer lost, so once the answer has begun
+    /// the rest is not written, and the answer is what is read next. That is not a
+    /// fault: the answer says what the server made of the request.
     pub(crate) fn send(&mut self, bytes: &[u8]) -> Result<(), Fault> {
         // What TLS still holds of the handshake goes first, before a byte of the request.
         self.flush()?;
+        self.phase = Phase::Sending;
         self.sending = true;
         let mut rest = bytes;
-        while !rest.is_empty() {
+        while !rest.is_empty() && !self.answered_early {
             match self.tls.writer().write(rest) {
                 Ok(0) => self.flush()?,
                 Ok(taken) => rest = &rest[taken..],
-                Err(_) => return Err(unresolved(FaultKind::Unavailable, BROKEN)),
+                Err(error) => {
+                    let kind = error.kind();
+                    return Err(self.failed(FaultKind::Unavailable, BROKEN, Some(kind)));
+                }
             }
         }
-        self.flush()
+        if !self.answered_early {
+            self.flush()?;
+        }
+        self.sending = false;
+        self.phase = Phase::Head;
+        Ok(())
+    }
+
+    /// The answer's head has been read: from here on, a fault is of its body.
+    pub(crate) fn reading_body(&mut self) {
+        self.phase = Phase::Body;
+    }
+
+    /// The fault of an answer that ended, as TLS says to end, before it was whole,
+    /// where the exchange is now.
+    pub(crate) fn cut(&self) -> Fault {
+        self.failed(FaultKind::Malformed, CUT, None)
     }
 
     /// Whether any byte of the request was written to the socket: before it, a failure
@@ -343,11 +487,14 @@ impl<'a> Wire<'a> {
                 }
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
                     if self.ended {
-                        return Err(unresolved(FaultKind::Unavailable, CUT));
+                        return Err(self.failed(FaultKind::Unavailable, CUT, None));
                     }
                     self.pull()?;
                 }
-                Err(_) => return Err(unresolved(FaultKind::Unavailable, CUT)),
+                Err(error) => {
+                    let kind = error.kind();
+                    return Err(self.failed(FaultKind::Unavailable, CUT, Some(kind)));
+                }
             }
         }
     }

@@ -384,7 +384,9 @@ fn a_request_that_never_connected_is_not_sent_and_one_cut_after_writing_is_unres
         None,
     ));
     assert_eq!(got.stage(), Stage::Unresolved);
-    assert_eq!(got.sentence(), CUT);
+    // Cut, and where: before any of the answer's head.
+    let in_head = format!("{CUT} while the answer's status line and head were read");
+    assert!(got.sentence().starts_with(&in_head), "{got:?}");
     assert_eq!(listener.finish(), 1);
     let seen = log.lock().unwrap();
     assert!(seen[0].head.starts_with(b"POST /v1/messages "));
@@ -403,6 +405,7 @@ fn a_chunked_answer_is_read_whole_and_one_the_reader_does_not_take_is_refused_by
         trailers.push_str(&format!("x-t{at}: 1\r\n"));
     }
     trailers.push_str("\r\n");
+    let cut_in_body = super::super::wire::body_cut();
     // Each answer, and the body it is read to or the sentence it is refused with.
     type Case<'a> = (Vec<u8>, Result<&'a [u8], &'a str>);
     let answers: Vec<Case> = vec![
@@ -430,7 +433,7 @@ fn a_chunked_answer_is_read_whole_and_one_the_reader_does_not_take_is_refused_by
             Ok(b"ok"),
         ),
         (chunked(&trailers), Err(TRAILERS)),
-        (chunked("3\r\nab"), Err(CUT)),
+        (chunked("3\r\nab"), Err(cut_in_body.sentence())),
         (
             b"HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, chunked\r\n\r\n0\r\n\r\n".to_vec(),
             Err(super::super::http::CODED),
@@ -523,4 +526,88 @@ fn the_whole_answer_is_over_by_the_runs_deadline_however_slowly_its_bytes_come()
     );
     assert!(took < Duration::from_secs(3), "{took:?}");
     assert_eq!(listener.finish(), 1);
+}
+
+/// A request of `bytes` bytes of body, words alone.
+fn large(to: Address, bytes: usize) -> Outgoing {
+    let pieces = vec![Piece::of(DataClass::Prompts, vec![b'x'; bytes])];
+    Outgoing::new(to, pieces)
+        .unwrap()
+        .with_fields(&[("content-type", "application/json")])
+        .unwrap()
+}
+
+/// A server that reads a request's head and the first 64 KiB of its body, and then
+/// does what `then` does with the connection, the rest of the body unread.
+fn reading_some(pki: &Pki, then: fn(&mut StreamOwned<ServerConnection, TcpStream>)) -> Listener {
+    let config = pki.both();
+    Listener::serve(1, move |_, stream| {
+        let mut tls = StreamOwned::new(ServerConnection::new(config.clone()).unwrap(), stream);
+        let _ = read_head(&mut tls);
+        let mut some = vec![0; 64 * 1024];
+        if tls.read_exact(&mut some).is_ok() {
+            then(&mut tls);
+        }
+    })
+}
+
+const REFUSAL: &[u8] = b"{\"detail\":\"made-up refusal\"}";
+
+#[test]
+fn an_answer_that_comes_while_the_body_is_still_being_written_is_read() {
+    // As fal answers a request it refuses from its head (a keyless probe, 2026-12-02):
+    // once some of the body is read, the answer, with `connection: close`; then nothing
+    // more is read, and the connection is let go with the rest of the body unread, so
+    // the server's side resets it. Writing on ended in a broken connection, and the
+    // answer was lost: "the connection failed".
+    let pki = Pki::loopback();
+    let listener = reading_some(&pki, |tls| {
+        let answer = format!(
+            "HTTP/1.1 401 Unauthorized\r\ncontent-type: application/json\r\n\
+             content-length: {}\r\nconnection: close\r\n\r\n",
+            REFUSAL.len()
+        );
+        let _ = tls.write_all(&[answer.as_bytes(), REFUSAL].concat());
+        tls.conn.send_close_notify();
+        let _ = tls.flush();
+        std::thread::sleep(Duration::from_millis(500));
+    });
+    let sent = large(address(listener.port(), "/fal-ai/bria/eraser"), 16 << 20);
+    let got = send(
+        the_tests_client(&pki),
+        sent,
+        Cancellation::new(),
+        false,
+        None,
+    );
+    assert_eq!(listener.finish(), 1);
+    let got = got.unwrap_or_else(|fault| panic!("{fault:?}"));
+    assert_eq!(got.status(), Some(401));
+    assert_eq!(got.body(), REFUSAL);
+}
+
+#[test]
+fn a_connection_that_breaks_while_the_body_is_written_says_so_and_how() {
+    // The same server, which answers nothing and lets the connection go: the fault
+    // names the part of the exchange it broke in and the kind of the error.
+    let pki = Pki::loopback();
+    let listener = reading_some(&pki, |_| {});
+    let sent = large(address(listener.port(), "/fal-ai/bria/eraser"), 16 << 20);
+    let got = fault(send(
+        the_tests_client(&pki),
+        sent,
+        Cancellation::new(),
+        false,
+        None,
+    ));
+    assert_eq!(listener.finish(), 1);
+    assert_eq!(
+        (got.kind(), got.stage()),
+        (FaultKind::Unavailable, Stage::Unresolved)
+    );
+    let sending = format!(
+        "{} while the request was being sent (io error: ",
+        super::super::wire::BROKEN
+    );
+    assert!(got.sentence().starts_with(&sending), "{got:?}");
 }

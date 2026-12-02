@@ -186,8 +186,12 @@ impl Eraser {
             // An error status is charged nothing: fal charges no request it refused or
             // failed. An answer of 200 states no usage: it costs the price, its bound,
             // which the meter charges when no charge is said.
+            // Each fault names the status it came with, which is a number, so a run's
+            // record says which of those the answer was; nothing of its body is kept.
             let nothing = Charge::whole(0).ok();
-            let answered = |kind, why| Err(Fault::new(kind, why).answered(nothing));
+            let status = reply.status().unwrap_or(0);
+            let said = |why: &str| status_said(why, status);
+            let answered = |kind, why| Err(Fault::new(kind, &said(why)).answered(nothing));
             return match reply.status() {
                 Some(200) => wire::painted(reply.body(), request, &written),
                 Some(400 | 404 | 413 | 422) => answered(FaultKind::Rejected, REFUSED),
@@ -195,13 +199,18 @@ impl Eraser {
                 Some(429) => answered(FaultKind::Unavailable, RATE_LIMITED),
                 Some(500 | 502 | 503 | 504 | 529) => answered(FaultKind::Unavailable, BUSY),
                 Some(201..=299) => {
-                    Err(Fault::new(FaultKind::Malformed, OTHER_SUCCESS).answered(None))
+                    Err(Fault::new(FaultKind::Malformed, &said(OTHER_SUCCESS)).answered(None))
                 }
                 _ => answered(FaultKind::Malformed, STATUS),
             };
         }
         Err(Fault::new(FaultKind::Rejected, MOVED_TOO_OFTEN).unresolved())
     }
+}
+
+/// A fault's sentence that names the status of the answer it came with.
+pub(crate) fn status_said(why: &str, status: u16) -> String {
+    format!("{why}; the answer's status was {status}")
 }
 
 impl Filler for Eraser {

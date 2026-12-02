@@ -293,7 +293,12 @@ fn a_request_that_never_connected_is_not_sent_and_one_cut_after_it_was_written_i
     // Connected, written, and cut with no answer: unresolved.
     let got = get(&client, address(port, "/f"), 10);
     assert_eq!(got.fault().stage(), Stage::Unresolved);
-    assert_eq!(got.fault().sentence(), CUT);
+    let in_head = format!("{CUT} while the answer's status line and head were read");
+    assert!(
+        got.fault().sentence().starts_with(&in_head),
+        "{:?}",
+        got.fault()
+    );
     assert_eq!(seen(&log)[0].request, request_text(port, "/f", None));
 
     // A handshake that fails is unresolved too: a server whose root the client does
@@ -573,6 +578,7 @@ fn the_client_speaks_tls_1_3_and_1_2_and_each_connection_is_a_full_handshake() {
 fn the_answers_the_subset_does_not_handle_are_each_refused_by_name() {
     let long = "a".repeat(http::LINE_MAX_BYTES);
     let many = "X-A: b\r\n".repeat(http::FIELDS_LIMIT + 1);
+    let cut_in_body = super::super::wire::body_cut();
     let cases: Vec<(String, &str)> = vec![
         (
             "HTTP/1.1 103 Early Hints\r\nLink: </a>\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 1\r\n\r\nx".into(),
@@ -630,7 +636,7 @@ fn the_answers_the_subset_does_not_handle_are_each_refused_by_name() {
         ("HTTP/1.1 304 Not Modified\r\n\r\n".into(), STATUS),
         (
             "HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nxyz".into(),
-            CUT,
+            cut_in_body.sentence(),
         ),
     ];
     let pki = Pki::loopback();
@@ -648,7 +654,7 @@ fn the_answers_the_subset_does_not_handle_are_each_refused_by_name() {
         let fault = got.fault();
         assert_eq!(fault.sentence(), *why, "{bytes:?}");
         assert_eq!(fault.stage(), Stage::Unresolved);
-        if *why != CUT {
+        if *why != cut_in_body.sentence() {
             assert!(got.pieces.is_empty(), "{bytes:?}");
         }
     }
