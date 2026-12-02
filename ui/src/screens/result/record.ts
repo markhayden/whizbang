@@ -48,7 +48,7 @@ export function outputViews(artifacts: Artifact[], type: string, single: { value
 }
 
 /** What a mask view says of its colours. */
-export const MASK_KEY = "White: the core. Blue: the blend, lighter where it weighs more. Red: protected. The rest is the picture the mask lies on, dimmed.";
+export const MASK_KEY = "White: the core. Blue: the blend, stronger where it weighs more. Red: protected. The rest is the picture the mask lies on, dimmed.";
 
 /** A place a verdict's finding cites, in fractions of the picture, from 0 to 1. */
 export interface Place {

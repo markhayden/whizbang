@@ -453,20 +453,31 @@ pub fn journal(store: &Store, run: &RunId) -> Option<(Vec<Json>, u64)> {
 /// lies on, newest first, once the hints have not given it.
 pub const LIBRARY_LOOKED_THROUGH: usize = 256;
 
-/// The colours a mask is drawn in, as the tool records draw it
-/// (`crates/whizbang-rascal/tests/it/record.rs`): protected red, the core white, the
-/// blend in thirteen blues from faint to nearly whole; where it weighs nothing, the image
-/// dimmed, or the records' ground when the image is not found.
+/// The colours a mask is drawn in over the image it lies on: protected red and the core
+/// white, as the tool records draw them (`crates/whizbang-rascal/tests/it/record.rs`);
+/// the blend, unlike the records' steps on their dark ground, a blue laid over the image
+/// as strongly as the blend weighs, so that a feather fades into the image with no edge
+/// and no rings (finding O1-44); where it weighs nothing, the image dimmed, or the
+/// records' ground when the image is not found.
 const PROTECTED: [u8; 3] = [217, 72, 59];
 const CORE: [u8; 3] = [255, 255, 255];
 const GROUND: [u8; 3] = [30, 36, 48];
+/// The blue of a blend that weighs all it can.
+const BLEND: [u8; 3] = [120, 170, 250];
 /// How bright the image is left where the mask weighs nothing.
 const DIMMED: u32 = 35;
 
-fn blue(blend: u8) -> [u8; 3] {
-    let step = (u32::from(blend) - 1) * 13 / 255;
-    let mix = |from: u32, to: u32| (from + (to - from) * step.min(12) / 12) as u8;
-    [mix(52, 200), mix(72, 215), mix(110, 240)]
+/// `BLEND` laid over `under` as strongly as `blend` weighs, out of 255, rounded.
+fn blended(under: [u8; 3], blend: u8) -> [u8; 3] {
+    let weight = u32::from(blend);
+    let mix = |below: u8, above: u8| {
+        ((u32::from(below) * (255 - weight) + u32::from(above) * weight + 127) / 255) as u8
+    };
+    [
+        mix(under[0], BLEND[0]),
+        mix(under[1], BLEND[1]),
+        mix(under[2], BLEND[2]),
+    ]
 }
 
 /// How many steps back a mask's provenance is followed, through the masks and locations
@@ -649,17 +660,19 @@ pub fn overlay(
                 PROTECTED
             } else if core != 0 {
                 CORE
-            } else if blend != 0 {
-                blue(blend)
-            } else if let Some(rgba) = &under {
-                let dim = |c: u8| (u32::from(c) * DIMMED / 100) as u8;
-                [
-                    dim(rgba[at * 4]),
-                    dim(rgba[at * 4 + 1]),
-                    dim(rgba[at * 4 + 2]),
-                ]
             } else {
-                GROUND
+                let below = match &under {
+                    Some(rgba) => {
+                        let dim = |c: u8| (u32::from(c) * DIMMED / 100) as u8;
+                        [
+                            dim(rgba[at * 4]),
+                            dim(rgba[at * 4 + 1]),
+                            dim(rgba[at * 4 + 2]),
+                        ]
+                    }
+                    None => GROUND,
+                };
+                blended(below, blend)
             };
             picture.set(i64::from(x), i64::from(y), colour);
         }
