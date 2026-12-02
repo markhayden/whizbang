@@ -18,7 +18,7 @@ import { Segmented } from "../../components/Segmented";
 import { SentFromBanner } from "../../components/SentFromBanner";
 import { TextField } from "../../components/TextField";
 import { dropDraft, draftOf, localStore, saveDraft, type JobOf } from "../../drafts";
-import { argumentsOf, choicesFor, displayed, fieldsOf, given, labelOf, planNeeds, seeded, segmentQuery, shapeOf, whyNotRun, type Values } from "../../form";
+import { argumentsOf, choicesFor, displayed, fieldsOf, given, idsOf, labelOf, planNeeds, seeded, segmentQuery, shapeOf, takesList, whyNotRun, type Values } from "../../form";
 import { ago, dollars, middle } from "../../format";
 import { PICTURES_PAGE, useArtifact, useImageSize, usePathState } from "../../hooks";
 import { actionOf } from "../../keyboard";
@@ -464,7 +464,7 @@ function Draft(props: DraftProps) {
   // run's result (plan m5, task W1, item 4).
   const last = earlier.list[0];
   const lastOutput = (type: string) => (Array.isArray(last?.outputs) ? last.outputs.find((output) => output.type === type)?.id : undefined) ?? null;
-  const draftMask = fields.filter((field) => field.kind === "artifact" && field.artifact === "mask").map((field) => values[field.name]).find((value): value is string => typeof value === "string") ?? null;
+  const draftMask = fields.filter((field) => field.kind === "artifact" && field.artifact === "mask").map((field) => idsOf(values[field.name])[0]).find((value): value is string => typeof value === "string") ?? null;
   const maskShown = draftMask ? { mask: draftMask, on: shownId } : lastOutput("mask") ? { mask: lastOutput("mask"), on: last?.thumb ?? null } : null;
   const resultShown = lastOutput("image");
   const views = [
@@ -868,6 +868,8 @@ function Input(props: InputProps) {
       return <PicturesInput {...props} id={id} label={label} />;
     case "artifact": {
       const drawable = field.artifact === "location" && Array.isArray(field.draw) && field.draw.length > 0;
+      const list = takesList(field);
+      const picked = idsOf(props.value);
       return (
         <Field id={id} label={label} optional={optional} help={help} from={props.from}>
           {drawable ? (
@@ -880,7 +882,18 @@ function Input(props: InputProps) {
               ) : null}
             </div>
           ) : null}
-          <BindingPicker type={field.artifact ?? ""} bindings={offered(props.bindings, field.artifact ?? "", props.value, props.drawn)} value={typeof props.value === "string" ? props.value : null} onPick={props.onChange} onMore={props.onMoreBindings} error={props.bindingsError} thumb={(binding) => <OutputThumb client={props.client} id={binding.id} />} />
+          {list ? <p class="binding-picker__note">{listWords(field, picked.length)}</p> : null}
+          <BindingPicker
+            type={field.artifact ?? ""}
+            bindings={offered(props.bindings, field.artifact ?? "", props.value, props.drawn)}
+            value={typeof props.value === "string" ? props.value : null}
+            values={list ? picked : undefined}
+            most={list ? (field.count?.max ?? null) : undefined}
+            onPick={list ? (id) => props.onChange(toggled(picked, id)) : props.onChange}
+            onMore={props.onMoreBindings}
+            error={props.bindingsError}
+            thumb={(binding) => <OutputThumb client={props.client} id={binding.id} />}
+          />
         </Field>
       );
     }
@@ -995,8 +1008,27 @@ export function withJob(args: Record<string, unknown>, jobOf: JobOf | null): Rec
  * drawn here, that one, so the picker shows what the draft is given.
  */
 export function offered(bindings: Binding[], type: string, value: unknown, drawn: boolean): Binding[] {
-  if (typeof value !== "string" || drawn || bindings.some((one) => one.id === value)) return bindings;
-  return [{ id: value, type, run: middle(value, 20), task: "given to this draft", when: "" }, ...bindings];
+  if (drawn) return bindings;
+  const missing = idsOf(value).filter((id) => !bindings.some((one) => one.id === id));
+  return [...missing.map((id) => ({ id, type, run: middle(id, 20), task: "given to this draft", when: "" })), ...bindings];
+}
+
+/**
+ * A list of identities with one turned on or off: taken off where it is, or put at the
+ * end; undefined once none is left, so a required list says it is not given.
+ */
+export function toggled(picked: string[], id: string): string[] | undefined {
+  const next = picked.includes(id) ? picked.filter((one) => one !== id) : [...picked, id];
+  return next.length > 0 ? next : undefined;
+}
+
+/** What a list port's picker says above its rows: how many it takes, and how many are picked. */
+function listWords(field: TaskField, count: number): string {
+  const type = (field.artifact ?? "output").replace(/_/g, " ");
+  const min = field.count?.min ?? 0;
+  const max = field.count?.max ?? null;
+  const takes = max === null ? `${min} or more` : min === max ? `${min}` : `${min} to ${max}`;
+  return `Takes ${takes} ${type}s, in the order picked: ${count} picked. Press one again to drop it.`;
 }
 
 /** An earlier output's thumbnail in a binding picker: a mask as a grey picture, fetched with the token. */

@@ -1,7 +1,7 @@
 // The form, the plan and the step list, from what the host hands the page (plan m5, task W1).
 import { describe, expect, it } from "vitest";
 import type { HelloBackend, JournalLine, Prepared, Task } from "./api";
-import { argumentsOf, choicesFor, defaultChoice, displayed, endTag, hear, PATH_POINTS, planNeeds, seeded, segmentQuery, shapeOf, stepsOf, thinned, unfilled, whyNotRun } from "./form";
+import { argumentsOf, choicesFor, defaultChoice, displayed, endTag, hear, PATH_POINTS, planNeeds, seeded, segmentQuery, shapeOf, stepsOf, takesList, thinned, unfilled, whyNotRun } from "./form";
 
 const TASK: Task = {
   name: "remove_prompt",
@@ -30,6 +30,29 @@ describe("the form", () => {
   it("sends each field that says something, trimmed, and nothing blank", () => {
     expect(argumentsOf(TASK, { image: "sha256:a", prompt: "  the hose ", filler: "", images: [], other: "x" })).toEqual({ image: "sha256:a", prompt: "the hose" });
     expect(unfilled(TASK, { prompt: " " })).toEqual(["Image", "Prompt"]);
+  });
+
+  it("sends a field that takes a list of identities a list, of one pick or two, and one identity alone otherwise", () => {
+    // Finding O1-47: select's masks were sent as one identity, and refused.
+    const select: Task = {
+      name: "select",
+      fields: [
+        { name: "mask", kind: "artifact", artifact: "mask", required: true, count: { min: 1, max: 64 } },
+        { name: "exclude", kind: "text" },
+        { name: "use_case", kind: "choice", choices: ["remove", "edit"] },
+      ],
+    };
+    const [one, two] = [`sha256:${"11".repeat(32)}`, `sha256:${"22".repeat(32)}`];
+    expect(argumentsOf(select, { mask: one, use_case: "remove" })).toEqual({ mask: [one], use_case: "remove" });
+    expect(argumentsOf(select, { mask: [one], exclude: "200 800 320 990", use_case: "remove" })).toEqual({ mask: [one], exclude: "200 800 320 990", use_case: "remove" });
+    expect(argumentsOf(select, { mask: [two, one] })).toEqual({ mask: [two, one] });
+    expect(argumentsOf(select, { mask: [] })).toEqual({});
+    expect(unfilled(select, { mask: [] })).toEqual(["Mask"]);
+    const close: Task = { name: "close", fields: [{ name: "mask", kind: "artifact", artifact: "mask", required: true, count: null }] };
+    expect(argumentsOf(close, { mask: one })).toEqual({ mask: one });
+    expect(takesList(select.fields![0]!)).toBe(true);
+    expect(takesList(close.fields![0]!)).toBe(false);
+    expect(takesList({ name: "box", kind: "artifact", artifact: "location", count: { min: 0, max: 1 } })).toBe(false);
   });
 
   it("offers a backend field's choices from its own preparations, else from hello", () => {

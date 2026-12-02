@@ -553,8 +553,10 @@ impl Tasks<'_> {
                     && !values.contains_key(name)
                 {
                     let id = json!(output.artifact.to_string());
+                    // A port that takes a list (pictures, select's masks) is given one.
                     let value = match field["kind"].as_str() {
                         Some("pictures") => json!([id]),
+                        Some("artifact") if !field["count"].is_null() => json!([id]),
                         _ => id,
                     };
                     values.insert(name.to_owned(), value);
@@ -669,6 +671,9 @@ impl Tasks<'_> {
                     .collect();
                 let value = match field["kind"].as_str() {
                     Some("pictures") if !ids.is_empty() => Some(Json::Array(ids)),
+                    Some("artifact") if !field["count"].is_null() && !ids.is_empty() => {
+                        Some(Json::Array(ids))
+                    }
                     Some("picture" | "artifact") => ids.into_iter().next(),
                     Some("backend") => named(name).map(argument_json).or_else(|| {
                         used.get(field["capability"].as_str().unwrap_or_default())

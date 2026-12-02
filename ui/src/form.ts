@@ -45,13 +45,31 @@ export function given(value: unknown): boolean {
   return true;
 }
 
-/** The call's arguments: each field that says something, by its name; nothing else. */
+/**
+ * Whether an artifact field takes a list of identities (select's and carry's masks), not
+ * one: the host gives such a port its count (finding O1-47).
+ */
+export function takesList(field: TaskField): boolean {
+  return field.kind === "artifact" && field.count != null && field.count.max !== 1;
+}
+
+/** The identities a value gives, in order: one alone, or each of a list. */
+export function idsOf(value: unknown): string[] {
+  if (typeof value === "string") return value.trim() === "" ? [] : [value];
+  return Array.isArray(value) ? value.filter((one): one is string => typeof one === "string") : [];
+}
+
+/**
+ * The call's arguments: each field that says something, by its name; nothing else. A field
+ * that takes a list of identities is sent a list, even when a draft gave it one alone.
+ */
 export function argumentsOf(task: Task | undefined, values: Values): Record<string, unknown> {
   const args: Record<string, unknown> = {};
   for (const field of fieldsOf(task)) {
     const value = values[field.name];
     if (!given(value)) continue;
-    args[field.name] = typeof value === "string" ? value.trim() : value;
+    if (takesList(field)) args[field.name] = idsOf(value);
+    else args[field.name] = typeof value === "string" ? value.trim() : value;
   }
   return args;
 }
