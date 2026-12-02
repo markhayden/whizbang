@@ -72,7 +72,9 @@ export function Canvas(props: CanvasProps) {
     if (props.tool === "stroke" && drag.points.length > 1) props.onDraw?.({ kind: "stroke", points: [...drag.points, to], width: 12 });
     setDrag(null);
   };
-  const inner = props.zoom === "fit" ? { aspectRatio: `${props.width} / ${props.height}` } : { width: `${props.width * props.zoom}px`, height: `${props.height * props.zoom}px` };
+  // Fit: the picture's shape, as `--ratio`; the stylesheet sizes the box to the largest of
+  // that shape inside the frame, so a tall or a wide picture is never stretched (O1-61).
+  const inner = props.zoom === "fit" ? { "--ratio": `${props.width} / ${props.height}` } : { width: `${props.width * props.zoom}px`, height: `${props.height * props.zoom}px` };
   const live = drag && props.tool === "box" ? boxOf(drag.from, drag.to) : null;
   const fit = props.zoom === "fit";
   return (
