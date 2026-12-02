@@ -25,8 +25,17 @@ export interface BindingPickerProps {
   type: string;
   /** Earlier outputs; only those of the port's type are offered. */
   bindings: Binding[];
+  /** The output picked, for a port that takes one. */
   value: string | null;
+  /**
+   * The outputs picked, in order, for a port that takes a list (select's masks): each row
+   * is turned on and off, and says its place in the list (finding O1-47).
+   */
+  values?: string[];
+  /** The most a list may hold: rows not picked are off once it is full. */
+  most?: number | null;
   disabled?: boolean;
+  /** A row pressed: the output to take, or, for a list, to turn on or off. */
   onPick?: (id: string) => void;
   /** Why the outputs of earlier runs could not be read, said in place of the list. */
   error?: string;
@@ -38,6 +47,7 @@ export interface BindingPickerProps {
 
 /** The outputs of earlier runs of one type, newest first, for a port of that type. */
 export function BindingPicker(props: BindingPickerProps) {
+  const list = props.values;
   const offered = props.bindings.filter((binding) => binding.type === props.type);
   const failed = props.error ? (
     <p class="field__error" role="alert">
@@ -55,12 +65,19 @@ export function BindingPicker(props: BindingPickerProps) {
   ) : null;
   return (
     <>
-    <ul class="binding-picker" role="listbox" aria-label={`Earlier ${props.type.replace(/_/g, " ")} outputs`}>
+    <ul class="binding-picker" role="listbox" aria-label={`Earlier ${props.type.replace(/_/g, " ")} outputs`} aria-multiselectable={list ? "true" : undefined}>
       {offered.map((binding) => {
-        const selected = binding.id === props.value;
+        const place = list ? list.indexOf(binding.id) : -1;
+        const selected = list ? place >= 0 : binding.id === props.value;
+        const full = list !== undefined && typeof props.most === "number" && list.length >= props.most && !selected;
         return (
           <li key={binding.id} role="option" aria-selected={selected ? "true" : "false"}>
-            <button type="button" class={cx("binding-picker__row", selected && "binding-picker__row--selected")} disabled={props.disabled} onClick={() => props.onPick?.(binding.id)}>
+            <button type="button" class={cx("binding-picker__row", selected && "binding-picker__row--selected")} disabled={props.disabled || full} aria-pressed={list ? (selected ? "true" : "false") : undefined} onClick={() => props.onPick?.(binding.id)}>
+              {list ? (
+                <span class="binding-picker__place mono" aria-label={selected ? `picked ${place + 1} of ${list.length}` : "not picked"}>
+                  {selected ? String(place + 1) : ""}
+                </span>
+              ) : null}
               {props.thumb ? props.thumb(binding) : binding.thumb ? <img class="binding-picker__thumb" src={binding.thumb} alt="" /> : <span class="binding-picker__thumb" aria-hidden="true" />}
               <span class="binding-picker__words">
                 <span class="binding-picker__task">{binding.asked || binding.task}</span>

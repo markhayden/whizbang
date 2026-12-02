@@ -191,9 +191,8 @@ fn every_input_is_written_whole_printed_by_its_identity_and_listed_in_its_record
             .collect();
         assert_eq!(held, ports, "{record} {example}");
 
-        // Opened, as the playground opens it, its draft gives each port those identities:
-        // `select`'s form keeps one mask of several, the first (the carry-over row on the
-        // pickers), and nothing else is short.
+        // Opened, as the playground opens it, its draft gives each port those identities,
+        // `select`'s several masks among them, in order (finding O1-47).
         let id = example_id(record, example);
         let draft = open(&store, &id, &tasks)
             .unwrap_or_else(|refused| panic!("{record} {example} does not open: {refused:?}"));
@@ -216,17 +215,10 @@ fn every_input_is_written_whole_printed_by_its_identity_and_listed_in_its_record
             }
         }
         for (port, ids) in by_port {
-            let got = given(&port);
             if *record == "select" {
                 assert!(ids.len() > 1, "{example}");
-                assert_eq!(
-                    got,
-                    ids[..1],
-                    "select {example}: the form's one mask is the first"
-                );
-            } else {
-                assert_eq!(got, ids, "{record} {example} {port}");
             }
+            assert_eq!(given(&port), ids, "{record} {example} {port}");
         }
     }
     drop(store);

@@ -557,6 +557,72 @@ describe("the workspace", () => {
     view.unmount();
   });
 
+  it("sends a port that takes a list of masks the masks picked, in order, as a list, with the exclude typed", async () => {
+    // Finding O1-47: select's form sent one mask as an identity alone, refused 422.
+    const [first, second] = [`sha256:${"77".repeat(32)}`, `sha256:${"88".repeat(32)}`];
+    const outputs = (run: string, id: string) => ({ run, action: "segment", title: "Segment", result: "done", at_ms: Date.now(), outputs: [{ port: "mask", type: "mask", id }] });
+    const request = vi.fn(() => Promise.resolve({ runs: [outputs("r-2", second), outputs("r-1", first)], more: false }));
+    const hello: Hello = {
+      version: "0.1.0",
+      kits: [
+        {
+          id: "rascal",
+          name: "Rascal",
+          tasks: [
+            {
+              name: "select",
+              title: "Select",
+              fields: [
+                { name: "mask", kind: "artifact", artifact: "mask", required: true, count: { min: 1, max: 64 } },
+                { name: "exclude", kind: "text" },
+                { name: "use_case", kind: "choice", choices: ["remove", "edit"], default: "remove" },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const made = { ...client(() => ({ ready: true, handle: "h-1", bound: 0 })), request } as unknown as Client;
+    const view = render(<Workspace kit="rascal" task="select" hello={hello} client={made} />);
+    await flush();
+    const row = (id: string) => view.all<HTMLButtonElement>(".binding-picker__row").find((one) => one.closest("li")!.textContent!.includes(id === first ? "r-1" : "r-2"))!;
+    expect(view.get(".binding-picker").getAttribute("aria-multiselectable")).toBe("true");
+    click(row(first));
+    await later(300);
+    expect(made.prepare).toHaveBeenLastCalledWith("select", { mask: [first], use_case: "remove" });
+    click(row(second));
+    await later(300);
+    expect(made.prepare).toHaveBeenLastCalledWith("select", { mask: [first, second], use_case: "remove" });
+    expect(view.all(".binding-picker__place").map((place) => place.textContent)).toEqual(["2", "1"]);
+    expect(view.text()).toContain("2 picked");
+    input(view.get<HTMLInputElement>("#field-exclude"), "200 800 320 990");
+    await later(300);
+    expect(made.prepare).toHaveBeenLastCalledWith("select", { mask: [first, second], exclude: "200 800 320 990", use_case: "remove" });
+    // Pressed again, a mask is dropped; the other keeps its place.
+    click(row(first));
+    await later(300);
+    expect(made.prepare).toHaveBeenLastCalledWith("select", { mask: [second], exclude: "200 800 320 990", use_case: "remove" });
+    click(row(second));
+    await later(300);
+    expect(view.text()).toContain("Give Mask.");
+    view.unmount();
+  });
+
+  it("sends a list port a list when a draft gave it one mask alone, and shows that mask picked", async () => {
+    const mask = `sha256:${"99".repeat(32)}`;
+    saveDraft(localStore(), { kit: "rascal", task: "carry", values: { mask }, pictures: {}, at: 1 });
+    const hello: Hello = { version: "0.1.0", kits: [{ id: "rascal", name: "Rascal", tasks: [{ name: "carry", title: "Carry", fields: [{ name: "mask", kind: "artifact", artifact: "mask", required: true, count: { min: 1, max: 64 } }] }] }] };
+    const request = vi.fn(() => Promise.resolve({ runs: [], more: false }));
+    const made = { ...client(() => ({ ready: false })), request } as unknown as Client;
+    const view = render(<Workspace kit="rascal" task="carry" hello={hello} client={made} />);
+    await flush();
+    await later(300);
+    expect(made.prepare).toHaveBeenLastCalledWith("carry", { mask: [mask] });
+    expect(view.get(".binding-picker [role=option]").getAttribute("aria-selected")).toBe("true");
+    expect(view.get(".binding-picker__place").textContent).toBe("1");
+    view.unmount();
+  });
+
   it("offers a port's value that history does not list, as given to this draft", () => {
     const given = `sha256:${"44".repeat(32)}`;
     const listed = [{ id: `sha256:${"55".repeat(32)}`, type: "mask", run: "r-1", task: "Remove", when: "now" }];

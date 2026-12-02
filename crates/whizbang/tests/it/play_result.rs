@@ -756,3 +756,46 @@ fn a_mask_whose_picture_the_store_holds_nowhere_is_drawn_on_the_ground() {
         ([255, 255, 255], [30, 36, 48])
     );
 }
+
+#[test]
+fn run_again_of_a_select_gives_its_masks_as_a_list_and_makes_the_same_call() {
+    // Finding O1-47: select's `mask` takes a list; a draft that gives it one identity
+    // alone is refused, so Run again gives every mask the run took, in order.
+    let kitted = Kitted::new("result-select");
+    let picture = kitted.picture(52);
+    let mask = |edges: &str| {
+        let run = ran(
+            &kitted,
+            "mask_rect",
+            &json!({"image": picture, "box": edges}),
+        );
+        record(&kitted, &run)["outputs"][0]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let (first, second) = (mask("4 4 20 20"), mask("30 30 50 50"));
+    let body = json!({"action": "select", "arguments": {"mask": first}});
+    let one = kitted.api("POST", "/api/prepare", Some(&body));
+    assert_eq!(one.status, 422, "{}", one.text());
+    let one = one.json();
+    assert_eq!(
+        one["error"],
+        "mask is a list of artifact identities, such as [\"sha256:…\"], not one alone",
+        "{one}"
+    );
+    let asked = json!({"mask": [first, second], "exclude": "0 0 8 8", "use_case": "remove"});
+    let run = ran(&kitted, "select", &asked);
+    let again = record(&kitted, &run)["again"].clone();
+    assert_eq!(again["values"]["mask"], json!([first, second]), "{again}");
+    assert_eq!(again["values"]["exclude"], "0 0 8 8", "{again}");
+    let made = ran(
+        &kitted,
+        "select",
+        &crate::play_chain::as_the_page_sends(&again),
+    );
+    assert_eq!(
+        crate::play_chain::arguments(&kitted, &made),
+        crate::play_chain::arguments(&kitted, &run)
+    );
+}

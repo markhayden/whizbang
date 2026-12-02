@@ -224,7 +224,10 @@ left, the canvas in the middle, and the task's runs and tools on the right.
 - **another artifact** (a mask, a location, a profile) from the outputs of that type in the
   store's history, newest first, by pages, each row with its thumbnail, what its run was
   asked and its task, so two runs of one task can be told apart. The list is the store's, so it is the same after
-  a reload or a restart, and it is read again when a run of the task ends;
+  a reload or a restart, and it is read again when a run of the task ends. A port that takes
+  a list of them (`select`'s and `carry`'s masks) is sent a list: each row is pressed on and
+  off, shows its place in the order picked, and the rows not picked are off once the list
+  holds as many as the port takes;
 - **a backend**, where the task lets you choose one: each choice the config offers with its
   state, READY, NO KEY, GET · its size (a model not installed), UPDATE, DAMAGED or NOT READY.
   A choice that is not ready can still be picked, and Run then says what is missing. A

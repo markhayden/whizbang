@@ -173,14 +173,81 @@ pub fn call_of(
                 port.name()
             )
         };
+        // A port that takes a list is given one, and a port that takes one identity is
+        // given that; the other shape is said as such, not as an identity it is not.
         let sent: Vec<&Json> = match sent {
             Json::Array(many) if port.count().max() != Some(1) => many.iter().collect(),
-            one if port.count().max() == Some(1) => vec![one],
-            _ => return Err(not_identity()),
+            one if port.count().max() == Some(1) && !one.is_array() => vec![one],
+            Json::Array(_) => {
+                return Err(format!(
+                    "{} is one artifact identity, not a list of them",
+                    port.name()
+                ));
+            }
+            _ => {
+                return Err(format!(
+                    "{} is a list of artifact identities, such as [\"sha256:…\"], not one alone",
+                    port.name()
+                ));
+            }
         };
         for one in sent {
             call = call.input(port.name(), identity(one).ok_or_else(not_identity)?);
         }
     }
     Ok((call, request_id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use whizbang_core::artifact::ArtifactType;
+    use whizbang_core::contract::{Count, InputPort, Kind, OutputPort};
+
+    fn descriptor() -> ActionDescriptor {
+        ActionDescriptor::draft("unites", "1.0.0", Kind::Primitive, "A test action.")
+            .input(InputPort::variadic(
+                "mask",
+                ArtifactType::Mask,
+                "The masks.",
+                Count::between(1, 4),
+            ))
+            .input(InputPort::required(
+                "image",
+                ArtifactType::Image,
+                "The picture.",
+            ))
+            .output(OutputPort::one("mask", ArtifactType::Mask, "The union."))
+            .build()
+            .unwrap()
+    }
+
+    fn refused(arguments: Json) -> String {
+        call_of(&descriptor(), arguments.as_object().unwrap()).unwrap_err()
+    }
+
+    #[test]
+    fn a_list_port_given_one_identity_is_told_it_takes_a_list() {
+        // Finding O1-47: the page sent select's masks as one identity, and was told the
+        // identity was none.
+        let id = format!("sha256:{}", "ab".repeat(32));
+        assert_eq!(
+            refused(json!({"mask": id, "image": id})),
+            "mask is a list of artifact identities, such as [\"sha256:…\"], not one alone"
+        );
+        assert_eq!(
+            refused(json!({"mask": [id], "image": [id]})),
+            "image is one artifact identity, not a list of them"
+        );
+        assert_eq!(
+            refused(json!({"mask": ["no"], "image": id})),
+            "mask is no artifact identity: an identity is sha256: and 64 lower-case hex digits"
+        );
+        let (call, _) = call_of(
+            &descriptor(),
+            json!({"mask": [id, id], "image": id}).as_object().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(call.inputs()["mask"].len(), 2);
+    }
 }
