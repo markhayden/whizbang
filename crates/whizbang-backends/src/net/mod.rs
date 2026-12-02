@@ -52,6 +52,15 @@
 //!   not asked. Its wait for the answer is [`ANSWER_WAIT_LIMIT`], since a model
 //!   answers once it has written the whole turn, and no later than the run's
 //!   deadline; and it has no least rate.
+//! - **An answer that comes before the request is written whole** is read. A server may
+//!   answer from a request's head, refusing it, and then stop reading and close, as fal
+//!   does (seen 2026-12-02): whenever the socket takes no more of the request, and when
+//!   writing fails, what has come is looked at without waiting, and once an answer has
+//!   begun the rest of the request is not written and the answer is read as any other.
+//! - **A fault of the connection says where it happened**: in setting the socket up, in
+//!   the TLS handshake, while the request was being sent, while the answer's status
+//!   line and head were read, or while its body was read; and, for an error of the
+//!   socket or of TLS's reader, its kind (`io error: broken pipe`), never its text.
 //! - **A request of frames** (ADR 0046, "The kind `remote`"; ADR 0024 as amended there)
 //!   is a `POST` of the bytes a check let through (`CheckedFrames`), with its own fields
 //!   and its credential; its answer's head and a reader of its body are handed to the

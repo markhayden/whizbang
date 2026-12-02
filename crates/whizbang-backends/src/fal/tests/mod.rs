@@ -188,9 +188,16 @@ fn a_fault_holds_nothing_of_the_body_the_headers_or_the_address() {
     let port = listener.port();
     for (status, kind, why) in &cases {
         let fault = ask(&pki, eraser(port, LONG_SIDE), &request(16, 16)).unwrap_err();
+        // The status is named, as a number; the address of the 200 is not.
+        let number: u16 = status[..3].parse().unwrap();
+        let why = if number == 200 {
+            (*why).to_owned()
+        } else {
+            super::status_said(why, number)
+        };
         assert_eq!(
             (fault.kind(), fault.stage(), fault.sentence()),
-            (*kind, Stage::Answered, *why),
+            (*kind, Stage::Answered, why.as_str()),
             "{status}"
         );
         let printed = format!("{fault} {fault:?}");
