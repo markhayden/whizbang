@@ -49,6 +49,16 @@ describe("Canvas", () => {
     expect(view.all(".canvas__label").map((el) => el.textContent)).toEqual(["box 1 · 100×50", "mask 1 · 94%", HOSTILE]);
     expect(view.get(".canvas__fit").textContent).toBe("fit");
   });
+  it("fits by the picture's shape alone, with no width or height of its own (O1-61)", () => {
+    // The box's size in fit comes from the stylesheet: the largest of this shape inside the
+    // frame. A width set here, as 100% once was, stretched a tall picture across the frame.
+    const view = render(<Canvas src="/p.png" name="p" width={536} height={1920} zoom="fit" marks={[]} />);
+    const inner = view.get<HTMLElement>(".canvas__inner");
+    expect(inner.style.getPropertyValue("--ratio")).toBe("536 / 1920");
+    expect(inner.style.width).toBe("");
+    expect(inner.style.height).toBe("");
+    expect(view.get(".canvas__frame").classList.contains("canvas__frame--fit")).toBe(true);
+  });
   it("zooms by a scale and back to fit", () => {
     const onZoom = vi.fn();
     const view = render(<Canvas src="/p.png" name="p" width={100} height={50} zoom={2} marks={[]} onZoom={onZoom} />);
