@@ -354,10 +354,13 @@ fn an_output_past_the_decode_limits_is_refused_before_publication() {
 #[test]
 fn a_stored_artifact_neither_given_nor_made_by_a_call_it_made_is_held_to_its_origin() {
     // The store holds a mask on the image that another action made. Handed back by
-    // `finds`, which was not given it and called nothing that made it, it is refused:
-    // the record would list another action's mask as this one's output. One the store
-    // holds that `finds` made before, as a run made again hands back, completes; and so
-    // does the mask the call gave, handed back as it was (`fills`, above).
+    // `finds`, which was not given it and called nothing that made it, it is held like
+    // one the store does not hold: the file handed back must name `finds`, since that
+    // file is what the run's own reference keeps. The file the store keeps under the
+    // shared name may name another action (ADR 0008, "An output the store already
+    // holds"; O1-70). One that `finds` made before, as a run made again hands back,
+    // completes; and so does the mask the call gave, handed back as it was (`fills`,
+    // above).
     let world = World::new("outputs-stored");
     let other = box_by(world.image.binding(), (0, 0, 2, 2), "someone-else");
     let again = box_by(world.image.binding(), (1, 1, 3, 3), "finds");
@@ -371,25 +374,79 @@ fn a_stored_artifact_neither_given_nor_made_by_a_call_it_made_is_held_to_its_ori
         finds(),
         Box::new(move |_, _| Ok(Produced::nothing().with("mask", other.clone()))),
     );
-    refused(
-        &outcome,
-        "an artifact the store holds already, made by another action",
-    );
-    // The same mask with an origin of its own that names `finds` is the same artifact:
-    // what the record would list is the file the store keeps.
-    let disguised = box_by(world.image.binding(), (0, 0, 2, 2), "finds");
-    let outcome = ran(
+    refused(&outcome, "an artifact whose origin does not name it");
+    // The same mask with an origin of its own that names `finds` is the same artifact,
+    // made again by another action: it completes, and the run keeps its own file.
+    let made = box_by(world.image.binding(), (0, 0, 2, 2), "finds");
+    completed(&ran(
         &world,
         finds(),
-        Box::new(move |_, _| Ok(Produced::nothing().with("mask", disguised.clone()))),
-    );
-    refused(
-        &outcome,
-        "an artifact the store holds already, made by another action",
-    );
+        Box::new(move |_, _| Ok(Produced::nothing().with("mask", made.clone()))),
+    ));
     completed(&ran(
         &world,
         finds(),
         Box::new(move |_, _| Ok(Produced::nothing().with("mask", again.clone()))),
     ));
+}
+
+#[test]
+fn two_actions_that_make_the_same_image_both_complete_and_each_run_keeps_its_own_file() {
+    // O1-70: `fill` made a composite, and `unwindow`, writing a crop of it back onto the
+    // photograph, made the same pixels, so the same image. The second run was refused.
+    // Two honest paths to one picture both complete: the record lists the image as the
+    // second run's output, the run's own reference keeps the file it handed back, whose
+    // origin names it, and the store's shared name keeps the first file (ADR 0008).
+    let world = World::new("outputs-same-image");
+    let pixels = changed_at(&world.pixels(), INSIDE);
+    let first = image_of(&pixels, "fills");
+    let mut publication = world.store.begin().unwrap();
+    artifact::put(&mut publication, &Artifact::from(first.clone())).unwrap();
+    publication.publish().unwrap();
+    let second = image_of(&pixels, "pastes");
+    assert_eq!(first.id(), second.id());
+    assert_ne!(
+        Artifact::from(first.clone()).to_bytes(),
+        Artifact::from(second.clone()).to_bytes()
+    );
+
+    let engine = world.engine(pastes(), {
+        let second = second.clone();
+        Box::new(move |_, _| Ok(Produced::nothing().with("image", second.clone())))
+    });
+    let call = Call::new("pastes")
+        .input("image", world.image.id())
+        .input("mask", world.mask.id());
+    let finished = engine.submit(&call).unwrap();
+    completed(finished.outcome());
+    let outputs = finished.outcome().outputs();
+    assert_eq!(outputs.len(), 1);
+    assert_eq!(outputs[0].id(), second.id());
+
+    let generation = world.store.snapshot().unwrap();
+    let run = generation.run(&finished.run().to_string()).unwrap();
+    let own = run.get("outputs/image/0").unwrap();
+    assert_eq!(
+        world.store.read_output(own).unwrap(),
+        Artifact::from(second.clone()).to_bytes()
+    );
+    let shared = generation
+        .get(&artifact::name(ArtifactType::Image, second.id()))
+        .unwrap();
+    assert_eq!(
+        world.store.read_output(shared).unwrap(),
+        Artifact::from(first).to_bytes()
+    );
+
+    // The same pixels handed back with an origin that names another action are still
+    // refused: the run's own file would say another action made its output.
+    let disguised = image_of(&pixels, "fills");
+    refused(
+        &ran(
+            &world,
+            pastes(),
+            Box::new(move |_, _| Ok(Produced::nothing().with("image", disguised.clone()))),
+        ),
+        "an artifact whose origin does not name it",
+    );
 }

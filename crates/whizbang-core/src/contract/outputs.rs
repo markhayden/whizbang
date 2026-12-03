@@ -9,10 +9,11 @@
 //!   the action that handed it back. An artifact the store already holds is not made
 //!   here: the store keeps the file it has (ADR 0008). It is taken as it is when it is
 //!   an input of the call (handed back as it was for an unchanged result) or an output
-//!   a run the call made committed; any other the store holds is taken only when the
-//!   file the store keeps names this action, as a run made again does, so a record
-//!   never lists another action's artifact as this one's output (plan m3, F1's second
-//!   pull request, from the review of the first).
+//!   a run the call made committed. Any other is held like a new one: the file handed
+//!   back names this action, and that file is what the run's own reference keeps, while
+//!   the store's shared name keeps the first file it was given, which may name another
+//!   action that made the same artifact (O1-70; until then the kept file had to name
+//!   this action, from the review of plan m3, F1's first pull request).
 //! - **On its image** (`OutputPort::on`): an artifact other than an image belongs to the
 //!   image of the port it names, an input of the call or an output.
 //! - **Rebound** (`OutputPort::rebound_onto`): a mask is on the image it is rebound onto,
@@ -84,21 +85,14 @@ pub(super) fn held_to_relations(
         }
         let (kind, id) = (artifact.artifact_type(), artifact.id());
         let given = prepared.inputs().iter().any(|input| input.id() == id);
-        if artifact::holds(&generation, kind, id) {
-            if given || called(id) {
-                continue;
-            }
-            // The file the store keeps is what the record lists.
-            let kept = artifact::get(store, kind, id, limits).map_err(|_| {
-                format!("the action handed back at {port} an artifact the store could not read")
-            })?;
-            if named(&kept) != Some(descriptor.name()) {
-                return Err(format!(
-                    "the action handed back at {port} an artifact the store holds already, \
-                     made by another action, which the call neither gave nor made"
-                ));
-            }
-        } else if named(artifact) != Some(descriptor.name()) {
+        if artifact::holds(&generation, kind, id) && (given || called(id)) {
+            continue;
+        }
+        // Held already or not, what the run's own reference keeps is the file handed
+        // back, so that file's origin names the action. The store's shared name keeps
+        // the first file it was given, which may name another action that made the same
+        // artifact (ADR 0008, "An output the store already holds"; O1-70).
+        if named(artifact) != Some(descriptor.name()) {
             return Err(format!(
                 "the action handed back at {port} an artifact whose origin does not name it"
             ));
