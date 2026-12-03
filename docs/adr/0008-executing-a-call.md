@@ -81,6 +81,13 @@ Amended: 2026-11-19, with the third pull request of plan m3, task Q1. Changed: "
 deleting a run removes" is built (its last part says how), and so is the paragraph on the
 reference to an output, under "The commit step"; an output of a run that another run
 called is a name of the first run of its tree, read by that tree alone ("Nested calls").
+Amended: 2026-12-03, with finding O1-70 of plan mE, task O1. Changed, under "What is
+handed back is held to the ports the call returns" and "An output the store already
+holds": an artifact the store holds already that the call neither gave nor made is held
+to the origin of the file handed back, which the run's own reference keeps, and no
+longer to the origin of the file the store keeps under the shared name. Two actions
+that make the same artifact, such as `fill` and `unwindow` writing the same pixels, both
+complete.
 
 ## Context
 
@@ -169,13 +176,25 @@ its binding; and an image derived from another (`derived_from`) is its size and 
 from it only where a mask weighs over 0, the masks rebound onto it or else the masks the
 call gave on that image. Each refusal is an error of the type `output`, and nothing is
 committed (`outputs::…` in the core's tests). An artifact the store already holds keeps
-the file it has, so its origin is the one held when it was first committed. Since F1's
-second pull request it is taken as it is only when the call gave it (an unchanged result)
-or a run the call made committed it (a recipe's step); any other the store holds is held
-to the file the store keeps, whose origin must name the action, as a run made again
-hands back: so a record never lists another action's artifact as this action's output,
-a mask's or an image's identity being of its content and not of its origin
-(`outputs::a_stored_artifact_neither_given_nor_made_by_a_call_it_made_is_held_to_its_origin`).
+the file it has, so its origin is the one held when it was first committed. It is taken
+as it is when the call gave it (an unchanged result) or a run the call made committed it
+(a recipe's step). Any other the store holds is held as one it does not hold: the file
+handed back must name the action, and that file is what the run's own reference keeps
+("An output the store already holds"). So the file a run keeps for an output never names
+another action, while the file under the shared name may, a mask's or an image's
+identity being of its content and not of its origin
+(`outputs::a_stored_artifact_neither_given_nor_made_by_a_call_it_made_is_held_to_its_origin`,
+`outputs::two_actions_that_make_the_same_image_both_complete_and_each_run_keeps_its_own_file`).
+From F1's second pull request until finding O1-70 of plan mE, such an artifact was held
+to the file the store keeps instead, whose origin had to name the action. That refused
+an honest run: `unwindow`, writing back a crop of a composite `fill` had made, made the
+same pixels, so the same image, and its run failed with "made by another action, which
+the call neither gave nor made". It held nothing the run's own reference does not: the
+record lists an output by its identity, which is of content alone; which run made an
+artifact is a query over records (ADR 0005, "The origin does not name the run or the
+models"); a bundle carries a run's outputs from the run's own references (ADR 0048); and
+a file published under the shared name by another run while the commit was on its way
+was never held to it.
 
 The outputs of a run are listed, in its outcome and in its record, in the order of the
 descriptor's ports, and within a port in the order they were handed back.
@@ -361,7 +380,10 @@ and is replaced.
 
 The run's record lists the output either way: the run produced that artifact. The file
 it handed back, with its own origin, is what the run's own reference is to; it goes with
-the run.
+the run. That holds whichever action made the first file: the file the run keeps names
+this run's action (above, "Held to the relations its ports state"), and the shared name
+may keep a file whose origin names another action that made the same artifact (finding
+O1-70 of plan mE).
 
 ### What an action or a panic says is cut
 

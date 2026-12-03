@@ -511,8 +511,8 @@ fn an_action_that_fails_commits_nothing() {
 
 /// The mask `pair` returns, as an earlier version of `pair` made it: the same planes on
 /// the same image, so the same identity, and another origin, so another file. Its origin
-/// names `pair`: a stored artifact the call neither gave nor made is taken only when the
-/// file the store keeps names the action (plan m3, F1's second pull request;
+/// names `pair`, though the store's file may name another action: what is held to the
+/// action is the file handed back, which the run's own reference keeps (O1-70;
 /// `outputs::a_stored_artifact_neither_given_nor_made_by_a_call_it_made_is_held_to_its_origin`).
 fn the_mask_made_otherwise() -> Mask {
     Mask::from_core(
