@@ -125,6 +125,8 @@ export interface RunRecordView {
   diagnostics?: KeptDiagnostic[];
   measurements?: Measurement[];
   evidence?: { name: string; key: string } | null;
+  /** The share of the picture a fill repainted, from 0 to 1: a fill's own, or its fill step's; null when no fill made the result. */
+  painted_share?: number | null;
 }
 
 /** Where the page reads one of a run's diagnostics, with the token. */

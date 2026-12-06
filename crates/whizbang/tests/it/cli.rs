@@ -3165,6 +3165,28 @@ fn rascal_seam_fills_a_synthetic_panorama_under_a_scripted_filler() {
     }
     assert!(changed >= 2 * 64, "{changed} pixels changed");
     assert_eq!(outside, 0);
+    // The share of the picture repainted (plan mE, D-04): the fill step painted a window
+    // cut from the panorama, and the share the result reads is its pixels over the whole
+    // panorama's, not over the window's.
+    let tree = whizbang::play_result::tree(&store, record(&root, recipe_run));
+    let filled = (tree.iter())
+        .find(|one| one.asked().action.as_deref() == Some("fill"))
+        .expect("the fill step");
+    let filled = whizbang_core::contract::RunId::parse(&filled.identity().run).unwrap();
+    let report =
+        whizbang::play_result::diagnostic_within(&store, &filled, "fill.json", 1 << 16).unwrap();
+    let report: serde_json::Value = serde_json::from_slice(&report.1).unwrap();
+    let (window, painted) = (
+        report["measurements"][0]["value"].as_f64().unwrap(),
+        report["measurements"][1]["value"].as_f64().unwrap(),
+    );
+    assert!(painted >= 2.0 * 64.0, "{report}");
+    let share = whizbang::play_result::painted_share(&store, &tree).unwrap();
+    assert!(
+        (share - painted / f64::from(w * h)).abs() < 1e-12,
+        "{share}"
+    );
+    assert!(share < window, "{share} {window}");
     drop(store);
 
     // The real binary: the band's steps, each printing what it made.

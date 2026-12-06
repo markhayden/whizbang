@@ -26,7 +26,9 @@
 //! serves ([`diagnostic`]); the measurements its tool states in its report, the
 //! diagnostic `<action>.json`; and, when the tool kept an evidence picture, its name and
 //! what its colours mean, in the tool's own words
-//! (`whizbang_squint::evidence_pictures::key_of`).
+//! (`whizbang_squint::evidence_pictures::key_of`). And `painted_share`, the share of the
+//! picture a fill repainted, which a run of a recipe or a loop that called fill reads
+//! from the fill run in its tree that made its result ([`painted_share`]).
 //!
 //! **Run again** is a new draft of the same task from the run's saved inputs and
 //! arguments, with each backend it resolved written out; it is a copy, and changing it
@@ -871,6 +873,62 @@ fn measurements_json(store: &Store, run: &RunId, record: &RunRecord) -> Vec<Json
         .collect()
 }
 
+/// What a fill run measured in its report `fill.json`: its `painted_share` and its
+/// `painted_px`, when it kept the report.
+fn fill_measured(store: &Store, record: &RunRecord) -> Option<(f64, f64)> {
+    if record.asked().action.as_deref() != Some(whizbang_rascal::fill::NAME) {
+        return None;
+    }
+    let run = RunId::parse(&record.identity().run).ok()?;
+    let name = whizbang_rascal::fill::REPORT;
+    let bytes = kept(store, &run, record, name, DIAGNOSTIC_SHOWN_LIMIT).ok()?;
+    let report = serde_json::from_slice::<Json>(&bytes).ok()?;
+    let value = |wanted: &str| {
+        (report["measurements"].as_array()?.iter()).find(|one| one["name"] == wanted)?["value"]
+            .as_f64()
+    };
+    Some((value("painted_share")?, value("painted_px")?))
+}
+
+/// The share of the picture the run repainted, from 0 to 1 (the result's "6% of the
+/// picture was repainted"), of a run and those it called, the run first ([`tree`]): a
+/// fill's own `painted_share`; for a run that called fill (a recipe or a loop), that of
+/// the fill run in its tree that made its output image; and when none made it but one
+/// fill ran (`seam`, which fills a window cut from the picture and puts it back), that
+/// fill's pixels over the output image's. None when no fill made the result.
+pub fn painted_share(store: &Store, records: &[RunRecord]) -> Option<f64> {
+    let top = records.first()?;
+    if let Some((share, _)) = fill_measured(store, top) {
+        return Some(share);
+    }
+    let images: Vec<_> = (top.outputs().iter())
+        .filter(|output| output.artifact_type == ArtifactType::Image)
+        .map(|output| output.artifact)
+        .collect();
+    let fills: Vec<(&RunRecord, (f64, f64))> = (records[1..].iter())
+        .filter_map(|one| Some((one, fill_measured(store, one)?)))
+        .collect();
+    let made = fills.iter().find(|(one, _)| {
+        (one.outputs().iter())
+            .any(|output| output.port == "image" && images.contains(&output.artifact))
+    });
+    if let Some((_, (share, _))) = made {
+        return Some(*share);
+    }
+    let ([(_, (_, painted))], [image]) = (fills.as_slice(), images.as_slice()) else {
+        return None;
+    };
+    let limits = whizbang_core::identity::DecodeLimits::default();
+    let id = whizbang_core::artifact::ArtifactId(*image);
+    let read = whizbang_core::artifact::get(store, ArtifactType::Image, id, &limits);
+    let Ok(whizbang_core::artifact::Artifact::Image(read)) = read else {
+        return None;
+    };
+    let space = read.space();
+    let all = f64::from(space.width()) * f64::from(space.height());
+    (all > 0.0).then(|| (painted / all).min(1.0))
+}
+
 /// The run's evidence picture, when its tool kept one: the diagnostic's name and what its
 /// colours mean.
 fn evidence_json(record: &RunRecord) -> Json {
@@ -1013,6 +1071,8 @@ pub fn record_json(
         "diagnostics": diagnostics_json(record),
         "measurements": measurements_json(store, run, record),
         "evidence": evidence_json(record),
+        // The share of the picture a fill repainted, its own or its fill step's.
+        "painted_share": painted_share(store, &records),
     }))
 }
 

@@ -799,3 +799,82 @@ fn run_again_of_a_select_gives_its_masks_as_a_list_and_makes_the_same_call() {
         crate::play_chain::arguments(&kitted, &run)
     );
 }
+
+#[test]
+fn a_removal_says_each_steps_outputs_as_it_ends_and_the_share_its_fill_repainted() {
+    // A recipe's run says, in each completed step's `step_ended`, what the step's run
+    // committed, so the page draws a step's mask as it ends without reading the step's
+    // run; and its record says the share of the picture its fill step repainted, the
+    // fill run's own `painted_share`.
+    let kitted = Kitted::new("result-painted");
+    let arguments = json!({"image": kitted.picture(30), "prompt": "the cup"});
+    let prepared = kitted.prepare("remove_prompt", &arguments);
+    assert_eq!(prepared["ready"], true, "{prepared}");
+    let started = kitted.begin(
+        "remove_prompt",
+        &arguments,
+        &prepared["handle"],
+        &fresh_id(),
+    );
+    assert_eq!(started.status, 201, "{}", started.text());
+    let run = started.json()["run"].as_str().unwrap().to_owned();
+    let ended = kitted.until_ended(&run);
+    assert_eq!(ended["outcome"], "completed", "{ended}");
+    let steps: Vec<&Json> = (ended["events"].as_array().unwrap().iter())
+        .map(|line| &line["event"])
+        .filter(|event| event["kind"] == "step_ended")
+        .collect();
+    assert!(!steps.is_empty(), "{ended}");
+    for step in &steps {
+        assert_eq!(step["outcome"], "completed", "{step}");
+        let outputs = step["outputs"].as_array().unwrap();
+        assert!(!outputs.is_empty(), "{step}");
+        for output in outputs {
+            assert!(output["port"].is_string(), "{step}");
+            assert!(output["type"].is_string(), "{step}");
+            assert!(
+                output["id"].as_str().unwrap().starts_with("sha256:"),
+                "{step}"
+            );
+        }
+    }
+    let fill = (steps.iter())
+        .find(|step| step["step"] == "fill")
+        .unwrap_or_else(|| panic!("no fill step: {ended}"));
+    let ports: Vec<(&str, &str)> = (fill["outputs"].as_array().unwrap().iter())
+        .map(|o| (o["port"].as_str().unwrap(), o["type"].as_str().unwrap()))
+        .collect();
+    assert_eq!(ports, [("image", "image"), ("mask", "mask")]);
+    // The recipe's image is the one its fill step made, as the event named it.
+    assert_eq!(
+        ended["outputs"][0]["id"], fill["outputs"][0]["id"],
+        "{ended}"
+    );
+    // The fill run's own report, and the share the recipe's record reads from it.
+    let child = fill["run"].as_str().unwrap();
+    let report = kitted.api(
+        "GET",
+        &format!("/api/runs/{child}/diagnostics/fill.json"),
+        None,
+    );
+    assert_eq!(report.status, 200, "{}", report.text());
+    let measured = report.json()["measurements"][0].clone();
+    assert_eq!(measured["name"], "painted_share", "{measured}");
+    let share = measured["value"].as_f64().unwrap();
+    assert!(share > 0.0 && share <= 1.0, "{share}");
+    let said = record(&kitted, &run);
+    assert_eq!(said["painted_share"].as_f64(), Some(share), "{said}");
+    let own = record(&kitted, child);
+    assert_eq!(own["painted_share"].as_f64(), Some(share), "{own}");
+    let names: Vec<&str> = (own["measurements"].as_array().unwrap().iter())
+        .filter_map(|m| m["name"].as_str())
+        .collect();
+    assert_eq!(names, ["painted_share", "painted_px"], "{own}");
+    // A run that called no fill has none.
+    let masked = ran(
+        &kitted,
+        "remove_prompt",
+        &json!({"image": kitted.picture(31), "prompt": "the cup", "until": "select"}),
+    );
+    assert_eq!(record(&kitted, &masked)["painted_share"], Json::Null);
+}

@@ -22,6 +22,12 @@
 //! alpha, written by the core's one encoder as a canonical image's PNG and kept exactly
 //! or not at all; only an answer of the image's size is kept, so it is at most the
 //! image's size. A replay answers the fill from it.
+//!
+//! **What it measures:** the share of the picture it repaints, as the report [`REPORT`]
+//! states it in the measurements' form the tool reports share (`name`, `value`, `unit`):
+//! `painted_share`, the pixels the mask weighs over 0 (the support sent) over all the
+//! picture's, a ratio from 0 to 1; and `painted_px`, how many those pixels are. It is
+//! written before the filler is asked, so a run that failed after it says it too.
 
 use std::sync::Arc;
 
@@ -45,6 +51,29 @@ pub const VERSION: &str = "1.0.0";
 
 /// The diagnostic that keeps the picture the filler painted (ADR 0048).
 pub const ANSWER: &str = "fill-answer.png";
+
+/// The diagnostic that states what the run measured of its mask ([`report`]).
+pub const REPORT: &str = "fill.json";
+
+/// The share of the picture a fill repaints: the pixels its support paints over all
+/// the support's pixels, from 0 to 1.
+pub fn painted_share(support: &Support) -> f64 {
+    let all = u64::from(support.width()) * u64::from(support.height());
+    match all {
+        0 => 0.0,
+        all => support.painted() as f64 / all as f64,
+    }
+}
+
+/// What [`REPORT`] holds: the share of the picture repainted, and how many pixels.
+pub fn report(support: &Support) -> serde_json::Value {
+    serde_json::json!({
+        "measurements": [
+            {"name": "painted_share", "value": painted_share(support), "unit": "ratio"},
+            {"name": "painted_px", "value": support.painted(), "unit": "px"},
+        ],
+    })
+}
 
 /// The picture a filler painted as a canonical image's PNG: its red, green and blue with
 /// an opaque alpha. Why not, as a sentence.
@@ -146,6 +175,9 @@ impl Action for Fill {
         let (base, picture) = picture(context, image_id)?;
         let mask = operation::mask(context, mask_id)?;
         let support = Support::of(&mask);
+        let said = report(&support).to_string();
+        (context.diagnostics().write(REPORT, said.as_bytes()))
+            .map_err(|why| Failure::error("diagnostic", &why))?;
         let request = FillRequest::new(picture.clone(), support, None)
             .map_err(|unfit| Failure::invalid(&unfit.to_string()))?;
         context
