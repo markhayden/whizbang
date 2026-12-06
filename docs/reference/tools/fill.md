@@ -43,6 +43,14 @@ the image's size. The composite cannot be undone into it, and a replay answers t
 from it (ADR 0048). `whizbang runs show <run> --diagnostic diagnostics/fill-answer.png >
 answer.png` saves it.
 
+**What it measures.** The share of the picture it repaints, in the report `fill.json`, as a
+tool's measurements are stated (`name`, `value`, `unit`): `painted_share`, the pixels the
+mask weighs over 0 (the support sent; a protected pixel is not one of them) over all the
+picture's, a ratio from 0 to 1; and `painted_px`, how many those pixels are. It is written
+before the filler is asked. The playground's record of a run reads it as `painted_share`,
+from the run itself or, for a recipe or a loop that called fill, from the fill run that made
+its picture (ADR 0041). Held by `fill::a_fill_run_reports_the_share_of_the_picture_it_repainted`.
+
 ## Examples
 
 Pictures of 96 by 64, three times their size; a mask's core white, protected pixels red,

@@ -139,10 +139,17 @@ export interface Prepared {
   choices?: Record<string, PreparedChoice[]>;
 }
 
+/** One output a completed step's run committed, as its `step_ended` says it: absent from a line kept before outputs were said, or one they would take past its bound. */
+export interface StepOutput {
+  port: string;
+  type: string;
+  id: string;
+}
+
 /** A typed event beside a journal line's message (K1). */
 export type RunEvent =
   | { kind: "step_started"; step: string; action: string; attempt?: number }
-  | { kind: "step_ended"; step: string; outcome: string; run: string; attempt?: number }
+  | { kind: "step_ended"; step: string; outcome: string; run: string; attempt?: number; outputs?: StepOutput[] }
   | { kind: "attempt_started"; number: number; changed?: string }
   | { kind: "answered"; capability: string; backend: string; model: string; ms: number; ended: string };
 

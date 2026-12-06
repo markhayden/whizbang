@@ -110,6 +110,76 @@ fn a_journal_of_the_older_format_is_read() {
     assert!(Journal::read(torn.as_bytes()).is_err());
 }
 
+#[test]
+fn a_step_ended_says_its_outputs_whole_or_not_at_all_and_an_older_line_reads() {
+    // A completed step's event names what its run committed, each output's port, type
+    // and identity, so that whoever shows the run can draw each step's result as it
+    // ends. They are said whole, or, when they would take the line past its bound, not
+    // at all; a line written before they were said reads as it did.
+    use whizbang_core::artifact::ArtifactType;
+    use whizbang_core::contract::StepOutput;
+    use whizbang_core::identity::Digest;
+    let output = |port: &str, artifact_type, byte: u8| StepOutput {
+        port: port.to_owned(),
+        artifact_type,
+        id: Digest::from_bytes([byte; 32]),
+    };
+    let ended = |outputs: Vec<StepOutput>| Event::StepEnded {
+        step: "fill".to_owned(),
+        outcome: "completed".to_owned(),
+        run: "1700000000000-abc".to_owned(),
+        attempt: None,
+        outputs,
+    };
+    let two = vec![
+        output("image", ArtifactType::Image, 1),
+        output("mask", ArtifactType::Mask, 2),
+    ];
+    let line = JournalLine::typed(0, 7, &ended(two.clone()), &Secrets::none());
+    assert_eq!(line.event(), Some(&ended(two.clone())));
+    assert_eq!(
+        line.message(),
+        "step fill ended completed, run 1700000000000-abc"
+    );
+    let text = typed_line_text(&line);
+    let id = Digest::from_bytes([1; 32]).to_string();
+    assert!(id.starts_with("sha256:"), "{id}");
+    assert!(
+        text.contains(&format!(
+            r#""outputs":[{{"port":"image","type":"image","id":"{id}"}}"#
+        )),
+        "{text}"
+    );
+    let written = journal_bytes(std::slice::from_ref(&line));
+    assert_eq!(read_journal(&written).unwrap(), std::slice::from_ref(&line));
+    // Too many to fit: none are said, and the rest of the event is as it was.
+    let many: Vec<StepOutput> = (0..8)
+        .map(|n| output(&format!("port_{n}"), ArtifactType::Mask, n))
+        .collect();
+    let line = JournalLine::typed(4, 7, &ended(many), &Secrets::none());
+    assert_eq!(line.event(), Some(&ended(Vec::new())));
+    let bytes = serde_json::to_vec(&(line.message(), line.event().unwrap())).unwrap();
+    assert!(bytes.len() <= EVENT_MAX_BYTES, "{}", bytes.len());
+    assert!(!typed_line_text(&line).contains("outputs"));
+    // A line kept before outputs were said, and one of a step that did not complete.
+    let older = concat!(
+        "{\"journal\":2}\n",
+        r#"{"seq":0,"at_ms":5,"message":"step fill ended error, run r-1","event":{"kind":"step_ended","step":"fill","outcome":"error","run":"r-1"}}"#,
+        "\n",
+        r#"{"not_kept":{"messages":0,"events":0}}"#,
+        "\n"
+    );
+    let read = read_journal(older.as_bytes()).unwrap();
+    let Some(Event::StepEnded {
+        outcome, outputs, ..
+    }) = read[0].event()
+    else {
+        panic!("{read:?}");
+    };
+    assert_eq!((outcome.as_str(), outputs.len()), ("error", 0));
+    assert_eq!(journal_bytes(&read), older.as_bytes());
+}
+
 fn typed_line_text(line: &JournalLine) -> String {
     let bytes = journal_bytes(std::slice::from_ref(line));
     let text = String::from_utf8(bytes).unwrap();

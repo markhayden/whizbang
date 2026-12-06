@@ -217,3 +217,70 @@ fn a_fill_run_keeps_the_painted_answer_that_a_feathered_mask_was_composited_from
     assert_eq!(outcome.name(), "error");
     assert!(bytes.is_none());
 }
+
+/// What a fill run measures: the share of the picture it repaints, in its report
+/// `fill.json`, as a tool's measurements are stated (`name`, `value`, `unit`): the
+/// pixels the mask weighs over 0, protected ones not among them, over the picture's.
+#[test]
+fn a_fill_run_reports_the_share_of_the_picture_it_repainted() {
+    use whizbang_core::contract::record;
+    use whizbang_rascal::fill::REPORT;
+
+    let world = World::new("fill-share");
+    let base = image_of(&pixels(), "import");
+    let mask = mask_on(&base);
+    let (image_id, mask_id) = (
+        world.put(base.clone().into()),
+        world.put(mask.clone().into()),
+    );
+    let filler: Arc<dyn Filler> = Arc::new(FakeFiller::new(Paint::Inverse));
+    let engine = world.engine(
+        Capabilities::none().with_fill(filler.clone()),
+        Arc::new(roster(None, Some(filler.as_ref()), None)),
+    );
+    let call = Call::new("fill")
+        .input("image", image_id)
+        .input("mask", mask_id);
+    let finished = engine.submit(&call).unwrap();
+    assert_eq!(finished.outcome().name(), "completed");
+    let generation = world.store.snapshot().unwrap();
+    let id = finished.run().as_str();
+    let stored = record::stored(&generation, id, |entry| world.store.read(entry));
+    let name = format!("diagnostics/{REPORT}");
+    let listed = stored.unwrap().unwrap().diagnostics().to_vec();
+    assert!(listed.iter().any(|d| d.name() == name), "{listed:?}");
+    let entry = generation.run(id).unwrap().entries().get(&name).cloned();
+    let bytes = world.store.read(&entry.unwrap()).unwrap();
+    let said: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    // Counted here from the mask's planes, as ADR 0002 weighs a pixel.
+    let painted = (0..(W * H) as usize)
+        .filter(|&at| mask.protect()[at] == 0 && (mask.core()[at] != 0 || mask.blend()[at] != 0))
+        .count();
+    assert!(painted > 0 && painted < (W * H) as usize, "{painted}");
+    let share = painted as f64 / f64::from(W * H);
+    let measured = said["measurements"].as_array().unwrap();
+    assert_eq!(measured.len(), 2, "{said}");
+    assert_eq!(
+        (&measured[0]["name"], &measured[0]["unit"]),
+        (
+            &serde_json::json!("painted_share"),
+            &serde_json::json!("ratio")
+        )
+    );
+    assert!(
+        (measured[0]["value"].as_f64().unwrap() - share).abs() < 1e-12,
+        "{said}"
+    );
+    assert_eq!(
+        (
+            &measured[1]["name"],
+            &measured[1]["unit"],
+            &measured[1]["value"]
+        ),
+        (
+            &serde_json::json!("painted_px"),
+            &serde_json::json!("px"),
+            &serde_json::json!(painted)
+        )
+    );
+}

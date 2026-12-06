@@ -50,8 +50,8 @@ use whizbang_core::contract::record::{
 use whizbang_core::contract::{
     Action, ActionDescriptor, Argument, Call, CallError, Capability, Context, Event, Failure,
     Findings, Finished, InputPort, Kind, Outcome, OutputPort, PLAN_WHY_LIMIT, Plan, Planning,
-    PreparedCall, Produced, RefusalKind, Registry, Requirement, ResultKind, RunId, Value,
-    ValueType, Verdict,
+    PreparedCall, Produced, RefusalKind, Registry, Requirement, ResultKind, RunId, StepOutput,
+    Value, ValueType, Verdict,
 };
 use whizbang_core::identity::{DecodeLimits, Digest, Projection};
 use whizbang_core::recipe::{FROM, Recipe, SET, UNTIL, Written, from_port, until_port};
@@ -1255,6 +1255,7 @@ impl<'a> Looping<'a> {
                 outcome: finished.outcome().name().to_owned(),
                 run: finished.run().to_string(),
                 attempt: Some(attempt),
+                outputs: StepOutput::of(finished.outcome()),
             });
         }
         if let Some(label) = label {

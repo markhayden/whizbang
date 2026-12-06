@@ -78,7 +78,7 @@ use crate::contract::record::{GIVEN_LIMIT, Given, Started};
 use crate::contract::{
     Action, ActionDescriptor, Argument, Call, CallError, Capability, Context, Count, Event,
     Failure, Findings, InputPort, Kind, Outcome, OutputPort, Plan, Planning, PreparedCall,
-    Produced, Registry, Requirement, ResultKind, Value, ValueType, Verdict, When,
+    Produced, Registry, Requirement, ResultKind, StepOutput, Value, ValueType, Verdict, When,
 };
 use crate::identity::{DecodeLimits, Digest};
 
@@ -833,6 +833,7 @@ impl Action for RecipeAction {
                 outcome: finished.outcome().name().to_owned(),
                 run: finished.run().to_string(),
                 attempt: None,
+                outputs: StepOutput::of(finished.outcome()),
             });
             context.label_step(finished.run(), &step.id, &labelled, constants.as_deref());
             match finished.outcome() {

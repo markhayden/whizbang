@@ -83,7 +83,7 @@ pub use findings::{
 pub use interrupted::Interrupted;
 pub use journal::{
     Clock, EVENT_MAX_BYTES, EVENTS_KEPT_LIMIT, EXCHANGE_PREFIX, Event, Journal, JournalLine,
-    MESSAGES_KEPT_LIMIT, MESSAGES_KEPT_MAX_BYTES, NotKept, SystemClock, journal_bytes,
+    MESSAGES_KEPT_LIMIT, MESSAGES_KEPT_MAX_BYTES, NotKept, StepOutput, SystemClock, journal_bytes,
     read_journal,
 };
 pub use ledger::{

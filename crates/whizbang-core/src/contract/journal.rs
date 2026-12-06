@@ -28,7 +28,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
+use crate::artifact::ArtifactType;
 use crate::capability::Recorder;
+use crate::identity::Digest;
 
 use super::record::{DIAGNOSTICS_LIMIT, DIAGNOSTICS_PREFIX, Diagnostic, quoted};
 use super::{Diagnostics, Events, Secrets};
@@ -349,13 +351,20 @@ pub enum Event {
         attempt: Option<u32>,
     },
     /// A step ended: its name, how its run ended (the outcome's name, as a record
-    /// spells it), and its run; and the attempt it is of, for a loop's step.
+    /// spells it), and its run; and the attempt it is of, for a loop's step. And, for
+    /// a step that completed, what its run committed ([`StepOutput`]), so that whoever
+    /// shows the run as it goes can show each step's result without reading its run.
+    /// They are said whole or not at all: a line they would take past
+    /// [`EVENT_MAX_BYTES`] leaves them out, and its run still names them. A line kept
+    /// before they were said has none.
     StepEnded {
         step: String,
         outcome: String,
         run: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         attempt: Option<u32>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        outputs: Vec<StepOutput>,
     },
     /// An attempt of a loop began: its number, from 1, and what its retry changed,
     /// when it is a retry.
@@ -376,6 +385,35 @@ pub enum Event {
     },
 }
 
+/// One output a step's run committed, as its `step_ended` event says it: the port it
+/// was returned at, its artifact type, and its identity (`sha256:…`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StepOutput {
+    pub port: String,
+    #[serde(rename = "type", with = "super::record::type_name")]
+    pub artifact_type: ArtifactType,
+    pub id: Digest,
+}
+
+impl StepOutput {
+    /// What a run that ended so committed, in its order: each output of a completed
+    /// run, and none of any other.
+    pub fn of(outcome: &super::Outcome) -> Vec<StepOutput> {
+        match outcome {
+            super::Outcome::Completed { outputs } => outputs
+                .iter()
+                .map(|committed| StepOutput {
+                    port: committed.port().to_owned(),
+                    artifact_type: committed.artifact(),
+                    id: committed.id().0,
+                })
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+}
+
 impl std::fmt::Display for Event {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let of = |attempt: &Option<u32>| match attempt {
@@ -393,6 +431,7 @@ impl std::fmt::Display for Event {
                 outcome,
                 run,
                 attempt,
+                ..
             } => write!(f, "step {step}{} ended {outcome}, run {run}", of(attempt)),
             Event::AttemptStarted {
                 number,
@@ -437,11 +476,15 @@ impl Event {
                 outcome,
                 run,
                 attempt,
+                outputs,
             } => Event::StepEnded {
                 step: whole(step),
                 outcome: cut(outcome),
                 run: whole(run),
                 attempt: *attempt,
+                // A port's name is the descriptor's, and an identity is a digest: neither
+                // holds a secret, and neither is cut.
+                outputs: outputs.clone(),
             },
             Event::AttemptStarted { number, changed } => Event::AttemptStarted {
                 number: *number,
@@ -501,20 +544,52 @@ impl JournalLine {
     /// id ([`Event`]); those are bounded where they are made, so the line is held to
     /// its bound by what is cut.
     pub fn typed(seq: u64, at_ms: u64, event: &Event, secrets: &Secrets) -> JournalLine {
+        let size = |message: &String, event: &Event| {
+            serde_json::to_vec(&(message, event)).map_or(usize::MAX, |b| b.len())
+        };
+        // A step's outputs are said whole or not at all: the line is first made
+        // without them, as it always was, and they are added when they fit.
+        let (bare, outputs) = match event {
+            Event::StepEnded {
+                step,
+                outcome,
+                run,
+                attempt,
+                outputs,
+            } if !outputs.is_empty() => (
+                Event::StepEnded {
+                    step: step.clone(),
+                    outcome: outcome.clone(),
+                    run: run.clone(),
+                    attempt: *attempt,
+                    outputs: Vec::new(),
+                },
+                outputs.clone(),
+            ),
+            other => (other.clone(), Vec::new()),
+        };
         let mut limit = 96;
-        loop {
-            let event = event.cut(secrets, limit);
+        let (message, mut event) = loop {
+            let event = bare.cut(secrets, limit);
             let message = super::engine::cut_to(secrets, &event.to_string(), 2 * limit, "...");
-            let bytes = serde_json::to_vec(&(&message, &event)).map_or(usize::MAX, |b| b.len());
-            if bytes <= EVENT_MAX_BYTES || limit <= 4 {
-                return JournalLine {
-                    seq,
-                    at_ms,
-                    message,
-                    event: Some(event),
-                };
+            if size(&message, &event) <= EVENT_MAX_BYTES || limit <= 4 {
+                break (message, event);
             }
             limit /= 2;
+        };
+        if let Event::StepEnded { outputs: said, .. } = &mut event {
+            *said = outputs;
+        }
+        if size(&message, &event) > EVENT_MAX_BYTES
+            && let Event::StepEnded { outputs: said, .. } = &mut event
+        {
+            said.clear();
+        }
+        JournalLine {
+            seq,
+            at_ms,
+            message,
+            event: Some(event),
         }
     }
 

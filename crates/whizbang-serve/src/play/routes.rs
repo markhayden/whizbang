@@ -809,7 +809,8 @@ pub(crate) fn state_word(state: &RunState, stopping: bool) -> &'static str {
     }
 }
 
-/// A typed event's texts, escaped as a message is: every string in it.
+/// A typed event's texts, escaped as a message is: every string in it, those in a list
+/// (a step's outputs) among them.
 fn escaped_event(event: &Json) -> Json {
     match event {
         Json::String(text) => json!(escaped(text)),
@@ -819,6 +820,7 @@ fn escaped_event(event: &Json) -> Json {
                 .map(|(name, value)| (name.clone(), escaped_event(value)))
                 .collect(),
         ),
+        Json::Array(items) => Json::Array(items.iter().map(escaped_event).collect()),
         other => other.clone(),
     }
 }

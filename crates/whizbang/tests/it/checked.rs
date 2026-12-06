@@ -2185,6 +2185,24 @@ fn the_loop_says_each_attempt_started_and_what_changed_while_it_runs() {
         ]
     );
     assert_eq!(while_checking[7], started("check", CHECK, 1));
+    // A stretch that completed names what its run committed: the fill, its composite
+    // and the mask rebound onto it, each by its type and identity.
+    let Event::StepEnded {
+        run: filled,
+        outputs,
+        ..
+    } = &while_checking[6]
+    else {
+        panic!("{:?}", while_checking[6]);
+    };
+    let said: Vec<(&str, &str)> = (outputs.iter())
+        .map(|output| (output.port.as_str(), output.artifact_type.name()))
+        .collect();
+    assert_eq!(said, [("image", "image"), ("mask", "mask")]);
+    let committed = world.record(filled).outputs().to_vec();
+    let ids: Vec<_> = outputs.iter().map(|output| output.id).collect();
+    let kept: Vec<_> = committed.iter().map(|output| output.artifact).collect();
+    assert_eq!(ids, kept);
     // The whole run, from its journal: the second attempt says what its retry changed.
     let reader = world.reader();
     let generation = reader.snapshot().unwrap();
