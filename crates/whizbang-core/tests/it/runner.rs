@@ -829,8 +829,9 @@ x = 1
 fn a_recipe_says_each_step_started_and_ended_while_it_runs() {
     // Beside its progress messages, the runner says each step as a typed event, through
     // the run's own sink, as it goes (plan m5, task K1, item 3): the step started, then
-    // how it ended and its run. Its messages are the ones of before.
-    use whizbang_core::contract::{Event, Journal};
+    // how it ended, its run, and what its run committed (each output's port, type and
+    // identity, as the step's own record has them). Its messages are the ones of before.
+    use whizbang_core::contract::{Event, Journal, StepOutput};
     let world = World::new("recipe-events");
     let seed = world.put(rect_mask(on("photo")));
     let executor = engine(&world, &recipe(TWO_MARKS, "second.mask"), Vec::new());
@@ -846,12 +847,36 @@ fn a_recipe_says_each_step_started_and_ended_while_it_runs() {
         action: "mark".to_owned(),
         attempt: None,
     };
+    let committed = |at: usize| -> Vec<StepOutput> {
+        (world.record(steps[at].run()).outputs().iter())
+            .map(|output| StepOutput {
+                port: output.port.clone(),
+                artifact_type: output.artifact_type,
+                id: output.artifact,
+            })
+            .collect()
+    };
     let ended = |step: &str, at: usize| Event::StepEnded {
         step: step.to_owned(),
         outcome: "completed".to_owned(),
         run: steps[at].run().to_owned(),
         attempt: None,
+        outputs: committed(at),
     };
+    // Each step committed its mask, which the event names as a mask by its identity.
+    for at in [0, 1] {
+        let said = committed(at);
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert_eq!(
+            (said[0].port.as_str(), said[0].artifact_type.name()),
+            ("mask", "mask")
+        );
+        assert!(
+            said[0].id.to_string().starts_with("sha256:"),
+            "{}",
+            said[0].id
+        );
+    }
     let said: Vec<(Option<&Event>, &str)> = (journal.lines().iter())
         .map(|line| (line.event(), line.message()))
         .collect();

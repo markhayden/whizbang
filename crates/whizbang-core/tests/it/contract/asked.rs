@@ -2231,6 +2231,7 @@ fn a_long_model_name_is_cut_and_the_run_and_the_step_never_are() {
         outcome: "x".repeat(3000),
         run: run.clone(),
         attempt: Some(2),
+        outputs: Vec::new(),
     };
     let line = JournalLine::typed(0, 5, &ended, &Secrets::none());
     let Some(Event::StepEnded {
