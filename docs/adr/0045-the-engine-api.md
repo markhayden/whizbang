@@ -1,6 +1,8 @@
 # 0045. The engine API
 
-Status: accepted.
+Status: accepted. Changed by ADR 0054: a tool's result carries `structuredContent`
+(`result/1`) beside its text, `tools/list` an `outputSchema`, and `GET /v1/runs/<run id>`
+gains `result` for a run that ended.
 Date: 2026-11-23
 Spec: sections 1, 3, 7 and 10; plan m6 (`docs/plans/m6-http-and-remote-hosting.md`), task H1;
 ADR 0007, ADR 0008, ADR 0031, ADR 0041

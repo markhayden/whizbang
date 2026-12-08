@@ -1,6 +1,7 @@
 # 0031. The stdio server and the decision cache
 
-Status: accepted.
+Status: accepted. Changed by ADR 0054: under the revision 2025-06-18 a tool's result carries
+`structuredContent` (`result/1`) beside its text, and `tools/list` an `outputSchema`.
 Date: 2026-11-18
 Amended: 2026-11-19, with task K2 of plan m4. Changed under "The decision cache": a hit
 answers with the earlier run's findings too, and a run that kept no document of what it
