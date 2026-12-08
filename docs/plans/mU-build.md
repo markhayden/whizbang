@@ -439,7 +439,7 @@ fix have their owners.
 3. **`docs/carry-over.md`**: the eight rows of appendix C, "Carry-over rows" (O1-09, 25, 41,
    48, 62, 75, 77, 83), each with its owner (E, 8, or 7's follow-up) and its done-when.
 
-- [ ] Done when: ADR 0054 is accepted in review, `docs/adr/README.md` lists it, `SPEC.md`
+- [x] Done when: ADR 0054 is accepted in review, `docs/adr/README.md` lists it, `SPEC.md`
   has the row, the eight rows are in the carry-over list, and `scripts/tests/test-docs.sh`
   passes.
 
