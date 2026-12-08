@@ -933,7 +933,9 @@ fn custom(with: impl Fn(&Bounds) + Send + Sync + 'static) -> Arc<Custom> {
     let model = ModelIdentity::new("fake", "fake-filler", "1");
     let declaration = Declaration::new(model, &[]).unwrap();
     Arc::new(Custom {
-        declaration: declaration.sending_to(recipient()),
+        declaration: declaration
+            .sending_to(recipient())
+            .declaring_sends(whizbang_testkit::capabilities::sends),
         with: Box::new(with),
     })
 }
@@ -1191,7 +1193,10 @@ fn a_send_that_races_its_runs_end_is_in_the_record_or_was_refused() {
     let left = Arc::new(Mutex::new(None));
     let model = ModelIdentity::new("fake", "fake-filler", "1");
     let filler = Arc::new(Custom {
-        declaration: Declaration::new(model, &[]).unwrap().sending_to(there),
+        declaration: Declaration::new(model, &[])
+            .unwrap()
+            .sending_to(there)
+            .declaring_sends(whizbang_testkit::capabilities::sends),
         with: Box::new({
             let (left, upstreams) = (left.clone(), upstreams.clone());
             let started = Mutex::new(started);

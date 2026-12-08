@@ -16,7 +16,8 @@
 use image::{RgbaImage, imageops};
 use serde_json::Value;
 use whizbang_core::capability::{Fault, FaultKind, FillRequest, Painted, Picture, Support};
-use whizbang_core::egress::{DataClass, Piece, fitted};
+use whizbang_core::contract::Capability;
+use whizbang_core::egress::{Classes, DataClass, Piece, Shape, fitted};
 use whizbang_core::identity::{CanonicalPixels, DecodeLimits, identify};
 
 use super::NOT_WRITTEN;
@@ -117,6 +118,16 @@ pub(crate) fn request(request: &FillRequest, long_side: u32) -> Result<Written, 
         pieces,
         sent: (picture.width(), picture.height()),
     })
+}
+
+/// What a request of the filler carries, by class, as [`request`] writes its pieces (plan
+/// mU, task B0a): the picture and the words that lead into it are source images, the
+/// mask and the JSON around it derived images. fal declares no prompt feature, so a
+/// fill with a prompt is refused before anything is sent, and a prompt is never among
+/// what it sends, whatever the shape says.
+pub fn sends(capability: Capability, shape: Shape) -> Classes {
+    let _ = (capability, shape);
+    Classes::of(&[DataClass::SourceImages, DataClass::DerivedImages])
 }
 
 /// Whether any text in the value, a key or a string, holds `://`.

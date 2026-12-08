@@ -10,9 +10,10 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use serde::Deserialize;
 use serde_json::{Map, Value as Json, json};
 use whizbang_core::contract::{
-    Answer, CallError, Cancellation, PreparedCall, Readiness, Refusal, Request, RunId, RunState,
-    Watched,
+    Answer, CallError, Cancellation, Missing, PreparedCall, Readiness, Refusal, Request, RunId,
+    RunState, Watched,
 };
+use whizbang_core::egress::DataClass;
 
 use super::guard::{self, Guarded};
 use super::http::{PAGE_POLICY, Response, Unread};
@@ -406,6 +407,22 @@ fn missing_why(
     }
 }
 
+/// What a need that is not approved says beside its sentence (plan mU, task B0a): the
+/// classes the call would send its recipient that it is not approved for, as a config
+/// spells them, and the recipient's key in the config's list, or null; each null for a
+/// need missing for any other reason.
+fn refused_json(shared: &Shared, missing: &Missing) -> (Json, Json) {
+    let Some(recipient) = missing.recipient() else {
+        return (Json::Null, Json::Null);
+    };
+    let classes: Vec<&str> = missing.classes().iter().map(DataClass::name).collect();
+    let key = shared
+        .play
+        .recipient_key(recipient)
+        .map(|key| escaped(&key));
+    (json!(classes), json!(key))
+}
+
 /// What a preparation says of each need: its capability, the backend the call chose (or
 /// the model's), the model, its request count and its bounds (plan m5, task K1, item 2);
 /// and whether its backend is ready, with why not. A need whose backend is not ready is
@@ -459,10 +476,13 @@ fn missing_json(shared: &Shared, prepared: &PreparedCall) -> Vec<Json> {
             .map(|missing| {
                 let capability = missing.capability().name();
                 let backend = backend_of(shared, prepared, capability);
+                let (classes, recipient) = refused_json(shared, missing);
                 json!({
                     "capability": capability,
                     "kind": missing.kind().word(),
                     "why": missing_why(shared, capability, backend.as_deref(), missing.kind().word(), missing.why()),
+                    "classes": classes,
+                    "recipient": recipient,
                 })
             })
             .collect(),
@@ -534,9 +554,13 @@ pub(crate) fn choice_json(
                     .iter()
                     .find(|missing| missing.capability().name() == capability)
                 {
-                    Some(mine) => json!({"value": value, "ready": false,
-                           "kind": mine.kind().word(),
-                           "why": missing_why(shared, capability, Some(value), mine.kind().word(), mine.why())}),
+                    Some(mine) => {
+                        let (classes, recipient) = refused_json(shared, mine);
+                        json!({"value": value, "ready": false,
+                               "kind": mine.kind().word(),
+                               "why": missing_why(shared, capability, Some(value), mine.kind().word(), mine.why()),
+                               "classes": classes, "recipient": recipient})
+                    }
                     None => json!({"value": value, "ready": true, "kind": "ready", "why": null}),
                 }
             }

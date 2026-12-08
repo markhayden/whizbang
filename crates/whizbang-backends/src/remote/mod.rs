@@ -61,8 +61,8 @@ use whizbang_core::capability::{
 use whizbang_core::config::{Kind, KindRefused, Setting, Table};
 use whizbang_core::contract::{Capability, Made, ModelIdentity, Secrets};
 use whizbang_core::egress::{
-    Address, CONTROL_WITHIN, Control, Credential, DataClass, FrameBody, Frames, Piece, Recipient,
-    Sender,
+    Address, CONTROL_WITHIN, Classes, Control, Credential, DataClass, FrameBody, Frames, Piece,
+    Recipient, Sender, Shape,
 };
 use whizbang_core::identity::CanonicalPixels;
 
@@ -352,7 +352,8 @@ impl Kind for RemoteKind {
         let identity = ModelIdentity::new(KIND, read.hosted.model.as_str(), &version);
         let mut declaration = Declaration::new(identity, &features)
             .map_err(|_| KindRefused::Table(NOT_DECLARED))?
-            .sending_to(Recipient::new(read.address.origin().clone()));
+            .sending_to(Recipient::new(read.address.origin().clone()))
+            .declaring_sends(sends);
         let host_limit = match read.price {
             Some((per_second, limit_s)) => {
                 declaration = declaration.priced(price_of(per_second, limit_s)?);
@@ -378,6 +379,15 @@ impl Kind for RemoteKind {
 
     /// The token, as `Bearer` and the token under `Authorization`, bound to the origin
     /// of the front's url and to no other.
+    /// Who a backend of this table would send to, read without its token (plan mU, task
+    /// B0a): the origin of the front's url, which is https.
+    fn recipient(&self, table: &Table<'_>) -> Option<Recipient> {
+        let address = table.backend().address()?;
+        let segment = table.capability() == Capability::Segment;
+        (segment && address.origin().scheme() == "https")
+            .then(|| Recipient::new(address.origin().clone()))
+    }
+
     fn credential(&self, table: &Table<'_>) -> Result<Option<Credential>, KindRefused> {
         let read = self.read(table)?;
         let token = table.token().ok_or(KindRefused::Table(NO_TOKEN))?;
@@ -705,6 +715,19 @@ impl Body {
                 ask: self.call.clone(),
             },
         ]
+    }
+}
+
+/// What a request of the remote segmenter carries, by class, as its body writes its
+/// pieces (plan mU, task B0a): its conversation envelope, the model's name, its
+/// installation, its settings and every query are prompts, always, even for a point or
+/// a box with no phrase; the picture is a source image.
+pub fn sends(capability: Capability, shape: Shape) -> Classes {
+    let _ = capability;
+    let words = Classes::of(&[DataClass::Prompts]);
+    match shape.pictures() {
+        0 => words,
+        _ => words.with(DataClass::SourceImages),
     }
 }
 

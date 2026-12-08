@@ -3,6 +3,7 @@
 //! and response, and the handles an action asks through.
 
 mod charge;
+mod declare;
 mod fault;
 pub mod fill;
 mod judge;

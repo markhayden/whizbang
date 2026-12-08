@@ -42,6 +42,7 @@ impl Kind for Inside {
         let declaration = Declaration::new(model, &features)
             .unwrap()
             .sending_to(Recipient::new(address.origin().clone()))
+            .declaring_sends(whizbang_testkit::capabilities::sends)
             .priced(Price::at_most(1000.0).unwrap());
         let fake = FakeSegmenter::new()
             .declared_as(declaration)

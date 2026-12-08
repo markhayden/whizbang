@@ -15,6 +15,8 @@ use std::sync::Arc;
 use crate::artifact::{self, Artifact, ArtifactError, ArtifactId, ArtifactType, Contents};
 use crate::identity::{Binding, BindingId, DecodeLimits, Digest, Encoder, Fields};
 
+use crate::capability::Declaration;
+use crate::egress::{Classes, DispatchPolicy, NotApproved, Recipient, Shape, sends};
 use crate::store;
 
 use super::plan::{Able, Plan, Planning};
@@ -68,13 +70,17 @@ pub enum MissingKind {
     NotInCatalogue,
     /// A local model whose entry does not name this platform.
     NotForThisPlatform,
+    /// A backend that is installed and keyed whose recipient, or one of the classes of
+    /// data the call would send it, the dispatch policy does not approve (plan mU,
+    /// task B0a): [`Missing::recipient`] and [`Missing::classes`] say which.
+    NotApproved,
     /// Any other reason: the sentence says which.
     Other,
 }
 
 impl MissingKind {
     /// The kind as one word: `no_key`, `not_installed`, `out_of_date`, `damaged`,
-    /// `not_in_catalogue`, `not_for_this_platform` or `other`.
+    /// `not_in_catalogue`, `not_for_this_platform`, `not_approved` or `other`.
     pub fn word(self) -> &'static str {
         match self {
             MissingKind::NoKey => "no_key",
@@ -83,6 +89,7 @@ impl MissingKind {
             MissingKind::Damaged => "damaged",
             MissingKind::NotInCatalogue => "not_in_catalogue",
             MissingKind::NotForThisPlatform => "not_for_this_platform",
+            MissingKind::NotApproved => "not_approved",
             MissingKind::Other => "other",
         }
     }
@@ -316,6 +323,10 @@ pub struct Missing {
     features: Vec<String>,
     kind: MissingKind,
     why: String,
+    /// Of a need [`MissingKind::NotApproved`]: the recipient its backend declares,
+    /// whole, and the classes it is not approved to receive of those the call would
+    /// send it.
+    refused: Option<(Recipient, Classes)>,
 }
 
 impl Missing {
@@ -327,7 +338,48 @@ impl Missing {
             features: features.to_vec(),
             kind: MissingKind::Other,
             why: why.to_owned(),
+            refused: None,
         }
+    }
+
+    /// A capability whose backend's recipient is not approved to receive these
+    /// classes, of those the call would send it: the sentence says "not approved to
+    /// receive" and the classes, and names the recipient as a recipient is printed.
+    pub(super) fn not_approved(
+        capability: Capability,
+        features: &[String],
+        recipient: &Recipient,
+        classes: Classes,
+        why: NotApproved,
+    ) -> Missing {
+        let mut sentence = format!(
+            "{recipient:?} is not approved to receive {}",
+            sends::named(classes)
+        );
+        if why != NotApproved::Classes {
+            sentence = format!("{sentence}: {}", why.why());
+        }
+        Missing {
+            capability,
+            features: features.to_vec(),
+            kind: MissingKind::NotApproved,
+            why: sentence,
+            refused: Some((recipient.clone(), classes)),
+        }
+    }
+
+    /// Of a need not approved ([`MissingKind::NotApproved`]): the recipient its
+    /// backend declares, whole.
+    pub fn recipient(&self) -> Option<&Recipient> {
+        self.refused.as_ref().map(|(recipient, _)| recipient)
+    }
+
+    /// Of a need not approved: the classes of data the call would send the recipient
+    /// that it is not approved to receive. None of any other need.
+    pub fn classes(&self) -> Classes {
+        self.refused
+            .as_ref()
+            .map_or(Classes::none(), |(_, classes)| *classes)
     }
 
     /// Why nothing answers, as a kind; [`Missing::why`] says it in words.
@@ -472,6 +524,76 @@ impl PreparedCall {
     /// never works it out again, so what runs is what was reserved for.
     pub fn plan(&self) -> Option<&Plan> {
         self.plan.as_ref()
+    }
+
+    /// The same preparation, held to this dispatch policy (plan mU, task B0a): each need
+    /// a model answers, whose backend (`declared` answers it, by capability) names a
+    /// recipient, is asked of the policy with the classes the call would send that
+    /// recipient, which are the union over every need it answers of what its backend
+    /// states for the need's shape ([`Shape::of`]). One the policy refuses is missing,
+    /// of the kind [`MissingKind::NotApproved`]. A local backend names no recipient and
+    /// is not asked. A backend that names one and states nothing is asked for all four
+    /// classes. Nothing else of the preparation changes: its model, its estimate and
+    /// its fingerprint stay, and the dispatch guard still holds every send.
+    pub(super) fn approved_by<'a>(
+        mut self,
+        policy: &DispatchPolicy,
+        declared: impl Fn(Capability) -> Option<&'a Declaration>,
+    ) -> PreparedCall {
+        let mut asked: Vec<(Recipient, Classes)> = Vec::new();
+        let mut sending: Vec<(usize, &Recipient)> = Vec::new();
+        for (at, need) in self.needs.iter().enumerate() {
+            if need.model.is_none() {
+                continue;
+            }
+            let Some(declaration) = declared(need.capability) else {
+                continue;
+            };
+            let Some(recipient) = declaration.recipient() else {
+                continue;
+            };
+            let shape = Shape::of(need.capability, &need.features);
+            let classes = (declaration.sends(need.capability, shape)).unwrap_or(Classes::all());
+            match asked.iter_mut().find(|(r, _)| r == recipient) {
+                Some((_, union)) => *union = classes.iter().fold(*union, Classes::with),
+                None => asked.push((recipient.clone(), classes)),
+            }
+            sending.push((at, recipient));
+        }
+        let mut refused: Vec<Missing> = Vec::new();
+        for (at, recipient) in sending {
+            let need = &self.needs[at];
+            if refused.iter().any(|m| m.capability == need.capability) {
+                continue;
+            }
+            let Some((_, needed)) = asked.iter().find(|(r, _)| r == recipient) else {
+                continue;
+            };
+            let Some(why) = policy.why_not(recipient, *needed) else {
+                continue;
+            };
+            let approved = policy.approved_for(recipient);
+            let lacking = needed.iter().filter(|class| !approved.holds(*class));
+            let lacking = lacking.fold(Classes::none(), Classes::with);
+            refused.push(Missing::not_approved(
+                need.capability,
+                &need.features,
+                recipient,
+                lacking,
+                why,
+            ));
+        }
+        if refused.is_empty() {
+            return self;
+        }
+        self.readiness = match self.readiness {
+            Readiness::Ready => Readiness::NotReady(refused),
+            Readiness::NotReady(mut missing) => {
+                missing.extend(refused);
+                Readiness::NotReady(missing)
+            }
+        };
+        self
     }
 
     /// What differs between this preparation and `now`, the same call prepared again:
@@ -1559,6 +1681,7 @@ pub(super) fn prepare(
                     features: features.clone(),
                     kind: unavailable.kind,
                     why: unavailable.why,
+                    refused: None,
                 });
                 None
             }

@@ -70,7 +70,8 @@ fn custom(with: impl Fn(&Bounds) + Send + Sync + 'static) -> Arc<Custom> {
     Arc::new(Custom {
         declaration: Declaration::new(model, &[])
             .unwrap()
-            .sending_to(recipient()),
+            .sending_to(recipient())
+            .declaring_sends(whizbang_testkit::capabilities::sends),
         with: Box::new(with),
     })
 }
@@ -527,7 +528,8 @@ fn each_request_of_each_capability_is_handed_a_count_of_its_own() {
         Arc::new(Hopping {
             declaration: Declaration::new(model, &[feature::POINT])
                 .unwrap()
-                .sending_to(recipient()),
+                .sending_to(recipient())
+                .declaring_sends(whizbang_testkit::capabilities::sends),
             refused: AtomicU32::new(0),
         })
     };

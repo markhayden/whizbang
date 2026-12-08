@@ -57,6 +57,7 @@ impl Kind for Finding {
         let address = table.backend().address().expect("a url");
         let declaration = declaration
             .sending_to(Recipient::new(address.origin().clone()))
+            .declaring_sends(whizbang_testkit::capabilities::sends)
             .priced(Price::at_most(1000.0).unwrap());
         let mut fake = FakeSegmenter::new().declared_as(declaration);
         for bounds in FOUND {
@@ -2849,6 +2850,7 @@ impl Kind for Repaints {
         let declaration = Declaration::new(model, &[])
             .unwrap()
             .sending_to(Recipient::new(address.origin().clone()))
+            .declaring_sends(whizbang_testkit::capabilities::sends)
             .priced(Price::at_most(1000.0).unwrap());
         let filler = whizbang_testkit::capabilities::FakeFiller::new(
             whizbang_testkit::capabilities::Paint::Inverse,

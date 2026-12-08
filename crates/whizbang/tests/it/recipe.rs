@@ -57,6 +57,7 @@ impl Kind for Small {
         let sent = |declaration: Declaration| {
             declaration
                 .sending_to(Recipient::new(address.origin().clone()))
+                .declaring_sends(whizbang_testkit::capabilities::sends)
                 .priced(Price::at_most(1000.0).unwrap())
         };
         if table.capability() == Capability::Fill {

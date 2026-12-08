@@ -775,6 +775,7 @@ impl Executor for Engine {
     fn prepare(&self, call: &Call) -> Result<PreparedCall, CallError> {
         let taken = self.take()?;
         let prepared = self.prepare_from(call, self.contents.as_ref(), &taken.snapshot)?;
+        let prepared = self.approved(prepared, &taken.snapshot);
         // A preparation carries the time it was made, beside its fingerprint and not
         // in it (ADR 0015): the clock is read once it is made, and for no refusal.
         Ok(prepared.made_at(self.clock.now_ms()))
@@ -2140,6 +2141,33 @@ impl Engine {
             return Err(Refusal::DeadlinePassed { action }.into());
         }
         Ok(())
+    }
+
+    /// A preparation held to the dispatch policy of this snapshot (plan mU, task B0a;
+    /// [`PreparedCall::approved_by`]): a need whose backend's recipient, or a class of
+    /// what the call would send it, is not approved is not ready, before Run. The
+    /// backend of a need is the one a run of the call would be handed: the snapshot's,
+    /// by the name the call resolved, or else the executor's own. A preparation for an
+    /// offline replay asks nothing, since it sends nothing; and a snapshot that holds
+    /// no backend for a model it resolved is said at admission, as it was.
+    ///
+    /// Only a preparation shown to a caller is held to it: admission prepares again
+    /// without it, and the checked sender refuses at the send, as it did before.
+    fn approved(&self, prepared: PreparedCall, snapshot: &Snapshot) -> PreparedCall {
+        if self
+            .replay
+            .as_ref()
+            .is_some_and(|replay| replay.recorded.is_some())
+        {
+            return prepared;
+        }
+        let handed = match snapshot.handed(&prepared) {
+            Ok(Some(handed)) => handed,
+            Ok(None) => self.capabilities.resolved_for(&prepared),
+            Err(_) => return prepared,
+        };
+        let ways = snapshot.ways(&self.ways);
+        prepared.approved_by(ways.policy(), |capability| handed.declared(capability))
     }
 
     /// Prepares a call against this read of the store, under this snapshot of the

@@ -902,7 +902,9 @@ fn a_declaration_with_no_recipient_reads_as_local() {
     let local = declared();
     assert!(local.is_local());
     assert_eq!(local.recipient(), None);
-    let remote = declared().sending_to(recipient());
+    let remote = declared()
+        .sending_to(recipient())
+        .declaring_sends(whizbang_testkit::capabilities::sends);
     assert!(!remote.is_local());
     assert_eq!(remote.recipient(), Some(&recipient()));
     assert_ne!(remote, local);
@@ -911,27 +913,51 @@ fn a_declaration_with_no_recipient_reads_as_local() {
     assert!(!remote.clone().priced(Price::free()).is_local());
     let shown = format!("{remote:?}");
     assert!(
-        shown.ends_with("recipient: Some(Recipient(https://api.example.com as acct...)) }"),
+        shown.ends_with(
+            "recipient: Some(Recipient(https://api.example.com as acct...)), sends: Some(Sends) }"
+        ),
         "{shown}"
     );
 }
 
 #[test]
 fn a_backend_that_names_a_recipient_and_states_no_price_has_no_bound() {
-    assert!(bound_of(declared().sending_to(recipient())).is_unbounded());
+    assert!(
+        bound_of(
+            declared()
+                .sending_to(recipient())
+                .declaring_sends(whizbang_testkit::capabilities::sends)
+        )
+        .is_unbounded()
+    );
     // In either order of saying, and whatever it is free of saying.
     let free = Price::free();
     assert_eq!(
-        bound_of(declared().sending_to(recipient()).priced(free)),
+        bound_of(
+            declared()
+                .sending_to(recipient())
+                .declaring_sends(whizbang_testkit::capabilities::sends)
+                .priced(free)
+        ),
         Estimate::of_micros(0)
     );
     assert_eq!(
-        bound_of(declared().priced(free).sending_to(recipient())),
+        bound_of(
+            declared()
+                .priced(free)
+                .sending_to(recipient())
+                .declaring_sends(whizbang_testkit::capabilities::sends)
+        ),
         Estimate::of_micros(0)
     );
     let bound = Price::at_most(700.0).unwrap();
     assert_eq!(
-        bound_of(declared().sending_to(recipient()).priced(bound)),
+        bound_of(
+            declared()
+                .sending_to(recipient())
+                .declaring_sends(whizbang_testkit::capabilities::sends)
+                .priced(bound)
+        ),
         Estimate::of_micros(700)
     );
 }
@@ -952,7 +978,9 @@ fn a_remote_backend_with_no_price_beside_a_local_one_of_the_same_model_has_no_bo
         .offer(
             Capability::Fill,
             "remote",
-            declared().sending_to(recipient()),
+            declared()
+                .sending_to(recipient())
+                .declaring_sends(whizbang_testkit::capabilities::sends),
         )
         .unwrap();
     assert!(Backends::bound(&roster, Capability::Fill, &model()).is_unbounded());
@@ -963,7 +991,9 @@ fn a_remote_backend_with_no_price_beside_a_local_one_of_the_same_model_has_no_bo
         .offer(
             Capability::Judge,
             "remote",
-            declared().sending_to(recipient()),
+            declared()
+                .sending_to(recipient())
+                .declaring_sends(whizbang_testkit::capabilities::sends),
         )
         .unwrap();
     assert_eq!(

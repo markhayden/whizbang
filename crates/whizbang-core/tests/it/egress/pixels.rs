@@ -220,7 +220,8 @@ fn an_image_imported_with_an_exif_block_a_text_chunk_and_a_colour_profile_is_sen
     let filler = Arc::new(Shows {
         declaration: Declaration::new(model, &[])
             .unwrap()
-            .sending_to(recipient()),
+            .sending_to(recipient())
+            .declaring_sends(whizbang_testkit::capabilities::sends),
         sent: Mutex::new(None),
     });
     let sender = Arc::new(FakeSender::scripted(vec![ok()]));

@@ -39,7 +39,7 @@ use whizbang_core::capability::{
 use whizbang_core::config::{Kind, KindRefused, Setting, Table};
 use whizbang_core::contract::{Capability, Made, ModelIdentity, Secrets};
 use whizbang_core::egress::{
-    Address, Credential, MOVES_LIMIT, NotAllowed, Outgoing, Recipient, Sender,
+    Address, Classes, Credential, MOVES_LIMIT, NotAllowed, Outgoing, Recipient, Sender, Shape,
 };
 
 use crate::{anthropic, google, openai};
@@ -291,6 +291,7 @@ impl Kind for ServiceKind {
             .sending_to(Recipient::new(address.origin().clone()))
             .priced(price);
         let wire = Wire::of(read.provider, read.model, read.effort, read.ceilings);
+        let declaration = declaration.declaring_sends(wire.sends());
         Ok(Made::Judge(Arc::new(Service {
             declaration,
             address,
@@ -298,6 +299,22 @@ impl Kind for ServiceKind {
             ceilings: read.ceilings,
             prices: read.prices,
         })))
+    }
+
+    /// Who a backend of this table would send to, read without its key (plan mU, task
+    /// B0a): the provider's address for the model the table names, or fal's.
+    fn recipient(&self, table: &Table<'_>) -> Option<Recipient> {
+        if names_fal(table) {
+            return crate::fal::recipient(table, self.address.as_deref());
+        }
+        let backend = table.backend();
+        if table.capability() != Capability::Judge || backend.address().is_some() {
+            return None;
+        }
+        let provider = backend.provider().and_then(Provider::of)?;
+        let model = backend.model()?;
+        let address = self.address(provider, model, table.secrets()).ok()?;
+        Some(Recipient::new(address.origin().clone()))
     }
 
     /// The key, bound to the origin of the provider's address, under the provider's own
@@ -336,6 +353,16 @@ pub(crate) enum Wire {
 }
 
 impl Wire {
+    /// The sending contract of the provider's serializer (plan mU, task B0a): each
+    /// wire's own, beside its serializer.
+    fn sends(&self) -> fn(Capability, Shape) -> Classes {
+        match self {
+            Wire::Messages(_) => anthropic::wire::sends,
+            Wire::Generate(_) => google::wire::sends,
+            Wire::Responses(_) => openai::wire::sends,
+        }
+    }
+
     fn of(
         provider: Provider,
         model: String,

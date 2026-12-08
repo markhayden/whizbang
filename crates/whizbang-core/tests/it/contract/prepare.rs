@@ -1678,3 +1678,272 @@ fn each_need_hands_out_its_request_count_and_bound_and_they_sum_to_the_estimate(
     );
     assert_eq!(prepared.estimate(), Estimate::of_micros(3));
 }
+
+// --- the dispatch policy at preparation (plan mU, task B0a) -------------------------------
+
+mod approved {
+    use std::collections::BTreeMap;
+    use std::sync::{Arc, Mutex};
+
+    use whizbang_core::capability::Declaration;
+    use whizbang_core::config::{Config, EnvFile, Kinds, Offers};
+    use whizbang_core::contract::replay::{Replay, Source};
+    use whizbang_core::contract::{
+        ActionDescriptor, Call, Capabilities, Capability, Context, Engine, Executor, Failure, Kind,
+        MissingKind, ModelIdentity, NoBackends, PreparedCall, Produced, Readiness, Registry,
+        Requirement, RunState, Secrets, Snapshot, Value,
+    };
+    use whizbang_core::egress::{
+        Classes, DataClass, DispatchPolicy, Recipient, SendCheck, Shape, Ways,
+    };
+    use whizbang_core::identity::Digest;
+    use whizbang_core::store::Store;
+    use whizbang_core::store::fs::RealFs;
+    use whizbang_testkit::capabilities::{FakeFiller, FakeSegmenter, Paint, roster};
+    use whizbang_testkit::kinds::FakeKind;
+    use whizbang_testkit::scratch::Scratch;
+    use whizbang_testkit::sending::FakeSender;
+
+    use super::world;
+
+    const FILL_ORIGIN: &str = "https://fill.example.org";
+
+    /// A config of the fake kind: a local segmenter, and a keyed filler at the fill
+    /// origin, with whatever `egress` table the test gives.
+    fn keyed(egress: &str) -> Snapshot {
+        let text = format!(
+            "[backends.segment]\nkind = \"fake\"\nmodel = \"sam\"\n\n\
+             [backends.segment.settings]\nfeatures = \"phrase,point,box\"\n\n\
+             [backends.fill]\nkind = \"fake\"\nmodel = \"eraser\"\n\
+             url = \"{FILL_ORIGIN}/v1\"\nkey_env = \"FILL_KEY\"\n\n{egress}"
+        );
+        let env = EnvFile::parse(b"FILL_KEY=made-up-for-a-test\n").unwrap();
+        let config = Config::parse(text.as_bytes(), &env.secrets()).unwrap();
+        let credentials = env.credentials(&config).unwrap();
+        let mut kinds = Kinds::new();
+        kinds.register(Arc::new(FakeKind::new("fake"))).unwrap();
+        let offers = Offers::of(&config, &credentials, &kinds).unwrap();
+        let policy =
+            DispatchPolicy::from_approvals(config.recipients().map(|(_, approval)| approval))
+                .unwrap();
+        Snapshot::of(config.digest())
+            .offering(Arc::new(offers))
+            .sending_under(policy)
+    }
+
+    fn fill_approved(classes: &str) -> String {
+        format!("[egress.recipients.fill]\norigin = \"{FILL_ORIGIN}\"\nclasses = [{classes}]\n")
+    }
+
+    fn removal(world: &super::World) -> Call {
+        world.remove().argument("filler", Value::text("default"))
+    }
+
+    fn not_approved(prepared: &PreparedCall) -> &whizbang_core::contract::Missing {
+        let Readiness::NotReady(missing) = prepared.readiness() else {
+            panic!("ready: {prepared:?}");
+        };
+        assert_eq!(missing.len(), 1, "{missing:?}");
+        assert_eq!(missing[0].kind(), MissingKind::NotApproved);
+        assert_eq!(missing[0].kind().word(), "not_approved");
+        &missing[0]
+    }
+
+    #[test]
+    fn a_keyed_backend_whose_recipient_is_not_approved_is_not_ready_naming_the_classes() {
+        let world = world();
+        let engine = world.engine(NoBackends).with_config(Arc::new(keyed("")));
+        let prepared = engine.prepare(&removal(&world)).unwrap();
+        // The filler is installed and keyed, and a model answers it: what is missing is
+        // its recipient's approval, for its picture and its mask.
+        let fill = &prepared.needs()[1];
+        assert_eq!(fill.capability(), Capability::Fill);
+        assert!(fill.model().is_some());
+        let missing = not_approved(&prepared);
+        assert_eq!(missing.capability(), Capability::Fill);
+        let pictures = Classes::of(&[DataClass::SourceImages, DataClass::DerivedImages]);
+        assert_eq!(missing.classes(), pictures);
+        let recipient = Recipient::at(FILL_ORIGIN, &Secrets::none()).unwrap();
+        assert_eq!(missing.recipient(), Some(&recipient));
+        assert_eq!(
+            missing.why(),
+            "Recipient(https://fill.example.org) is not approved to receive source_images, \
+             derived_images"
+        );
+        // Approved for both, the same call is ready.
+        let approved = keyed(&fill_approved("\"source_images\", \"derived_images\""));
+        let engine = world.engine(NoBackends).with_config(Arc::new(approved));
+        let prepared = engine.prepare(&removal(&world)).unwrap();
+        assert_eq!(prepared.readiness(), &Readiness::Ready);
+    }
+
+    #[test]
+    fn a_recipient_approved_for_other_classes_is_not_ready_for_these() {
+        let world = world();
+        let approved = keyed(&fill_approved("\"prompts\", \"source_images\""));
+        let engine = world.engine(NoBackends).with_config(Arc::new(approved));
+        let prepared = engine.prepare(&removal(&world)).unwrap();
+        let missing = not_approved(&prepared);
+        // Only what it is not approved for is named.
+        assert_eq!(missing.classes(), Classes::of(&[DataClass::DerivedImages]));
+        assert!(
+            missing
+                .why()
+                .ends_with("not approved to receive derived_images")
+        );
+        // The preparation is otherwise what it was: the model that answers and the
+        // estimate. Its config is another, by its egress table, so its fingerprint is.
+        let alone = world.engine(NoBackends).with_config(Arc::new(keyed("")));
+        let other = alone.prepare(&removal(&world)).unwrap();
+        assert_eq!(prepared.needs()[1].model(), other.needs()[1].model());
+        assert!(prepared.needs()[1].model().is_some());
+        assert_eq!(prepared.estimate(), other.estimate());
+    }
+
+    /// What the remote segmenter states it sends: its envelope always, as prompts, and
+    /// its picture (`whizbang_backends::remote::sends`).
+    fn as_remote(_: Capability, shape: Shape) -> Classes {
+        let words = Classes::of(&[DataClass::Prompts]);
+        match shape.pictures() {
+            0 => words,
+            _ => words.with(DataClass::SourceImages),
+        }
+    }
+
+    #[test]
+    fn a_remote_segmenter_not_approved_for_source_images_is_not_ready() {
+        let world = world();
+        let recipient = Recipient::at("https://segment.example.org", &Secrets::none()).unwrap();
+        let declared = Declaration::new(
+            ModelIdentity::new("remote", "sam", "1"),
+            &["phrase", "point", "box"],
+        )
+        .unwrap()
+        .sending_to(recipient.clone())
+        .declaring_sends(as_remote);
+        let segmenter = Arc::new(FakeSegmenter::new().declared_as(declared));
+        let prompts = Classes::of(&[DataClass::Prompts]);
+        let policy = DispatchPolicy::none()
+            .approving(recipient.clone(), prompts)
+            .unwrap();
+        let sender = Arc::new(FakeSender::scripted(Vec::new()));
+        let ways = Ways::through(sender.clone())
+            .checked_by(Arc::new(SendCheck::new()))
+            .under(policy);
+        let engine = world
+            .engine(roster(Some(segmenter.as_ref()), None, None))
+            .with_capabilities(Capabilities::none().with_segment(segmenter.clone()))
+            .with_ways(ways);
+        // A point with no phrase: the envelope is still prompts, which is approved; its
+        // picture is not.
+        let point = Call::new("ask")
+            .argument("kind", Value::text("point"))
+            .argument("query", Value::text("3,2"))
+            .input("image", world.photo);
+        let prepared = engine.prepare(&point).unwrap();
+        let missing = not_approved(&prepared);
+        assert_eq!(missing.capability(), Capability::Segment);
+        assert_eq!(missing.classes(), Classes::of(&[DataClass::SourceImages]));
+        assert_eq!(missing.recipient(), Some(&recipient));
+        assert_eq!(sender.requests(), 0);
+    }
+
+    type Seen = Arc<Mutex<Vec<Vec<&'static str>>>>;
+
+    struct Outer(ActionDescriptor, Seen);
+
+    impl whizbang_core::contract::Action for Outer {
+        fn descriptor(&self) -> &ActionDescriptor {
+            &self.0
+        }
+
+        fn run(&self, _: &PreparedCall, context: &Context) -> Result<Produced, Failure> {
+            // What a preparation from inside the run says of a call that needs a filler.
+            let prepared = context.executor().prepare(&Call::new("fills"));
+            let kinds = match prepared.as_ref().map(PreparedCall::readiness) {
+                Ok(Readiness::NotReady(missing)) => missing
+                    .iter()
+                    .map(|missing| missing.kind().word())
+                    .collect(),
+                Ok(Readiness::Ready) => vec!["ready"],
+                Err(_) => vec!["refused"],
+            };
+            self.1.lock().unwrap().push(kinds);
+            Ok(Produced::nothing())
+        }
+    }
+
+    struct Fills(ActionDescriptor);
+
+    impl whizbang_core::contract::Action for Fills {
+        fn descriptor(&self) -> &ActionDescriptor {
+            &self.0
+        }
+    }
+
+    #[test]
+    fn a_local_backend_and_an_offline_replay_ask_nothing() {
+        // Under a policy that approves nothing, a local segmenter is ready: it names no
+        // recipient, so the policy is not asked.
+        let world = world();
+        let segmenter = Arc::new(FakeSegmenter::new());
+        let engine = world
+            .engine(roster(Some(segmenter.as_ref()), None, None))
+            .with_capabilities(Capabilities::none().with_segment(segmenter.clone()))
+            .with_ways(Ways::through(Arc::new(FakeSender::scripted(Vec::new()))));
+        let phrase = Call::new("ask")
+            .argument("query", Value::text("a dog"))
+            .input("image", world.photo);
+        assert_eq!(
+            engine.prepare(&phrase).unwrap().readiness(),
+            &Readiness::Ready
+        );
+
+        // A run that prepares a call needing a filler that sends: live, the filler is not
+        // approved; replayed offline, the family is offered what it recorded, which sends
+        // nothing, and the policy is not asked.
+        let dir = Scratch::new("prepare-offline");
+        let store = Arc::new(Store::open(&dir.path().join("store"), Arc::new(RealFs)).unwrap());
+        let seen: Seen = Arc::default();
+        let mut registry = Registry::new();
+        let outer = ActionDescriptor::draft("outer", "1.0.0", Kind::Primitive, "A test action.");
+        registry
+            .register(Arc::new(Outer(outer.build().unwrap(), seen.clone())))
+            .unwrap();
+        let fills = ActionDescriptor::draft("fills", "1.0.0", Kind::Primitive, "A test action.")
+            .needs(Requirement::new(Capability::Fill));
+        registry
+            .register(Arc::new(Fills(fills.build().unwrap())))
+            .unwrap();
+        let away = Recipient::at(FILL_ORIGIN, &Secrets::none()).unwrap();
+        let filler = Arc::new(FakeFiller::new(Paint::Inverse).sending_to(away));
+        let sender = Arc::new(FakeSender::scripted(Vec::new()));
+        let shipped = BTreeMap::from([("outer".to_owned(), "1.0.0".to_owned())]);
+        let engine = Engine::over(
+            registry,
+            Arc::new(roster(None, Some(filler.as_ref()), None)),
+            store,
+            Digest::of_bytes(b"config"),
+        )
+        .with_capabilities(Capabilities::none().with_fill(filler.clone()))
+        .with_ways(Ways::through(sender.clone()).under(DispatchPolicy::none()))
+        .with_shipped(shipped);
+        let finished = engine.submit(&Call::new("outer")).unwrap();
+        assert_eq!(finished.outcome().name(), "completed");
+        let whizbang_core::contract::Answer::Started(run) = engine
+            .start_replay(&Replay::of(Source::Run(finished.run().clone())))
+            .unwrap()
+        else {
+            panic!("the replay was not started");
+        };
+        let RunState::Ended(outcome) = engine.wait(&run).unwrap().state().clone() else {
+            panic!("the replay did not end");
+        };
+        assert_eq!(outcome.name(), "completed");
+        let seen = seen.lock().unwrap().clone();
+        assert_eq!(seen.len(), 2, "{seen:?}");
+        assert_eq!(seen[0], ["not_approved"], "live");
+        assert!(!seen[1].contains(&"not_approved"), "offline: {seen:?}");
+        assert_eq!(sender.requests(), 0);
+    }
+}

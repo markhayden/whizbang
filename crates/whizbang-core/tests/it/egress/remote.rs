@@ -154,7 +154,8 @@ fn the_control_send_is_refused_for_a_request_not_dispatched_or_another_origin() 
     let filler = Arc::new(Follows {
         declaration: Declaration::new(ModelIdentity::new("remote", "sam3", "1"), &[])
             .unwrap()
-            .sending_to(recipient()),
+            .sending_to(recipient())
+            .declaring_sends(whizbang_testkit::capabilities::sends),
         ends: ends.clone(),
     });
     let ways = Ways::through(behind.clone())

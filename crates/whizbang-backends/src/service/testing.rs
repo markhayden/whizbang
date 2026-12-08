@@ -298,3 +298,141 @@ pub(crate) fn faults_hold_nothing(make: impl Fn(u16) -> Service, not_a_response:
     }
     assert_eq!(listener.finish(), cases.len());
 }
+
+/// A sender that keeps the pieces of every request it is handed and sends nothing: each
+/// is answered with a fault that says nothing was sent (plan mU, task B0a).
+#[derive(Default)]
+pub(crate) struct Recording(Mutex<Vec<Vec<whizbang_core::egress::Piece>>>);
+
+impl Recording {
+    /// The pieces of every request it was handed, in order.
+    pub(crate) fn kept(&self) -> Vec<Vec<whizbang_core::egress::Piece>> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+impl Sender for Recording {
+    fn send(
+        &self,
+        outgoing: &whizbang_core::egress::Outgoing,
+        _: &whizbang_core::capability::Bounds,
+    ) -> Result<whizbang_core::egress::Reply, Fault> {
+        self.0.lock().unwrap().push(outgoing.pieces().to_vec());
+        Err(Fault::new(FaultKind::Unavailable, "kept by the test, not sent").not_sent())
+    }
+}
+
+/// Words given in a judge request's opening turn, beside its picture.
+pub(crate) const DETAILS: &str = "Details: the porch light by the door.";
+/// The text of a tool's result, beside the crop it returned.
+pub(crate) const RESULT_TEXT: &str = "A crop of the step under the light.";
+
+/// A judge request with an opening picture (64 by 48) and details in the opening turn,
+/// a tool's call, and its result with a crop the tool returned (20 by 16).
+pub(crate) fn with_crops() -> JudgeRequest {
+    let call =
+        whizbang_core::capability::ToolCall::new("toolu_1", "crop", serde_json::json!({})).unwrap();
+    let result = whizbang_core::capability::ToolResult::new(
+        "toolu_1",
+        RESULT_TEXT,
+        false,
+        vec![picture(20, 16, false)],
+    )
+    .unwrap();
+    let conversation = vec![
+        Message::new(
+            Role::User,
+            vec![
+                Part::Image(picture(64, 48, false)),
+                Part::Text(DETAILS.to_owned()),
+            ],
+        )
+        .unwrap(),
+        Message::new(Role::Assistant, vec![Part::ToolCall(call)]).unwrap(),
+        Message::new(Role::User, vec![Part::ToolResult(result)]).unwrap(),
+    ];
+    let crop = ToolDefinition::new(
+        "crop",
+        "Crops the picture.",
+        serde_json::json!({"type": "object", "properties": {}}),
+    )
+    .unwrap();
+    JudgeRequest::new(
+        "Judge.",
+        conversation,
+        vec![crop],
+        Controls::new(64).unwrap(),
+    )
+    .unwrap()
+}
+
+/// What a judge's own serializer hands its sender for [`with_crops`], each piece as the
+/// gate is handed it, through a recording sender: nothing leaves.
+pub(crate) fn recorded(messages: Service) -> Vec<whizbang_core::egress::Piece> {
+    let recording = Arc::new(Recording::default());
+    let judge = Arc::new(Through {
+        messages,
+        sender: recording.clone(),
+    });
+    let fault = JudgeHandle::new(judge, Cancellation::new())
+        .send(&with_crops())
+        .unwrap_err();
+    assert_eq!(fault.stage(), Stage::NotSent, "{fault:?}");
+    let kept = recording.kept();
+    assert_eq!(kept.len(), 1, "one request");
+    kept.into_iter().next().unwrap()
+}
+
+/// That a judge's sending contract states exactly the classes of the pieces its
+/// serializer writes for [`with_crops`], and each part apart: the opening picture
+/// `source_images`, the crop a tool returned and the result's text `evidence`, the
+/// details in the opening turn `prompts`.
+pub(crate) fn sends_states_the_pieces(
+    messages: Service,
+    sends: fn(
+        whizbang_core::contract::Capability,
+        whizbang_core::egress::Shape,
+    ) -> whizbang_core::egress::Classes,
+) {
+    use whizbang_core::egress::{Classes, DataClass, Shape};
+    let pieces = recorded(messages);
+    let class_of_words = |words: &str| {
+        let found: Vec<Option<DataClass>> = pieces
+            .iter()
+            .filter(|piece| !piece.is_picture())
+            .filter(|piece| String::from_utf8_lossy(piece.bytes()).contains(words))
+            .map(|piece| piece.class())
+            .collect();
+        assert_eq!(found.len(), 1, "{words}: {found:?}");
+        found[0]
+    };
+    assert_eq!(class_of_words(DETAILS), Some(DataClass::Prompts));
+    assert_eq!(class_of_words(RESULT_TEXT), Some(DataClass::Evidence));
+    let pictures: Vec<((u32, u32), Option<DataClass>)> = pieces
+        .iter()
+        .filter(|piece| piece.is_picture())
+        .map(|piece| (super::body::size_of(piece.bytes()), piece.class()))
+        .collect();
+    assert_eq!(
+        pictures,
+        [
+            ((64, 48), Some(DataClass::SourceImages)),
+            ((20, 16), Some(DataClass::Evidence)),
+        ]
+    );
+    // Every piece states a class, and the contract states their union, no more.
+    let union = pieces.iter().fold(Classes::none(), |union, piece| {
+        union.with(piece.class().expect("every piece states its class"))
+    });
+    let shape = Shape::new().with_prompt().with_pictures(1).with_tools();
+    let capability = whizbang_core::contract::Capability::Judge;
+    assert_eq!(sends(capability, shape), union);
+    assert_eq!(
+        union,
+        Classes::of(&[
+            DataClass::SourceImages,
+            DataClass::Prompts,
+            DataClass::Evidence
+        ])
+    );
+}
