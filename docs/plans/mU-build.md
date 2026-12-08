@@ -405,7 +405,7 @@ and that each retired row's assertions are all kept.
 **Goal.** The new tree is served by the host itself, same origin, in a debug build only; a
 release build cannot have it. Exactly as settled in "The page-dir switch" above.
 
-- [ ] Done when: the eight `play_page_dir::*` tests, `scripts/tests/test-release-absent.sh`,
+- [x] Done when: the eight `play_page_dir::*` tests, `scripts/tests/test-release-absent.sh`,
   `test-release-workflows.sh` and `test-prerelease-local.sh` pass; `scripts/package.sh`,
   `scripts/prerelease-local.sh` and `just smoke` run `scripts/release-absent.sh` on their
   binary; ADR 0041 ("Who may call", and the line that includes `docs/adr/0041/`) and ADR

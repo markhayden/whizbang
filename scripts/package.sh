@@ -47,6 +47,9 @@
 # a file git does not track is not looked for, and a binary given with `--binary` is
 # taken as it is.
 #
+# A binary this script built itself is then held to the absence of the page-dir switch,
+# which only a debug build may have, by scripts/release-absent.sh (plan mU, task B1a).
+#
 # Two reads of the binary's own bytes follow, whoever built it (plan m4, "Owed after R1",
 # items 1 and 2). It must not hold the path of this checkout, of cargo's home or of the
 # home folder of whoever packages: scripts/release-build.sh has the compiler write the
@@ -157,6 +160,13 @@ if [ "$target" = x86_64-unknown-linux-gnu ]; then
   elif [ "$built" = 1 ]; then
     die "the binary built here is no ELF file, and its needs of the machine could not be read"
   fi
+fi
+# The switch of a debug build, `play --page-dir`, is not in a binary this script built, and
+# its host refuses another site's Origin and a call without the token (plan mU, task B1a;
+# scripts/release-absent.sh). A stand-in given with `--binary` is not asked, as it is not
+# read for its needs above: it is no build.
+if [ "$built" = 1 ]; then
+  scripts/release-absent.sh "$binary" || die "the binary built here failed the check that the page-dir switch is absent from it"
 fi
 
 tmp=$(mktemp -d)

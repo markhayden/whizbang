@@ -50,11 +50,31 @@ pub struct Args {
     #[arg(long, value_name = "SECONDS", default_value_t = 3600,
           value_parser = clap::value_parser!(u64).range(1..=604_800))]
     run_limit_s: u64,
+    /// Serve the page from this directory, given by its absolute path, instead of the
+    /// page this binary holds: for working on the interface (`vite build --watch`).
+    /// Only a debug build with the feature `page-dir` has it (plan mU, task B1a).
+    #[cfg(all(debug_assertions, feature = "page-dir"))]
+    #[arg(long, value_name = "DIR")]
+    page_dir: Option<std::path::PathBuf>,
 }
 
 /// Serves the playground until it is told to stop: what to print then, or the
 /// complaint.
 pub fn run(args: &Args, platform: Platform) -> Result<String, String> {
+    // The page from a directory, in a debug build alone: opened first, so that a directory
+    // that cannot serve it refuses the start before anything else is done (plan mU, B1a).
+    #[cfg(all(debug_assertions, feature = "page-dir"))]
+    let page_dir = match &args.page_dir {
+        Some(dir) => {
+            let page = whizbang_serve::play::page_dir::PageDir::open(dir)?;
+            eprintln!(
+                "whizbang play: a debug build: the page comes from the directory {}, not from this binary",
+                dir.display()
+            );
+            Some(Arc::new(page))
+        }
+        None => None,
+    };
     let root = args.at.root();
     // A host that already serves this store is opened, not refused.
     if let Some(hosting) = playing::read_hosting(root)
@@ -97,6 +117,10 @@ pub fn run(args: &Args, platform: Platform) -> Result<String, String> {
     let mut settings = Settings::new(root.to_path_buf());
     settings.port = args.port;
     settings.run_limit = Duration::from_secs(args.run_limit_s);
+    #[cfg(all(debug_assertions, feature = "page-dir"))]
+    {
+        settings.page_dir = page_dir;
+    }
     let host = match Host::start(Arc::new(executor), play, settings, token.clone()) {
         Ok(host) => host,
         Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => {

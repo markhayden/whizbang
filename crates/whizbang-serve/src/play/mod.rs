@@ -8,6 +8,8 @@
 //! - [`saved`]: saved-run comparisons, saved examples and Home's library (plan m7, U1).
 //! - [`bundles`]: bundles, a chain's steps and the replay of a run (plan m7, U2).
 //! - [`assets`]: the interface's files, embedded.
+//! - `page_dir`: in a debug build with the feature `page-dir` alone, the interface's files
+//!   read from one directory instead (plan mU, task B1a).
 //! - [`threads`]: the host's counted spawner.
 //! - [`Host`]: the listener, its workers, the runs it started, and stopping.
 //!
@@ -31,6 +33,8 @@ pub mod guard;
 pub mod history;
 pub mod http;
 pub mod models;
+#[cfg(all(debug_assertions, feature = "page-dir"))]
+pub mod page_dir;
 pub mod records;
 pub mod result;
 pub mod routes;
@@ -254,6 +258,10 @@ pub struct Settings {
     /// How often the keeper looks at the runs and the grace.
     pub look: Duration,
     pub deadlines: Deadlines,
+    /// Where the page comes from: none, the embedded list (`assets`); or one directory,
+    /// in a debug build with the feature `page-dir` alone (plan mU, task B1a).
+    #[cfg(all(debug_assertions, feature = "page-dir"))]
+    pub page_dir: Option<Arc<page_dir::PageDir>>,
 }
 
 impl Settings {
@@ -268,6 +276,8 @@ impl Settings {
             preparation_age: PREPARATION_AGE,
             look: Duration::from_millis(50),
             deadlines: Deadlines::default(),
+            #[cfg(all(debug_assertions, feature = "page-dir"))]
+            page_dir: None,
         }
     }
 }

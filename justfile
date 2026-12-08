@@ -136,12 +136,14 @@ test-scripts-slow:
     WHIZBANG_SLOW_TESTS=1 scripts/tests/run.sh
 
 # A smoke of the release binary: build it as a release is built (scripts/release-build.sh,
-# which `package` uses too), run `describe` in each form, and require success.
+# which `package` uses too), run `describe` in each form, and require success; then hold
+# it to the absence of the debug build's page-dir switch (scripts/release-absent.sh).
 smoke:
     scripts/release-build.sh
     target/release/whizbang describe
     target/release/whizbang describe --json > /dev/null
     target/release/whizbang describe --json --pretty > /dev/null
+    scripts/release-absent.sh target/release/whizbang
 
 # The release archive of this machine's target, and its line of SHA256SUMS, in
 # target/package: the binary built as `smoke` builds it, LICENSE, the licences of the

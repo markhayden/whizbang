@@ -29,8 +29,9 @@ for target in aarch64-apple-darwin x86_64-unknown-linux-gnu; do
     fail "$target: the list holds no crate of the workspace"
   fi
   # What only the tests' build holds is not in the binary: the validator behind the
-  # feature `baseline-replay` (ADR 0034), a build script's compiler driver, the test kit.
-  for crate in jsonschema cc; do
+  # feature `baseline-replay` (ADR 0034), a build script's compiler driver, the test kit;
+  # and `rustix`, which only the debug build's feature `page-dir` brings (plan mU, B1a).
+  for crate in jsonschema cc rustix; do
     if cut -f 1 "$tmp/list-$target" | grep -x -F "$crate" >/dev/null; then
       fail "$target: $crate is not built into the released binary, and is on the list"
     fi

@@ -7,7 +7,9 @@ plan m7, N1's pass by hand (2026-11-25): a draft left as it is makes the call it
 from (`job_of` from an example or a bundle's step, and `kept`), and a field's library is
 Home's; and by milestone E's finding O1-24 (2026-12-01): a run's diagnostics, one by its
 name, and the record's diagnostics, measurements and evidence picture; and by its finding
-O1-31 (2026-12-01): a mask drawn over the image it lies on, and the record's `on` of a mask.
+O1-31 (2026-12-01): a mask drawn over the image it lies on, and the record's `on` of a mask;
+and by plan mU, task B1a (2026-12-08): the static files from one directory in a debug build
+alone, and the rows milestone U's tasks add, each in a file of its own.
 Date: 2026-11-21
 Spec: sections 1, 3, 7 and 10; plan m5 (`docs/plans/m5-the-playground.md`), task H1;
 ADR 0008, ADR 0015, ADR 0031
@@ -67,7 +69,11 @@ taken from another site.
 
 A refusal names the check and nothing the request held. Static files (the interface) are
 served to any request that passes the Host check: they are the binary's own public code, and
-everything of the person's store is under `/api/`. No response carries a header that allows
+everything of the person's store is under `/api/`. In a debug build with the feature
+`page-dir`, and only there, `--page-dir <DIR>` serves them from one directory instead, read
+through a handle the host holds and never through a symbolic link, under the same headers;
+the guard is the same, and a release build has neither the option nor its code (ADR 0043,
+"The page from a directory, in a debug build alone"; plan mU, task B1a). No response carries a header that allows
 another origin. Every response carries `Cache-Control: no-store`, `X-Content-Type-Options:
 nosniff`, `Referrer-Policy: no-referrer` and `Cross-Origin-Resource-Policy: same-origin`; the
 page carries the content security policy of the plan ("The playground API").
@@ -202,6 +208,10 @@ a module of its own, whose table `play/routes.rs` lists by one line (`TABLES`).
 | `GET /api/bundles`, `GET /api/bundles/{digest}`, `DELETE /api/bundles/{digest}` | The bundles the store holds; one, as the import answers it; one let go of, then a prune, what a run, an example, an import or another bundle names staying | m7 U2 |
 | `POST /api/bundles/{digest}/steps/{n}/open` | The draft of a chain's step, as Run again gives one, from the new run of each earlier step (`runs`, each held to be that step's run of this bundle by its record's `replayed`, 422 otherwise): each input the bundle carries given the store's ordinary name as an import, each linked input bound to the new run's output at the link's port and place beside the identity recorded; a link that finds no output, or two, answers where the chain stops and why; a check's `job_of` names the bundle and the step, so its draft left as it is makes the call recorded. It starts nothing | m7 U2, N1's pass (`job_of`) |
 | `POST /api/runs/{id}/replay`, `GET /api/runs/{id}/replay` | A replay of a run (`live`, a `request_id`, and for a live one the `handle` of the preparation whose cost the page showed, 409 without one the host keeps, and refused, 422, when its own preparation may spend more than that one's bound): looked up by its id first, then started by `Executor::start_replay` on the host's one executor with the host's signal and stated time, holding a place among the four, so it is polled, stopped and counted as any run it starts; the engine's refusal, 422, in its words. A replayed run's report once it has ended (`replaying::report_of`), every text escaped: 409 before, 422 for a run that is not a replay | m7 U2 |
+
+**Routes added by milestone U.** Each task of plan mU that adds routes writes its rows in a
+file of its own, `docs/adr/0041/<task>.md`, in the columns of the table above; those rows are
+part of this table, and task S folds them into it.
 
 No route takes a file path: a run is named by its id, a bundle by its digest, and a bundle's
 file goes to the host as its bytes.
