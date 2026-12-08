@@ -113,3 +113,52 @@ export const MEASURE_NAMES: Readonly<Record<string, string>> = {
  * - The tone step is shown as dL, with dchroma and dhue under it.
  */
 export const PRODUCT_NAME = "whizbang";
+
+/**
+ * The words of the shell and of the states every page has (plan mU, task B1c), as the
+ * frames draw them: the top bar of every frame, the panels (v0.3 board, G), and D4's
+ * lost connection and not connected. A sentence that holds a number is a function of it.
+ */
+export const COPY = {
+  search: "Search",
+  history: "History",
+  more: "More",
+  leftPanel: "Left panel",
+  rightPanel: "Right panel",
+  dragPanel: "Drag to resize · double-click to reset",
+  spend: {
+    of: (allowance: string) => `of ${allowance}`,
+    atLeast: (amount: string) => `at least ${amount}`,
+    none: "no allowance",
+    counted: "Counted",
+    charged: "Charged",
+    held: "Held",
+    unresolved: "Unresolved",
+    unresolvedNote: "beside, not added",
+  },
+  reach: {
+    asking: "connecting",
+    ready: "ready",
+    offline: "not reachable",
+    refused: "not connected",
+    store: (path: string) => `store ${path}`,
+    version: (version: string) => `whizbang ${version}`,
+  },
+  offline: {
+    said: (seconds: number) => `Can't reach whizbang on this Mac. Trying again in ${seconds} s. Runs already started keep going.`,
+    trying: "Can't reach whizbang on this Mac. Trying again now. Runs already started keep going.",
+    ask: ["is ", "whizbang play", " still running?"] as const,
+    tryNow: "Try now",
+  },
+  notConnected: {
+    title: "This page isn't connected to whizbang",
+    said: "Open it from the link whizbang play printed in your terminal. If you closed that terminal, start it again:",
+    command: "whizbang play",
+    note: "Each start makes a new key, so a tab from an earlier start stops working. Nothing is lost: every run is kept in the store and listed in History.",
+    details: "Details",
+  },
+  loadingSlow: "shown after 3 s",
+  /** The marks and the words of a row's state that sit beside the badges (C1.0, 1). */
+  marks: { draft: "DRAFT", unverified: "UNVERIFIED", experimental: "EXPERIMENTAL", approved: "APPROVED", keyWorks: "KEY WORKS" },
+  infoTitle: (term: string) => `What "${term}" means`,
+} as const;

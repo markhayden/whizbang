@@ -75,7 +75,7 @@ restore
 
 # The new tree.
 expect_pass "the new tree as it is" next
-grep -q -F "the type check, the tokens and the unit tests of ui-next/ pass, and it builds" "$tmp/out" || { cat "$tmp/out"; fail "says what passed in the new tree"; }
+grep -q -F "the type check and the tokens of ui-next/ pass, it builds, and its unit tests pass" "$tmp/out" || { cat "$tmp/out"; fail "says what passed in the new tree"; }
 [ -s "$copy/target/ui-next/unit-seconds" ] && [ -s "$copy/target/ui-next/unit-junit.xml" ] && [ "$(cat "$copy/target/ui-check-ran")" = next ] ||
   fail "leaves the new tree's seconds, results and marker for scripts/timing.sh"
 [ ! -e "$copy/target/ui/unit-seconds" ] || fail "a check removes what an earlier one left of another tree"

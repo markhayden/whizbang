@@ -1,0 +1,10 @@
+{
+  "about": "Colours the frames draw as a token of tokens/paper.json at an alpha of its own (a badge's wash, a card's hairline edge). Each is the token's value in each theme with the alpha appended, as two hexadecimal digits; scripts/tokens.mjs writes them beside the export's.",
+  "derived": [
+    { "name": "--color-pass-wash", "from": "--color-pass", "alpha": "29", "description": "The fill of a green badge: DONE, HELD, APPROVED, KEY WORKS." },
+    { "name": "--color-volt-wash", "from": "--color-volt", "alpha": "24", "description": "The fill of MEASURED, and of a rail's current mark." },
+    { "name": "--color-unsure-wash", "from": "--color-unsure", "alpha": "29", "description": "The fill of NOT SURE." },
+    { "name": "--color-edge", "from": "--color-ink", "alpha": "0F", "description": "The hairline edge of a card or a callout." },
+    { "name": "--color-brass-edge", "from": "--color-brass", "alpha": "59", "description": "The edge of the lost-connection band and of its button." }
+  ]
+}

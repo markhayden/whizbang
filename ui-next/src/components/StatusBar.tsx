@@ -1,0 +1,32 @@
+// The status bar at the foot of Home (frame D3.1): whether the host answers, the store, each
+// backend's readiness, and the version. It is the page's one status, which a reader that
+// does not see the page is told of as it changes.
+import { COPY } from "../copy/glossary";
+
+export type Reach = "asking" | "ready" | "offline" | "refused";
+
+export interface StatusBarProps {
+  reach: Reach;
+  store?: string;
+  backends?: Array<{ name: string; ready: boolean }>;
+  version?: string;
+}
+
+export function StatusBar({ reach, store, backends = [], version }: StatusBarProps) {
+  const dot = (ready: boolean) => <span class={ready ? "status-bar__dot status-bar__dot--ready" : "status-bar__dot"}>●</span>;
+  return (
+    <footer class="status-bar">
+      <span class="status-bar__left" role="status">
+        {dot(reach === "ready")} {COPY.reach[reach]}
+        {store ? ` · ${COPY.reach.store(store)}` : ""}
+        {backends.map((backend) => (
+          <span key={backend.name}>
+            {" · "}
+            {backend.name} {dot(backend.ready)}
+          </span>
+        ))}
+      </span>
+      {version ? <span class="status-bar__version">{COPY.reach.version(version)}</span> : null}
+    </footer>
+  );
+}
