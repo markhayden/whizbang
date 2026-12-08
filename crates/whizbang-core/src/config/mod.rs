@@ -19,7 +19,11 @@
 //! [`Files`] is the source an executor asks: it reads both files on each ask and
 //! answers a snapshot of them, with the cap, the policy and the settings the config
 //! gives, or a refusal in fixed words.
+//!
+//! [`edit`] changes one recipient's approval in the file, under a lock its readers
+//! share (plan mU, task B0b).
 
+pub mod edit;
 mod env;
 mod kinds;
 mod offers;
@@ -43,7 +47,7 @@ pub use kinds::{
     KIND_SENTENCE_LIMIT, KIND_SENTENCE_WITHHELD, KINDS_LIMIT, Kind, KindNotRegistered, KindRefused,
     Kinds, Table,
 };
-pub use offers::{NotReady, Offers, Unanswered};
+pub use offers::{NotReady, Offers, Sender, Unanswered};
 pub use refused::{ConfigRefused, KEY_SHOWN_LIMIT};
 pub use settings::SettingsRefused;
 pub use source::Files;

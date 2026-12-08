@@ -731,6 +731,18 @@ impl Over {
         self
     }
 
+    /// The config file this reads, when one is named: what the playground's approve
+    /// and revoke change (plan mU, task B0b).
+    pub(crate) fn config_path(&self) -> Option<&Path> {
+        self.config.as_deref()
+    }
+
+    /// The secrets the command was told of: what its config is read with, beside the
+    /// env file's values.
+    pub(crate) fn told(&self) -> &Secrets {
+        &self.secrets
+    }
+
     /// The same, with the values of the variables a config names read from this env
     /// file (`--env-file`), or from none.
     pub fn env_file(mut self, env: Option<&Path>) -> Over {

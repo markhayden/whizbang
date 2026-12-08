@@ -155,6 +155,7 @@ const TABLES: &[&[Route]] = &[
     ROUTES,
     super::history::ROUTES,
     super::models::ROUTES,
+    super::egress::ROUTES,
     super::result::ROUTES,
     super::saved::ROUTES,
     super::bundles::ROUTES,

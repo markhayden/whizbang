@@ -257,6 +257,30 @@ the playground offers to approve the recipient. A local backend sends nothing an
 asked. A recipient is its origin, its account and its upstreams together: the same origin
 under another account, or with one more upstream, is another recipient.
 
+### Approving from the playground
+
+The playground lists each recipient the config names and each one a
+backend sends to, and approves or revokes one. A confirmation changes only the recipient
+it reviewed, chosen by its origin, whole account and upstreams, never by the account as it
+is shown: approving changes that recipient's `classes` line, and its `upstreams` line when
+its backend now forwards to more origins, or appends a table for it; revoking writes
+`classes = []`. Every other byte of the file, comments included, stays. A table written
+inline, in dotted keys or with a value over several lines is not changed: edit the file by
+hand. A change applies to runs started after it is saved; runs going finish under the
+config they started with.
+
+Before it saves, the playground moves the file as it was aside, to
+`<config>.replaced-<date and time>-<8 characters>` beside it, and says the name. It never
+deletes that file: remove it when you no longer want it. If another program saved the
+config while the dialog was open, nothing is saved and you are asked to review again; if
+the other program saved in the instant of the save, its file is put back or left where it
+is, and every file is kept and named. Programs that do not take the config's lock (an
+editor) are not kept out: an edit such a program writes through a file it opened before the
+save lands in the file moved aside, which is kept and named, and not in the new config; and
+a program that reads the config in the instant between the move and the new file finds no
+config and refuses, never allowing more. Beside the config is `<config>.lock`, the lock
+whizbang takes; it may be left there.
+
 ## Where models are kept
 
 ```toml

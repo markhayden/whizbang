@@ -17,13 +17,17 @@
 //! of its own; a filler, `cloud-fill`, and a judge,
 //! `cloud-judge`, each at an address of the reserved `.example` domain, which nothing
 //! contacts (the filler's key a made-up one, in an env file the fixture writes beside the
-//! store); and a judge whose key is named and not set, `keyless-judge`. The store's
+//! store); a judge whose key is named and not set, `keyless-judge`; and a filler whose
+//! recipient the config does not approve, `remote-fill`. The config also approves two
+//! accounts at one origin whose first four characters are alike, `acct-alpha-1` and
+//! `acct-alpha-2` (plan mU, task B0b, item 5). The store's
 //! allowance is set to ten dollars. Nothing a case does reaches a model or leaves the
 //! machine.
 //!
 //! **The script.** A request that carries `x-fixture-script: <words>` sets the kit's
 //! script before it is answered (`PlayKit::set`: `hold`, `hold-pictures`, `release`,
-//! `pass`, `fail`, `reset`); the real host refuses that header.
+//! `pass`, `fail`, `reset`; and `touch-config`, which appends a comment to the config, as
+//! another program's save would); the real host refuses that header.
 //!
 //! **Its models** (plan m5, task M1): the shipped catalogue and, beside it, the test kit's
 //! `pocket` (`whizbang_testkit::playmodels`), whose three small files a fake download
@@ -94,6 +98,8 @@ fn config_text() -> String {
          [backends.fill]\ndefault = \"cloud-fill\"\n\n\
          [backends.fill.cloud-fill]\nkind = \"{KIND}\"\nmodel = \"fill\"\n\
          url = \"https://fill.example.org/v1\"\nkey_env = \"PLAYKIT_FILL_KEY\"\n\n\
+         [backends.fill.remote-fill]\nkind = \"{KIND}\"\nmodel = \"remote-fill\"\n\
+         url = \"https://remote-fill.example.org/v1\"\n\n\
          [backends.judge]\ndefault = \"cloud-judge\"\n\n\
          [backends.judge.cloud-judge]\nkind = \"{KIND}\"\nmodel = \"judge\"\n\
          url = \"https://judge.example.org/v1\"\n\n\
@@ -106,7 +112,11 @@ fn config_text() -> String {
          [egress.recipients.judge]\norigin = \"https://judge.example.org\"\n\
          classes = [\"prompts\", \"source_images\", \"derived_images\", \"evidence\"]\n\n\
          [egress.recipients.keyless]\norigin = \"https://keyless.example.org\"\n\
-         classes = [\"prompts\", \"source_images\", \"derived_images\", \"evidence\"]\n"
+         classes = [\"prompts\", \"source_images\", \"derived_images\", \"evidence\"]\n\n\
+         [egress.recipients.alpha-1]\norigin = \"https://accounts.example.org\"\n\
+         account = \"acct-alpha-1\"\nclasses = []\n\n\
+         [egress.recipients.alpha-2]\norigin = \"https://accounts.example.org\"\n\
+         account = \"acct-alpha-2\"\nclasses = [\"prompts\"]\n"
     )
 }
 
@@ -150,6 +160,8 @@ struct Fixture {
     downloads: Arc<GatedDownloader>,
     models: PathBuf,
     held: std::sync::Mutex<Option<Hold>>,
+    /// The config the host reads, which `touch-config` changes under an open review.
+    config: PathBuf,
 }
 
 impl Fixture {
@@ -286,6 +298,16 @@ impl Play for Fixture {
                 Ok(())
             }
             "use-model" => self.use_model(),
+            // Another program's save: one more comment line, so the bytes a review
+            // was made of are no longer the file's (plan mU, task B0b, item 5).
+            "touch-config" => {
+                let mut file = std::fs::OpenOptions::new()
+                    .append(true)
+                    .open(&self.config)
+                    .map_err(|error| error.to_string())?;
+                file.write_all(b"# touched by another program\n")
+                    .map_err(|error| error.to_string())
+            }
             "let-model-go" => {
                 self.held
                     .lock()
@@ -311,6 +333,9 @@ impl Play for Fixture {
     }
     fn bundles(&self) -> Option<&dyn whizbang_serve::play::bundles::Bundles> {
         self.door.bundles()
+    }
+    fn egress(&self) -> Option<&dyn whizbang_serve::play::egress::Egress> {
+        self.door.egress()
     }
 }
 
@@ -487,6 +512,7 @@ fn host() {
         downloads,
         models: models.clone(),
         held: std::sync::Mutex::new(None),
+        config: config.clone(),
     });
     let token = Token::new().unwrap_or_else(|error| fail(&error.to_string()));
     let mut settings = Settings::new(store);

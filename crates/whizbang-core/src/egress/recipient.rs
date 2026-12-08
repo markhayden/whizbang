@@ -260,7 +260,7 @@ impl Account {
     }
 
     /// The account whole: for the egress module's own digests alone, never shown.
-    pub(super) fn whole(&self) -> &str {
+    pub(crate) fn whole(&self) -> &str {
         &self.name
     }
 

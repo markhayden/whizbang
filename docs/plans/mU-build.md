@@ -601,7 +601,7 @@ is saved (spec section 12, "Where pictures go").
    characters (`acct-alpha-1`, `acct-alpha-2`), all at `.example` addresses; and a script
    word that changes the config's bytes under an open review (`touch-config`).
 
-- [ ] Done when: `play_egress::approve_writes_only_the_reviewed_recipients_classes_and_keeps_every_other_byte`,
+- [x] Done when: `play_egress::approve_writes_only_the_reviewed_recipients_classes_and_keeps_every_other_byte`,
   `play_egress::approving_a_recipient_with_new_upstreams_replaces_its_entry_and_shows_both_lists`,
   `play_egress::two_accounts_sharing_their_first_four_characters_are_approved_and_revoked_apart`,
   `play_egress::a_review_id_is_served_once_expires_and_cannot_be_made_from_page_text`,

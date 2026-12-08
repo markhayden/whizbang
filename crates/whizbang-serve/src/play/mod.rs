@@ -29,6 +29,7 @@
 
 pub mod assets;
 pub mod bundles;
+pub mod egress;
 pub mod guard;
 pub mod history;
 pub mod http;
@@ -75,6 +76,10 @@ pub const DISPLAYS_LIMIT: usize = 2;
 pub const PREPARATIONS_LIMIT: usize = 64;
 /// How long the host keeps a preparation.
 pub const PREPARATION_AGE: Duration = Duration::from_secs(3600);
+
+/// How long a review of a recipient is kept under its id: ten minutes (plan mU, task
+/// B0b, item 1).
+pub const REVIEW_LIFE: Duration = Duration::from_secs(600);
 /// The stated time of a run, unless told otherwise.
 pub const RUN_LIMIT_DEFAULT: Duration = Duration::from_secs(3600);
 /// The grace of a quit: the stdio server's.
@@ -220,6 +225,11 @@ pub trait Play: Send + Sync {
     fn models(&self) -> Option<&dyn models::Models> {
         None
     }
+    /// Where pictures go: the config's recipients, and a person's approval or revoke of
+    /// one, saved to the config (plan mU, task B0b), when the door reads a config file.
+    fn egress(&self) -> Option<&dyn egress::Egress> {
+        None
+    }
     /// What answers saved-run comparisons, saved examples and Home's library (plan m7,
     /// task U1), when the door keeps a store.
     fn saved(&self) -> Option<&dyn saved::Saved> {
@@ -265,6 +275,8 @@ pub struct Settings {
     pub preparation_age: Duration,
     /// How often the keeper looks at the runs and the grace.
     pub look: Duration,
+    /// How long the host keeps a review of a recipient under its id (plan mU, task B0b).
+    pub review_life: Duration,
     pub deadlines: Deadlines,
     /// Where the page comes from: none, the embedded list (`assets`); or one directory,
     /// in a debug build with the feature `page-dir` alone (plan mU, task B1a).
@@ -283,6 +295,7 @@ impl Settings {
             calls: crate::CALLS_LIMIT,
             preparation_age: PREPARATION_AGE,
             look: Duration::from_millis(50),
+            review_life: REVIEW_LIFE,
             deadlines: Deadlines::default(),
             #[cfg(all(debug_assertions, feature = "page-dir"))]
             page_dir: None,
@@ -436,6 +449,8 @@ pub(crate) struct Shared {
     pub stopping: AtomicBool,
     /// Held while a bundle is read and imported: one at a time (plan m7, task U2).
     pub(crate) importing: Mutex<()>,
+    /// The reviews of recipients the host keeps under their ids (plan mU, task B0b).
+    pub(crate) reviews: egress::Reviews,
     state: Mutex<State>,
     changed: Condvar,
 }
@@ -660,6 +675,7 @@ impl Host {
             settings,
             stopping: AtomicBool::new(false),
             importing: Mutex::new(()),
+            reviews: egress::Reviews::default(),
             state: Mutex::new(State {
                 runs: Vec::new(),
                 next_place: 0,

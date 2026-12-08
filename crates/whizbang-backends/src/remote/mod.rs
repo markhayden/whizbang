@@ -377,8 +377,6 @@ impl Kind for RemoteKind {
         Ok(Made::Segment(Arc::new(remote)))
     }
 
-    /// The token, as `Bearer` and the token under `Authorization`, bound to the origin
-    /// of the front's url and to no other.
     /// Who a backend of this table would send to, read without its token (plan mU, task
     /// B0a): the origin of the front's url, which is https.
     fn recipient(&self, table: &Table<'_>) -> Option<Recipient> {
@@ -388,6 +386,8 @@ impl Kind for RemoteKind {
             .then(|| Recipient::new(address.origin().clone()))
     }
 
+    /// The token, as `Bearer` and the token under `Authorization`, bound to the origin
+    /// of the front's url and to no other.
     fn credential(&self, table: &Table<'_>) -> Result<Option<Credential>, KindRefused> {
         let read = self.read(table)?;
         let token = table.token().ok_or(KindRefused::Table(NO_TOKEN))?;
