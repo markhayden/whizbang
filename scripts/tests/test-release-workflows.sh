@@ -241,6 +241,34 @@ awk '/^          persist-credentials: false$/ && !done { done = 1; next } { prin
 expect_fail "a checkout that keeps its credential" "every checkout must leave no credential behind" check_prerelease "$tmp/kept"
 changed check_prerelease "$f" 's/^  candidate:$/  publish:/' "the jobs must be build, install and candidate"
 
+# --- The binary each builds or takes is held to the absence of the page-dir switch (plan
+# mU, task B1a): `just package`, which `build` runs, checks the binary it built before the
+# archive is written; `just smoke` checks the binary it built; and the local leg checks the
+# candidate's binary before anything is spent. The archive is written only after the check.
+check_absent() { # <package script> <justfile> <local leg>
+  local built
+  built=$(awk '/^if \[ "\$built" = 1 \]; then$/ { on = 1; next } on && /^fi$/ { exit } on' "$1")
+  grep -x -F '  scripts/release-absent.sh "$binary" || die "the binary built here failed the check that the page-dir switch is absent from it"' <<<"$built" >/dev/null ||
+    { echo "package: the binary it built must be held to the absence of the page-dir switch"; return 1; }
+  [ "$(grep -n -F 'scripts/release-absent.sh "$binary"' "$1" | cut -d: -f1)" -lt "$(grep -n -F 'tmp=$(mktemp -d)' "$1" | cut -d: -f1)" ] ||
+    { echo "package: the check comes before anything is archived"; return 1; }
+  awk '/^smoke:$/ { on = 1; next } on && /^[^ ]/ { exit } on' "$2" | grep -x -F '    scripts/release-absent.sh target/release/whizbang' >/dev/null ||
+    { echo "justfile: smoke must hold the release binary to the absence of the page-dir switch"; return 1; }
+  grep -x -F '"$scripts/release-absent.sh" "$binary" >"$work/absent" 2>&1 ||' "$3" >/dev/null &&
+    [ "$(grep -n -F '"$scripts/release-absent.sh" "$binary"' "$3" | cut -d: -f1)" -lt "$(grep -n -E '^called ' "$3" | head -n 1 | cut -d: -f1)" ] ||
+    { echo "prerelease-local: the candidate's binary must be held to the absence of the page-dir switch before anything runs"; return 1; }
+}
+expect_pass "the switch's absence" check_absent scripts/package.sh justfile scripts/prerelease-local.sh
+[ -x scripts/release-absent.sh ] || fail "scripts/release-absent.sh is run by package, smoke and the local leg, and must be there"
+sed '/^  scripts\/release-absent.sh "\$binary"/d' scripts/package.sh >"$tmp/package"
+expect_fail "package without the check" "the binary it built must be held" check_absent "$tmp/package" justfile scripts/prerelease-local.sh
+sed 's/^if \[ "\$built" = 1 \]; then$/if false; then/' scripts/package.sh >"$tmp/package"
+expect_fail "package with the check turned off" "the binary it built must be held" check_absent "$tmp/package" justfile scripts/prerelease-local.sh
+sed '/^    scripts\/release-absent.sh target\/release\/whizbang$/d' justfile >"$tmp/justfile"
+expect_fail "smoke without the check" "smoke must hold the release binary" check_absent scripts/package.sh "$tmp/justfile" scripts/prerelease-local.sh
+sed 's/^"\$scripts\/release-absent.sh" "\$binary"/: "$scripts\/release-absent.sh" "$binary"/' scripts/prerelease-local.sh >"$tmp/leg"
+expect_fail "the local leg without the check" "before anything runs" check_absent scripts/package.sh justfile "$tmp/leg"
+
 # --- release alone.
 f=$release
 after check_release "$f" '^    steps:$' '      - run: just package' "and nothing else"

@@ -28,7 +28,9 @@
 # 2. **The archive's acceptance.** Both archives and SHA256SUMS are downloaded from the
 #    candidate and held to their sums; the Mac's is unpacked into a temporary folder; the
 #    installed binary's digest is taken, and its `--version` must be the tag's base
-#    version and the tag's commit, or nothing more runs. Then, with that binary alone, in
+#    version and the tag's commit, or nothing more runs; nor unless it passes the
+#    candidate's `scripts/release-absent.sh`, which holds it to the absence of the debug
+#    build's page-dir switch (plan mU, task B1a). Then, with that binary alone, in
 #    a store made new for this leg and under a config written here that has no `[cache]`
 #    table, so that nothing is answered from earlier work: `whizbang setup --extra torch`
 #    and a probe of the pack's worker, first of all, **which replaces the pack in the
@@ -155,6 +157,12 @@ version_line=$(env -i "${cleared[@]}" "$binary" --version 2>/dev/null) || stop "
 [ "$version_line" = "whizbang $version (commit $commit)" ] ||
   stop "the installed binary says '$version_line', and the candidate is whizbang $version (commit $commit); nothing more was run"
 say "the installed binary is $version_line"
+# The switch of a debug build, `play --page-dir`, is not in the candidate's binary, and its
+# host refuses another site's Origin and a call without the token (plan mU, task B1a): the
+# candidate's own check, before anything is spent.
+"$scripts/release-absent.sh" "$binary" >"$work/absent" 2>&1 ||
+  { sed 's/^/    /' "$work/absent" >&2; stop "the installed binary failed the check that the page-dir switch is absent from it; nothing more was run"; }
+say "the installed binary has no page-dir switch, and its host refuses another site's Origin and a call without the token"
 
 # --- The archive's acceptance. The config: SAM 3 on the pack, fal, a judge of each
 # provider, and no `[cache]` table, so the decision cache is off.

@@ -36,7 +36,9 @@
 //! the default, takes a free port), `--stdin-quit` (quit when the standard input ends, so
 //! a test that dies leaves no host behind), `--third-kit` (a kit of fake actions,
 //! `tinker`, beside the build's: `SPEC.md` section 1's rule that a kit needs no change
-//! to a door).
+//! to a door), and, built with the feature `page-dir` (as `scripts/e2e.sh` builds it),
+//! `--page-dir <absolute folder>`: the page from that folder instead of the embedded one,
+//! as `whizbang play --page-dir` serves it in a debug build (plan mU, task B1a).
 
 /// The binary's own command line, parse and dispatch (`main.rs` and its commands), for the
 /// mode `cli` (plan m5, task W2, item 5). Its `main` is not called here.
@@ -387,6 +389,8 @@ fn host() {
     let mut port: u16 = 0;
     let mut stdin_quit = false;
     let mut third_kit = false;
+    #[cfg(all(debug_assertions, feature = "page-dir"))]
+    let mut page_dir: Option<PathBuf> = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -394,9 +398,19 @@ fn host() {
             "--port" => port = args.next().and_then(|p| p.parse().ok()).unwrap_or(0),
             "--stdin-quit" => stdin_quit = true,
             "--third-kit" => third_kit = true,
+            #[cfg(all(debug_assertions, feature = "page-dir"))]
+            "--page-dir" => page_dir = args.next().map(PathBuf::from),
             other => fail(&format!("unknown argument {other}")),
         }
     }
+    // The page from a folder, opened before anything else, so that one that cannot serve
+    // it refuses the start (plan mU, task B1a).
+    #[cfg(all(debug_assertions, feature = "page-dir"))]
+    let page_dir = page_dir.map(|dir| {
+        whizbang_serve::play::page_dir::PageDir::open(&dir)
+            .map(Arc::new)
+            .unwrap_or_else(|why| fail(&why))
+    });
     let config = config_path(&store);
     let env = env_path(&store);
     std::fs::write(&env, format!("PLAYKIT_FILL_KEY={}\n", made_up_key()))
@@ -477,6 +491,10 @@ fn host() {
     let token = Token::new().unwrap_or_else(|error| fail(&error.to_string()));
     let mut settings = Settings::new(store);
     settings.port = port;
+    #[cfg(all(debug_assertions, feature = "page-dir"))]
+    {
+        settings.page_dir = page_dir;
+    }
     let host = Host::start(Arc::new(executor), play, settings, token.clone())
         .unwrap_or_else(|error| fail(&format!("cannot listen: {error}")));
     let mut out = std::io::stdout();

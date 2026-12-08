@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Fails when the tests and the shipped binary would build serde_json with different features,
 # and, over the workspace, when the shipped binary would be built with the tests' feature
-# `fakes` on `whizbang`, `whizbang-backends` or `whizbang-core`.
+# `fakes` on `whizbang`, `whizbang-backends` or `whizbang-core`, or with the debug build's
+# feature `page-dir` on `whizbang` or `whizbang-serve`, or would link `rustix`.
 # Cargo turns on, for every crate of one build, each feature any crate of that build asks
 # for: so a feature one crate turns on reaches every crate of `just check`, clippy and CI's
 # tests, which build the whole workspace, and none of the binary `just smoke` builds
@@ -98,6 +99,18 @@ if [ "$computed" = 1 ]; then
     exit 1
   fi
   echo "features: ok (the binary links no jsonschema)"
+  # The page read from a directory is a debug build's, with the feature `page-dir`
+  # alone, and `rustix` comes only with it (plan mU, task B1a): neither is in the binary.
+  if grep -E '^whizbang(-serve)? v[^ ]+ .*[ ,]page-dir(,|$| )' "$tmp/crates" >/dev/null; then
+    echo "features: the binary (-p whizbang) is built with the feature page-dir, which only a debug build for the tests and the dev loop may turn on:" >&2
+    grep -E '^whizbang(-serve)? ' "$tmp/crates" | sort -u | sed 's/^/  /' >&2
+    exit 1
+  fi
+  if grep -E '^rustix v' "$tmp/crates" >/dev/null; then
+    echo "features: the binary (-p whizbang) links rustix, which only the feature page-dir may bring" >&2
+    exit 1
+  fi
+  echo "features: ok (the binary is built without the feature page-dir, and links no rustix)"
 fi
 done_ok=1
 exit 0

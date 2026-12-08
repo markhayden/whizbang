@@ -53,13 +53,19 @@ fakes = ["whizbang-backends/fakes"]
 # that they stay out of the shipped binary (ADR 0034): off by default, built with
 # `cargo build --release -p whizbang --features baseline-replay`; the tests turn it on below.
 baseline-replay = ["whizbang-squint/baseline-replay"]
+# `whizbang play --page-dir <DIR>` and the fixture host's: the page served from one
+# directory, in a debug build only (plan mU, task B1a; ADR 0043). Off by default; the
+# tests and `scripts/e2e.sh` turn it on, and a release build has neither the option nor
+# its code nor `rustix` (`scripts/release-absent.sh`).
+page-dir = ["whizbang-serve/page-dir"]
 
 [dev-dependencies]
 whizbang-testkit.workspace = true
 # Pictures to import, as a PNG and a JPEG, for the tests of `store import --picture`.
 image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg"] }
-# This crate itself, with the features `fakes` and `baseline-replay`, for its own tests.
-whizbang = { path = ".", features = ["fakes", "baseline-replay"] }
+# This crate itself, with the features `fakes`, `baseline-replay` and `page-dir`, for its
+# own tests.
+whizbang = { path = ".", features = ["fakes", "baseline-replay", "page-dir"] }
 
 [lints]
 workspace = true

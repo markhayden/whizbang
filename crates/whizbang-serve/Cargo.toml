@@ -19,6 +19,16 @@ serde = { workspace = true }
 # the version `ring` already brings into the shipped binary, so no crate is added to it.
 getrandom = "=0.2.17"
 whizbang-core = { workspace = true }
+# The page read from one directory instead of the embedded one, in a debug build only
+# (plan mU, task B1a; ADR 0043): brought by the feature `page-dir` alone.
+rustix = { workspace = true, optional = true }
+
+[features]
+# `--page-dir`: the playground's page served from one directory, for the dev loop and the
+# tests of the interface that is not embedded yet (plan mU, task B1a). Its code is built
+# only under `debug_assertions` as well, and no release build names the feature
+# (`scripts/release-build.sh`, `scripts/check-features.sh`, `scripts/release-absent.sh`).
+page-dir = ["dep:rustix"]
 
 [lints]
 workspace = true

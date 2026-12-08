@@ -6,7 +6,8 @@
 #                    print the table for a saved Playwright JSON report and run nothing
 #                    (scripts/tests/test-e2e.sh)
 #
-# It says which Google Chrome it found, builds the fixture host (`cargo build -p whizbang --example play_fixture`), then runs
+# It says which Google Chrome it found, builds the fixture host (`cargo build -p whizbang --example play_fixture
+# --features page-dir`: a debug build that takes `--page-dir`, plan mU, task B1a), then runs
 # Playwright's cases in ui/e2e/ against it, in the Google Chrome installed on the machine,
 # one worker, no retry, 30 seconds a case (ui/playwright.config.ts), under
 # scripts/thread-guard.sh. Then it reads the run's own JSON report, prints the seconds by
@@ -75,7 +76,7 @@ if [ -z "$report" ]; then
   esac
   [ -n "$chrome" ] && [ -x "$chrome" ] || die "Google Chrome is not installed where Playwright looks for it; the Chrome tier needs it"
   echo "e2e: $("$chrome" --version 2>/dev/null || echo "Google Chrome, version unknown")"
-  cargo build --quiet -p whizbang --example play_fixture || die "the fixture host did not build"
+  cargo build --quiet -p whizbang --example play_fixture --features page-dir || die "the fixture host did not build"
   fixture=$(cargo metadata --format-version 1 --no-deps | jq -r .target_directory)/debug/examples/play_fixture
   [ -x "$fixture" ] || die "no fixture host at $fixture"
   sharded=()

@@ -52,6 +52,7 @@ mod play_compare;
 mod play_examples;
 mod play_library;
 mod play_models;
+mod play_page_dir;
 mod play_replay;
 mod play_result;
 mod prepare;

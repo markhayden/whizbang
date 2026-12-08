@@ -1169,19 +1169,34 @@ fn location(shared: &Shared, guarded: &Guarded<'_>) -> Response {
     }
 }
 
-fn asset(_: &Shared, guarded: &Guarded<'_>) -> Response {
+fn asset(shared: &Shared, guarded: &Guarded<'_>) -> Response {
+    // In a debug build with the feature `page-dir`, a page directory the host was started
+    // with answers instead of the embedded list, under the same headers (plan mU, B1a).
+    #[cfg(all(debug_assertions, feature = "page-dir"))]
+    if let Some(dir) = &shared.settings.page_dir {
+        let path = guarded.head.path.strip_prefix('/').unwrap_or("/");
+        return match dir.read(path) {
+            Some((content_type, bytes)) => page_file(content_type, bytes),
+            None => Response::refused(404, "no such file"),
+        };
+    }
+    #[cfg(not(all(debug_assertions, feature = "page-dir")))]
+    let _ = shared;
     let path = guarded.head.path.trim_start_matches('/');
     let path = if path.is_empty() { assets::INDEX } else { path };
     match assets::find(path) {
-        Some((content_type, bytes)) => {
-            let response = Response::bytes(200, content_type, bytes.to_vec());
-            match content_type.starts_with("text/html") {
-                true => response
-                    .with("Content-Security-Policy", PAGE_POLICY)
-                    .with("X-Frame-Options", "DENY"),
-                false => response,
-            }
-        }
+        Some((content_type, bytes)) => page_file(content_type, bytes.to_vec()),
         None => Response::refused(404, "no such file"),
+    }
+}
+
+/// A file of the interface, answered: the page itself under its policy, framed by nothing.
+fn page_file(content_type: &'static str, bytes: Vec<u8>) -> Response {
+    let response = Response::bytes(200, content_type, bytes);
+    match content_type.starts_with("text/html") {
+        true => response
+            .with("Content-Security-Policy", PAGE_POLICY)
+            .with("X-Frame-Options", "DENY"),
+        false => response,
     }
 }

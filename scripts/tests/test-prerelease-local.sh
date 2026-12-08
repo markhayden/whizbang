@@ -45,6 +45,14 @@ mkdir -p target/nextest/model-tier
 [ ! -f "$fix/junit.xml" ] || cp "$fix/junit.xml" target/nextest/model-tier/junit.xml
 exit "\$(cat "$fix/tests-exit")"
 SH
+# The stand-in for the check that the page-dir switch is absent (plan mU, task B1a): it
+# writes down the binary it was given, and passes unless the case says otherwise.
+cat >"$origin/scripts/release-absent.sh" <<SH
+#!/bin/bash
+echo "release-absent \$*" >>"$fix/order"
+[ "\$(cat "$fix/absent-exit")" = 0 ] || { echo "release-absent: failed: whizbang play --help names page-dir" >&2; exit 1; }
+echo "release-absent: passed"
+SH
 chmod +x "$origin"/scripts/*.sh
 echo "target/" >"$origin/.gitignore"
 echo "tracked" >"$origin/tracked.txt"
@@ -210,6 +218,7 @@ reset() {
   echo good >"$fix/kind"
   echo none >"$fix/dirty"
   echo 0 >"$fix/tests-exit"
+  echo 0 >"$fix/absent-exit"
   echo "whizbang 0.1.0 (commit $commit)" >"$fix/version-line"
   cp "$fix/sums.kept" "$fix/candidate/SHA256SUMS"
   junit passed
@@ -255,6 +264,11 @@ if grep -r -F 'made-up-key' "$tmp/out" "$fix/commands" >/dev/null; then fail "th
 [ "$(sed -n '/^setup /,$p' "$fix/order" | sed -n '1,4p' | tr '\n' ';')" = "setup --extra;backends status;test-models list;test-models run;" ] ||
   { cat "$fix/order" >&2; fail "setup with the extra and its probe come before the model tests, which test the pack the candidate carries"; }
 grep -F "the pack in the models directory is being replaced by the one the candidate carries" "$tmp/passed-out" >/dev/null || { cat "$tmp/passed-out" >&2; fail "the leg says that it replaces the pack"; }
+# The binary is held to the absence of the page-dir switch first of all, by the
+# candidate's own script, before setup or anything that spends (plan mU, task B1a).
+sed -n '1p' "$fix/order" | grep -E '^release-absent /.+/bin/whizbang$' >/dev/null && [ "$(grep -c '^release-absent ' "$fix/order")" = 1 ] ||
+  { cat "$fix/order" >&2; fail "the installed binary is held to the absence of the page-dir switch, once, before anything else is run"; }
+grep -F "the installed binary has no page-dir switch" "$tmp/passed-out" >/dev/null || fail "the leg says the switch is absent"
 [ "$(sort -u "$fix/gh-pwd")" = "$(cd "$tmp/main" && pwd -P)" ] || fail "gh is asked from the leg's own repository, wherever the leg was started"
 grep -F "$tmp/main" "$fix/tests-ran" >/dev/null && fail "the model tests never run from the folder the leg was started in"
 # Every command that starts the pack ran under the three guards at 200, and no other did.
@@ -301,6 +315,12 @@ stopped "a binary of another commit" "nothing more was run"
 reset
 echo "whizbang 0.1.1 (commit $commit)" >"$fix/version-line"
 stopped "a binary of another version" "nothing more was run"
+# --- A binary that has the page-dir switch: the leg stops before anything runs or spends.
+reset
+echo 1 >"$fix/absent-exit"
+stopped "a binary with the page-dir switch" "the installed binary failed the check that the page-dir switch is absent from it; nothing more was run"
+grep -F "whizbang play --help names page-dir" "$tmp/out" >/dev/null || fail "a binary with the switch: the check's own words are shown"
+[ ! -e "$fix/commands" ] && [ ! -e "$fix/tests-ran" ] || fail "a binary with the page-dir switch: nothing was run"
 # --- A checkout whose HEAD is the tag's commit and which is not clean stops the leg
 # before anything is built, listed or downloaded.
 for how in tracked staged untracked; do
