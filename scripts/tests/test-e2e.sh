@@ -53,7 +53,21 @@ expect_pass "a shard's --limit" env -u WHIZBANG_E2E_LIMIT WHIZBANG_E2E_SHARD=1/2
 expect_fail "a shard that is not k/n" "must be <k>/<n>" env -u WHIZBANG_E2E_LIMIT WHIZBANG_E2E_SHARD=half "$e2e" --report "$tmp/ok.json"
 expect_fail "a shard past the last" "past the last" env -u WHIZBANG_E2E_LIMIT WHIZBANG_E2E_SHARD=3/2 "$e2e" --report "$tmp/ok.json"
 
+# Two trees, each report read once: a table each, their sum held to the one limit.
+report 1500 expected >"$tmp/old.json"
+report 100000 expected >"$tmp/next.json"
+expect_pass "two trees' reports" here "$e2e" --report "$tmp/old.json" --report "$tmp/next.json"
+[ "$(grep -c -E '^shell\.spec\.ts ' "$tmp/out")" = 2 ] || { cat "$tmp/out"; fail "a table for each tree"; }
+grep -q -F 'test time 103.000s over 6 cases, limit 240s' "$tmp/out" || { cat "$tmp/out"; fail "both trees summed, each once"; }
+report 120000 expected >"$tmp/next.json"
+expect_fail "two trees over the limit together" "test time 241.500s exceeds the limit of 240s" here "$e2e" --report "$tmp/shard-long.json" --report "$tmp/next.json"
+expect_fail "two trees in a shard over its 120 s together" "exceeds the limit of 120s" env -u WHIZBANG_E2E_LIMIT WHIZBANG_E2E_SHARD=1/2 "$e2e" --report "$tmp/old.json" --report "$tmp/next.json"
+report 1500 unexpected >"$tmp/next-failed.json"
+expect_fail "a failed case of the second tree" "a case failed (5 of 6 passed)" here "$e2e" --report "$tmp/old.json" --report "$tmp/next-failed.json"
+expect_fail "--old-all with a saved report" "usage" here "$e2e" --old-all --report "$tmp/old.json"
+
 echo '{ "suites": [] }' >"$tmp/empty.json"
+expect_fail "a tree whose report holds no case" "holds no case" here "$e2e" --report "$tmp/ok.json" --report "$tmp/empty.json"
 expect_fail "a report with no case" "holds no case" here "$e2e" --report "$tmp/empty.json"
 expect_fail "no report" "no report at" here "$e2e" --report "$tmp/absent.json"
 echo 'not json' >"$tmp/broken.json"
@@ -63,10 +77,75 @@ expect_fail "a report that cannot be read" "cannot be read" here "$e2e" --report
 # rules: Chrome as installed, one worker, no retry, 30 seconds a case, the JSON report
 # where the script reads it.
 grep -q -x -F '    scripts/e2e.sh' justfile || fail "justfile: e2e must run scripts/e2e.sh"
-config=ui/playwright.config.ts
+for config in ui/playwright.config.ts ui-next/playwright.config.ts; do
 for line in '  workers: 1,' '  retries: 0,' '  timeout: 30_000,' '    channel: "chrome",' \
   '  reporter: [["list"], ["json", { outputFile: "../target/e2e/report.json" }], ["html", { outputFolder: "../target/e2e/html", open: "never" }]],'; do
+  [ "$config" = ui/playwright.config.ts ] || line=${line//target\/e2e\//target/e2e/ui-next/}
   grep -q -x -F -e "$line" "$config" || fail "$config must hold: $line"
 done
+done
+
+# The retirements (plan mU, "How new tests stay inside the budgets"): owners.tsv names every
+# old case and every old unit group exactly once, each given to tasks of the plan; every
+# line of every task's file names an old case or group that is there, a replacement that is
+# there in the new tree, and a task owners.tsv gives it to.
+owners=scripts/e2e-retired/owners.tsv
+[ -f "$owners" ] || fail "$owners is missing"
+rows() { grep -v -e '^#' -e '^[[:space:]]*$' "$1" || true; }
+# The old tree as it is: each case, file and title; each unit group, file and describe.
+for file in ui/e2e/*.spec.ts; do
+  sed -n 's/^ *test("\([^"]*\)".*$/\1/p' "$file" | while IFS= read -r title; do printf 'case\t%s\t%s\n' "$file" "$title"; done
+done >"$tmp/old-cases"
+[ "$(wc -l <"$tmp/old-cases" | tr -d ' ')" = 62 ] || fail "the old tree has 62 cases, found $(wc -l <"$tmp/old-cases" | tr -d ' ')"
+find ui/src -name '*.test.ts' -o -name '*.test.tsx' | sort | while IFS= read -r file; do
+  sed -n 's/^describe("\([^"]*\)".*$/\1/p' "$file" | while IFS= read -r title; do printf 'unit\t%s\t%s\n' "$file" "$title"; done
+done >"$tmp/old-units"
+cat "$tmp/old-cases" "$tmp/old-units" | sort >"$tmp/old"
+rows "$owners" | cut -f 1-3 | sort >"$tmp/owned"
+cmp -s "$tmp/old" "$tmp/owned" ||
+  { diff "$tmp/old" "$tmp/owned" >&2 || true; fail "$owners must name every old case and unit group exactly once (< the old tree, > $owners)"; }
+[ -z "$(cut -f 3 "$tmp/old-units" | sort | uniq -d)" ] || fail "an old unit group's title is in two files; scripts/ui.sh leaves groups out by title"
+tasks='b1a b1b b1c b0a b0b b0c b0d b0e b0f h1 h2 b2a b2b b3 b4a b4b b5a b5b b6 b7 b8 b9a b9b s'
+rows "$owners" | while IFS=$'\t' read -r kind file title owned; do
+  [ -n "$owned" ] || fail "$owners: no task for $file · $title"
+  for task in ${owned//,/ }; do
+    case " $tasks " in *" $task "*) ;; *) fail "$owners: $task, for $file · $title, is no task of plan mU" ;; esac
+  done
+done
+# held <task file>: each line's old case or group is there and is the task's, and its
+# replacement is there in the new tree.
+held() {
+  local file=$1 task
+  task=$(basename "$file" .tsv)
+  rows "$file" | while IFS=$'\t' read -r old title new replacement; do
+    [ -n "$replacement" ] || { echo "$file: a line is not an old file, its title, a new file and its title: $old · $title"; return 1; }
+    owned=$(awk -F '\t' -v f="$old" -v t="$title" '$2 == f && $3 == t { print $4 }' "$owners")
+    [ -n "$owned" ] || { echo "$file: $old · $title is no old case or unit group of $owners"; return 1; }
+    case ",$owned," in *",$task,"*) ;; *) echo "$file: $old · $title is given to $owned, not $task"; return 1 ;; esac
+    case "$old" in
+      ui/e2e/*) case "$new" in ui-next/e2e/*.spec.ts) ;; *) echo "$file: an old case's replacement is a case of ui-next/e2e/: $new"; return 1 ;; esac
+        grep -F -e "test(\"$replacement\"" "$new" >/dev/null 2>&1 || { echo "$file: no case \"$replacement\" in $new"; return 1; } ;;
+      ui/src/*) case "$new" in ui-next/src/*.test.ts | ui-next/src/*.test.tsx) ;; *) echo "$file: an old group's replacement is a test file of ui-next/src/: $new"; return 1 ;; esac
+        grep -F -e "describe(\"$replacement\"" "$new" >/dev/null 2>&1 || { echo "$file: no group \"$replacement\" in $new"; return 1; } ;;
+      *) echo "$file: $old is not of ui/e2e/ or ui/src/"; return 1 ;;
+    esac
+  done
+}
+for file in scripts/e2e-retired/*.tsv; do
+  [ "$file" != "$owners" ] || continue
+  out=$(held "$file") || fail "$out"
+done
+[ "$(rows scripts/e2e-retired/b1b.tsv | cut -f 1 | grep -c '^ui/e2e/')" = 5 ] || fail "b1b.tsv retires the five cases of the guard and the token"
+# A line that is wrong in each way is found.
+mkdir -p "$tmp/retired"
+bad() { printf '%s\n' "$2" >"$tmp/retired/$1.tsv"; out=$(held "$tmp/retired/$1.tsv") && fail "a bad line passed: $2"; printf '%s\n' "$out"; }
+bad b1b $'ui/e2e/home.spec.ts\tno such case\tui-next/e2e/home.spec.ts\tthe page loads nothing from any origin but its host' | grep -F 'is no old case' >/dev/null ||
+  fail "an old case that is not there is found"
+bad b3 $'ui/e2e/home.spec.ts\tthe page loads nothing from any origin but its host\tui-next/e2e/home.spec.ts\tthe page loads nothing from any origin but its host' | grep -F 'not b3' >/dev/null ||
+  fail "a case retired by a task that does not own it is found"
+bad b1b $'ui/e2e/home.spec.ts\tthe page loads nothing from any origin but its host\tui-next/e2e/home.spec.ts\tno such replacement' | grep -F 'no case "no such replacement"' >/dev/null ||
+  fail "a replacement that is not there is found"
+bad b1b $'ui/src/format.test.ts\tformat\tui-next/src/format.test.ts\tno such group' | grep -F 'no group' >/dev/null ||
+  fail "a replacement group that is not there is found"
 
 finished

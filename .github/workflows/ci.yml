@@ -50,13 +50,17 @@ jobs:
           fallback: none
           tool: just@1.59.0,cargo-nextest@0.9.148,cargo-deny@0.20.2,uv@0.12.23
       # Node, at the version scripts/tool-versions.txt pins, for the playground's interface
-      # (ui/, plan m5, task U1; ADR 0043). Pinned to a commit (v7.1.0). npm's cache is keyed
-      # by ui/package-lock.json; scripts/ui.sh installs the packages from it with `npm ci`.
+      # (ui/, plan m5, task U1; ADR 0043), and for the new one beside it until milestone U's
+      # switch-over (ui-next/, plan mU, task B1b). Pinned to a commit (v7.1.0). npm's cache is
+      # keyed by both trees' package-lock.json; scripts/ui.sh installs each tree's packages
+      # from its own with `npm ci`.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 26.13.1
           cache: npm
-          cache-dependency-path: ui/package-lock.json
+          cache-dependency-path: |
+            ui/package-lock.json
+            ui-next/package-lock.json
       # The Python the pack pins (pack/.python-version), for `just test-pack`. From GitHub's
       # releases only: without the mirror, uv tries its maker's own host first. When the
       # cache above already holds it, nothing is downloaded. The folder it is installed in
@@ -138,13 +142,17 @@ jobs:
           fallback: none
           tool: just@1.59.0,cargo-nextest@0.9.148,cargo-deny@0.20.2,uv@0.12.23
       # Node, at the version scripts/tool-versions.txt pins, for the playground's interface
-      # (ui/, plan m5, task U1; ADR 0043). Pinned to a commit (v7.1.0). npm's cache is keyed
-      # by ui/package-lock.json; scripts/ui.sh installs the packages from it with `npm ci`.
+      # (ui/, plan m5, task U1; ADR 0043), and for the new one beside it until milestone U's
+      # switch-over (ui-next/, plan mU, task B1b). Pinned to a commit (v7.1.0). npm's cache is
+      # keyed by both trees' package-lock.json; scripts/ui.sh installs each tree's packages
+      # from its own with `npm ci`.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 26.13.1
           cache: npm
-          cache-dependency-path: ui/package-lock.json
+          cache-dependency-path: |
+            ui/package-lock.json
+            ui-next/package-lock.json
       # The Python the pack pins, as `check` installs it: the set builder's script test
       # (scripts/tests/test-sets.sh) runs on it. From GitHub's releases only; when the cache
       # above already holds it, nothing is downloaded.
@@ -210,8 +218,10 @@ jobs:
         run: just ci-release
 
   # The Chrome tier (plan m5, "Where the Chrome tier runs"; task U1): the fixture host
-  # built, then Playwright's cases in ui/e2e/ against it, in the Google Chrome each hosted
-  # image carries, held to 240 seconds of test time (`just e2e`, scripts/e2e.sh). In jobs
+  # built, then Playwright's cases in ui/e2e/ against it, and until milestone U's switch-over
+  # the new tree's in ui-next/e2e/ after them (plan mU, task B1b), in the Google Chrome each
+  # hosted image carries, the two trees together held to 240 seconds of test time (`just
+  # e2e`, scripts/e2e.sh). In jobs
   # of their own beside the others, so the fast tier's 300 seconds are untouched. Set up
   # as `check` is, with Node. When a case fails, the report is kept for two weeks. The cases
   # are split in two shards on each runner (WHIZBANG_E2E_SHARD, Playwright's --shard), each
@@ -256,13 +266,17 @@ jobs:
           fallback: none
           tool: just@1.59.0,cargo-nextest@0.9.148,cargo-deny@0.20.2,uv@0.12.23
       # Node, at the version scripts/tool-versions.txt pins, for the playground's interface
-      # (ui/, plan m5, task U1; ADR 0043). Pinned to a commit (v7.1.0). npm's cache is keyed
-      # by ui/package-lock.json; scripts/ui.sh installs the packages from it with `npm ci`.
+      # (ui/, plan m5, task U1; ADR 0043), and for the new one beside it until milestone U's
+      # switch-over (ui-next/, plan mU, task B1b). Pinned to a commit (v7.1.0). npm's cache is
+      # keyed by both trees' package-lock.json; scripts/ui.sh installs each tree's packages
+      # from its own with `npm ci`.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 26.13.1
           cache: npm
-          cache-dependency-path: ui/package-lock.json
+          cache-dependency-path: |
+            ui/package-lock.json
+            ui-next/package-lock.json
       - name: The Chrome tier
         env:
           WHIZBANG_E2E_SHARD: ${{ matrix.shard }}/2

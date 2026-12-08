@@ -21,5 +21,9 @@ __pycache__/
 *.pyc
 # The playground interface's packages, installed by `npm ci` from ui/package-lock.json.
 ui/node_modules/
+# The new interface's packages, and its build, which is not committed before the switch-over
+# (plan mU, task B1b).
+ui-next/node_modules/
+ui-next/dist/
 # The set builder's environment, made by `uv run` in tools/sets/ (plan mE, task B1).
 tools/sets/.venv/

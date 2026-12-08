@@ -86,41 +86,77 @@ grep -v '<testsuites' "$tmp/junit.xml" >"$tmp/broken.xml"
 expect_fail "no total in the result file" "no total" "$timing" --junit "$tmp/broken.xml"
 expect_fail "a missing result file" "no result file" "$timing" --junit "$tmp/absent.xml"
 
-# The interface's unit tests (plan m5, "Fast-tier cost"): when `just ui-check` left their
-# seconds and results, each suite is a row, their seconds join the total under the one
-# limit, and the two files are removed so that they are counted once.
-mkdir "$tmp/ui"
-put_ui() { # <seconds>
-  printf '%s\n' "$1" >"$tmp/ui/unit-seconds"
-  cat >"$tmp/ui/unit-junit.xml" <<'XML'
+# The interfaces' unit tests (plan m5, "Fast-tier cost"; plan mU, task B1b): when `just
+# ui-check` left a tree's seconds and results and named the tree in its marker, each suite
+# is a row, the seconds join the total under the one limit, and the files and the marker
+# are removed so that each tree is counted once. --ui names the folder that holds ui/,
+# ui-next/ and the marker, as target/ does.
+mkdir -p "$tmp/t/ui" "$tmp/t/ui-next"
+put_tree() { # <folder> <seconds> <suite>
+  printf '%s\n' "$2" >"$tmp/t/$1/unit-seconds"
+  cat >"$tmp/t/$1/unit-junit.xml" <<XML
 <?xml version="1.0" encoding="UTF-8" ?>
 <testsuites name="vitest tests" tests="3" failures="0" errors="0" time="0.110">
     <testsuite name="src/app.test.tsx" timestamp="2026-11-21T15:37:14.042Z" tests="2" failures="0" errors="0" skipped="0" time="0.030">
     </testsuite>
-    <testsuite name="src/shell.test.ts" timestamp="2026-11-21T15:37:14.042Z" tests="1" failures="0" errors="0" skipped="0" time="0.080">
+    <testsuite name="$3" timestamp="2026-11-21T15:37:14.042Z" tests="1" failures="0" errors="0" skipped="0" time="0.080">
     </testsuite>
 </testsuites>
 XML
 }
+put_ui() { # <seconds>: the old tree alone, named by the marker
+  put_tree ui "$1" src/shell.test.ts
+  printf 'ui\n' >"$tmp/t/ui-check-ran"
+}
 put_ui 1.250
-expect_pass "the interface's unit tests counted" "$timing" --junit "$tmp/junit.xml" --ui "$tmp/ui"
+expect_pass "the interface's unit tests counted" "$timing" --junit "$tmp/junit.xml" --ui "$tmp/t"
 grep -q -E '^ui: src/app.test.tsx +2 +0\.030$' "$tmp/out" || { cat "$tmp/out"; fail "a row per suite of the interface's tests"; }
 grep -q -F 'test time 3.750s, limit 300s' "$tmp/out" || { cat "$tmp/out"; fail "the interface's seconds join the total"; }
-[ ! -e "$tmp/ui/unit-seconds" ] && [ ! -e "$tmp/ui/unit-junit.xml" ] || fail "the interface's files are removed once counted"
-expect_pass "a second run without them" "$timing" --junit "$tmp/junit.xml" --ui "$tmp/ui"
+[ ! -e "$tmp/t/ui/unit-seconds" ] && [ ! -e "$tmp/t/ui/unit-junit.xml" ] && [ ! -e "$tmp/t/ui-check-ran" ] ||
+  fail "the interface's files and the marker are removed once counted"
+expect_pass "a second run without them" "$timing" --junit "$tmp/junit.xml" --ui "$tmp/t"
 grep -q -F 'test time 2.500s,' "$tmp/out" || { cat "$tmp/out"; fail "the interface's seconds are counted once"; }
 put_ui 298.000
-expect_fail "the two together over the one limit" "test time 300.500s exceeds the limit of 300s" "$timing" --junit "$tmp/junit.xml" --ui "$tmp/ui"
+expect_fail "the two together over the one limit" "test time 300.500s exceeds the limit of 300s" "$timing" --junit "$tmp/junit.xml" --ui "$tmp/t"
 put_ui NaN
-expect_fail "seconds that are not a number" "are not a number" "$timing" --junit "$tmp/junit.xml" --ui "$tmp/ui"
-rm -f "$tmp/ui/unit-seconds" "$tmp/ui/unit-junit.xml"
+expect_fail "seconds that are not a number" "are not a number" "$timing" --junit "$tmp/junit.xml" --ui "$tmp/t"
+rm -f "$tmp/t/ui/unit-seconds" "$tmp/t/ui/unit-junit.xml" "$tmp/t/ui-check-ran"
+
+# Two trees, each counted exactly once, as two rows of their own.
+put_tree ui 1.250 src/shell.test.ts
+put_tree ui-next 0.500 src/api/client.test.ts
+printf 'ui\nnext\n' >"$tmp/t/ui-check-ran"
+expect_pass "two trees counted once each" "$timing" --junit "$tmp/junit.xml" --ui "$tmp/t"
+grep -q -E '^ui: src/shell.test.ts +1 +0\.080$' "$tmp/out" && grep -q -E '^ui-next: src/api/client.test.ts +1 +0\.080$' "$tmp/out" ||
+  { cat "$tmp/out"; fail "each tree's suites are rows of their own"; }
+[ "$(grep -c -E '^ui(-next)?: ' "$tmp/out")" = 4 ] || { cat "$tmp/out"; fail "each suite of each tree once"; }
+grep -q -F 'test time 4.250s, limit 300s' "$tmp/out" || { cat "$tmp/out"; fail "both trees' seconds join the total once"; }
+[ -z "$(find "$tmp/t" -type f)" ] || fail "both trees' files and the marker are removed once counted"
+# A tree the marker names whose files are missing, or cannot be read.
+put_tree ui 1.250 src/shell.test.ts
+printf 'ui\nnext\n' >"$tmp/t/ui-check-ran"
+expect_fail "a tree the marker names with no files" "names next, and its results in $tmp/t/ui-next are missing or unreadable" "$timing" --junit "$tmp/junit.xml" --ui "$tmp/t"
+put_tree ui-next 0.500 src/api/client.test.ts
+rm "$tmp/t/ui-next/unit-junit.xml"
+expect_fail "a tree the marker names with a file missing" "missing or unreadable" "$timing" --junit "$tmp/junit.xml" --ui "$tmp/t"
+printf 'pixel\n' >"$tmp/t/ui-check-ran"
+expect_fail "a marker that names no tree" "names a tree that is not ui or next: pixel" "$timing" --junit "$tmp/junit.xml" --ui "$tmp/t"
+# A tree's files with no marker naming them: left by a run that was never counted.
+rm -f "$tmp/t/ui-check-ran"
+find "$tmp/t" -type f -delete
+put_tree ui-next 0.500 src/api/client.test.ts
+expect_fail "a stale tree's files without the marker" "holds unit test results that $tmp/t/ui-check-ran does not name" "$timing" --junit "$tmp/junit.xml" --ui "$tmp/t"
+printf 'ui\n' >"$tmp/t/ui-check-ran"
+put_tree ui 1.250 src/shell.test.ts
+expect_fail "a stale tree's files beside a marker of the other" "$tmp/t/ui-next holds unit test results" "$timing" --junit "$tmp/junit.xml" --ui "$tmp/t"
+find "$tmp/t" -type f -delete
 
 # The two parts CI runs in jobs of their own (`--part`), against a cargo that only records
 # what nextest was asked and leaves the recorded result file: `sweeps` is one expression,
 # `fast` is exactly `not` of it, so the two are the whole; without a part nothing is
 # filtered; the interface's seconds are counted in `fast` and never in `sweeps`. Each run
-# names a folder of its own for those seconds, so the real target/ui is never read.
-mkdir -p "$tmp/fake" "$tmp/target/nextest/default" "$tmp/fake-ui"
+# names a folder of its own for those seconds, so the real target/ is never read.
+mkdir -p "$tmp/fake" "$tmp/target/nextest/default" "$tmp/fake-ui/ui"
 cat >"$tmp/fake/cargo" <<SH
 #!/usr/bin/env bash
 case "\$1" in
@@ -146,18 +182,19 @@ expect_pass "the part fast" fake "$timing" --part fast
 [ "$(sed -n '6p' "$tmp/asked")" = "-E" ] && [ "$(sed -n '7p' "$tmp/asked")" = "not ($sweeps)" ] && [ "$(lines)" = 7 ] ||
   fail "fast is exactly not (the sweeps): $(asked)"
 # The interface's seconds: left alone by sweeps, counted once by fast.
-printf '1.250\n' >"$tmp/fake-ui/unit-seconds"
-cat >"$tmp/fake-ui/unit-junit.xml" <<'XML'
+printf '1.250\n' >"$tmp/fake-ui/ui/unit-seconds"
+printf 'ui\n' >"$tmp/fake-ui/ui-check-ran"
+cat >"$tmp/fake-ui/ui/unit-junit.xml" <<'XML'
 <testsuites name="vitest tests" tests="1" failures="0" errors="0" time="0.010">
     <testsuite name="src/app.test.tsx" tests="1" failures="0" errors="0" skipped="0" time="0.010">
     </testsuite>
 </testsuites>
 XML
 expect_pass "sweeps without the interface" fake "$timing" --part sweeps
-grep -q -F 'test time 2.500s,' "$tmp/out" && [ -e "$tmp/fake-ui/unit-seconds" ] ||
+grep -q -F 'test time 2.500s,' "$tmp/out" && [ -e "$tmp/fake-ui/ui/unit-seconds" ] && [ -e "$tmp/fake-ui/ui-check-ran" ] ||
   { cat "$tmp/out"; fail "sweeps neither counts nor removes the interface's seconds"; }
 expect_pass "fast with the interface" fake "$timing" --part fast
-grep -q -F 'test time 3.750s,' "$tmp/out" && [ ! -e "$tmp/fake-ui/unit-seconds" ] ||
+grep -q -F 'test time 3.750s,' "$tmp/out" && [ ! -e "$tmp/fake-ui/ui/unit-seconds" ] && [ ! -e "$tmp/fake-ui/ui-check-ran" ] ||
   { cat "$tmp/out"; fail "fast counts the interface's seconds once"; }
 expect_fail "a part that is not there" "the part must be fast or sweeps" fake "$timing" --part slow
 
