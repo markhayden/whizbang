@@ -1,12 +1,13 @@
 # Plan: milestone U, the build
 
-Draft 1, 2026-12-07, written from `main` at a334ac7c (the merge of #343, the spec of milestone
-U). The spec is `docs/plans/mU-playground-redesign.md` (draft 6, design frozen on 2026-12-07);
-it is binding, and where this plan and the spec differ the spec wins until this plan is
-amended through its review rounds. This plan turns the spec's phase B (slices B0 to B9 and
-S) into tasks a builder finishes in one pull request each, settles the two questions the
-spec's section 11 leaves to it, and says how the work is split, tested, tagged and rolled
-back.
+Draft 2, 2026-12-07, written from `main` at a334ac7c (the merge of #343, the spec of milestone
+U), after outside review round 1 (one blocker, eleven majors, four minors, all taken; "Review
+rounds", at the end). The spec is `docs/plans/mU-playground-redesign.md` (draft 6, design
+frozen on 2026-12-07); it is binding, and where this plan and the spec differ the spec wins
+until this plan is amended through its review rounds. This plan turns the spec's phase B
+(slices B0 to B9 and S) into tasks a builder finishes in one pull request each, settles the
+two questions the spec's section 11 leaves to it, and says how the work is split, tested,
+tagged and rolled back.
 
 Milestone U runs beside E (the owner's decision of 2026-12-07, spec section 2, item 5): the
 order is 6 → 7 → E and U → 8. Nothing here takes E's work: no tool climbs the ladder, no
@@ -14,12 +15,15 @@ model is added, no gate is run.
 
 **Words.** *The old tree* is `ui/`, frozen; *the new tree* is `ui-next/`. *A frame* is a
 frame of the design file, named as spec section 12 names it (01, 05a, D1.1b, D3.5b, D4.06,
-D6.2); builders read frames with the design tool and nothing exported from it enters the
-repository. *A row* is a row of the spec's appendix B (P1–P18, R1–R5, S1–S5, X1–X2, the 62
-old browser cases, the old unit groups) or appendix C (O1-01 to O1-93, P-A to P-H); a row
-is *green* when its replacement check passes on the new tree and keeps the old case's
-assertions. *The fixture host* is `crates/whizbang/examples/play_fixture.rs`, the host over
-the test kit's fakes with scripted fill and judge (`x-fixture-script`).
+D6.2); builders read frames with the design tool, and nothing exported from the design file
+enters the repository but one thing: the design tokens, exported as JSON to
+`ui-next/tokens/paper.json` (B1b), which hold colours, sizes and font names and no path or
+link (spec section 5, "Tokens"). *A row* is a row of the spec's appendix B (P1–P18, R1–R5,
+S1–S5, X1–X2, the 62 old browser cases, the old unit groups) or appendix C (O1-01 to O1-93,
+P-A to P-H); a row is *green* when its replacement check passes on the new tree and keeps
+every assertion of the old case, not only its frame. *The fixture host* is
+`crates/whizbang/examples/play_fixture.rs`, the host over the test kit's fakes with
+scripted fill and judge (`x-fixture-script`).
 
 ## What the owner decided
 
@@ -34,143 +38,187 @@ view; the badge words). A plan is approved by two or more outside review rounds
 ### The page-dir switch, and its absence from release builds
 
 **Settled.** A command-line option, `--page-dir <DIR>`, on `whizbang play` and on the
-fixture host, compiled only under `cfg(debug_assertions)`:
+fixture host, compiled only under `cfg(debug_assertions)` (task B1a):
 
 - **Where it lives.** `play::Args` (`crates/whizbang/src/play.rs`) gains the field, and the
   host's settings (`crates/whizbang-serve/src/play/mod.rs`, `Settings`) a page source that
   is either the embedded list (`play/assets.rs`, as today) or, in a debug build only, one
-  directory. Both the field and the directory variant are behind `#[cfg(debug_assertions)]`,
-  so a release build has neither the option nor the code that reads a directory.
-  `scripts/release-build.sh` builds with `--release` and names no feature, as today.
+  directory (`play/page_dir.rs`, new). Both the field and the directory variant are behind
+  `#[cfg(debug_assertions)]`, so a release build has neither the option nor the code that
+  reads a directory. `scripts/release-build.sh` builds with `--release` and names no
+  feature, as today.
 - **What it accepts.** One absolute directory, given explicitly; no environment variable
-  turns it on. It is canonicalised once at start and must hold `index.html`; otherwise the
-  host refuses to start, naming the option. The host prints one line on start saying the
-  page comes from a directory, in a debug build.
-- **What it reads.** `asset()` (`play/routes.rs`) asks the page source. For a directory: the
-  request path is split on `/`; an empty, `.` or `..` part, a `\`, a NUL or any `%` is
-  refused 404 before anything is opened; the file is opened by its canonical path, which
-  must lie inside the canonical directory (so a symlink that leaves it is refused); only a
-  regular file of a listed extension (`html`, `js`, `css`, `woff2`, `svg`, `webp`, `png`) is
-  served, with the same content types as the embedded list, up to 16 MiB.
+  turns it on. At start the host opens it once as a directory handle (`O_DIRECTORY`,
+  `O_NOFOLLOW` on the last part) and keeps that handle for its life; it must hold a regular
+  `index.html`, or the host refuses to start, naming the option. The host prints one line on
+  start saying the page comes from a directory, in a debug build.
+- **What it reads, confined by the handle, not by a path.** The request path is split on
+  `/`; an empty, `.` or `..` part, a `\`, a NUL or any `%` is refused 404 before anything is
+  opened. Each part is then opened relative to the handle of the part before it
+  (`openat` with `O_NOFOLLOW | O_CLOEXEC`), so no symlink is followed at any depth and no
+  path is ever resolved from the root. The opened file's type and size are read from its
+  handle (`fstat`): only a regular file of a listed extension (`html`, `js`, `css`,
+  `woff2`, `svg`, `webp`, `png`), up to 16 MiB, is read, from that handle. The standard
+  library has no `openat`, so `whizbang-serve` takes `libc` as a direct dependency, used
+  in this module alone; `libc` is in the lock already (through `signal-hook`, MIT or
+  Apache-2.0), but a new direct dependency is asked first (spec section 8; "Open
+  questions"). If the owner says no, the switch reads nothing at request time: it loads
+  the directory into memory once at start, refusing any symlink or non-regular file, and
+  the dev loop restarts the host after each build; ADR 0043 states the race that remains
+  at start, inside the developer's own directory.
 - **What it keeps.** The same response as the embedded page: `Content-Security-Policy`
   (`PAGE_POLICY`) and `X-Frame-Options: DENY` on HTML, every header `http.rs` adds to all
   responses, and `Cache-Control: no-store`. The guard (`play/guard.rs`) is not touched: API
-  routes check host, port, token, Origin and `Sec-Fetch-Site` as before, and static files
-  need no token, as before. The dev loop is `vite build --watch` into `ui-next/dist` beside
-  `whizbang play --page-dir <abs path to ui-next/dist>` from a debug build.
+  routes check host, port, token, Origin and `Sec-Fetch-Site` as before; static files need
+  no token, as before. The dev loop is `vite build --watch` into `ui-next/dist` beside
+  `whizbang play --page-dir <absolute path of ui-next/dist>` from a debug build.
 - **Its tests, with the switch on** (fast tier, a debug build):
   `play_page_dir::serves_index_and_assets_with_the_embedded_pages_headers`,
   `play_page_dir::refuses_dot_dot_encoded_backslash_and_absolute_paths`,
-  `play_page_dir::refuses_a_symlink_that_leaves_the_directory`,
+  `play_page_dir::refuses_a_symlink_at_any_depth_inside_or_leaving_the_directory`,
+  `play_page_dir::a_directory_swapped_for_a_symlink_between_requests_is_never_followed`
+  (the test replaces a subdirectory with a symlink to a directory outside, holding a test
+  clock between the split and the open through a test hook, and asserts 404 and that the
+  outside file's bytes are never served),
+  `play_page_dir::a_fifo_a_directory_or_a_file_over_16_mib_is_refused_by_its_handle`,
   `play_page_dir::refuses_to_start_without_index_html_or_with_a_relative_directory`,
   `play_page_dir::a_foreign_origin_and_an_api_call_without_the_token_are_still_refused`.
-- **Its absence test.** `scripts/release-absent.sh`, run by `just smoke` after
-  `scripts/release-build.sh` (so in CI's `release (<runner>)` jobs and in every
-  `prerelease`): `target/release/whizbang play --help` does not name `page-dir`;
-  `target/release/whizbang play --page-dir /tmp` exits 2 with clap's unexpected-argument
-  refusal and starts nothing; and the release binary, started with `play --no-open
-  --stdin-quit --port 0` in a temporary home, refuses an API request with a foreign Origin
-  (403) and serves `/` from the embedded page. Held by `scripts/tests/test-release-absent.sh`
-  with a fake binary for each failure.
+- **Its absence, checked on the binary that ships.** `scripts/release-absent.sh <binary>`:
+  `<binary> play --help` does not name `page-dir`; `<binary> play --page-dir /tmp` exits 2
+  with clap's unexpected-argument refusal and starts nothing; and `<binary> play --no-open
+  --stdin-quit --port 0`, in a temporary home and store, prints its address with the
+  launch token, from which the script reads the token and sends: an API request with the
+  token and a foreign Origin (403), the same without the token (401), and `GET /` (200,
+  the embedded page with its CSP). It runs in three places: `scripts/package.sh`, on the
+  binary it packages, before the archive is written (so CI's `release (<runner>)` jobs and
+  the `prerelease` workflow, which runs `just package`, both run it on the candidate's own
+  binary); `scripts/prerelease-local.sh`, on the binary of the downloaded candidate archive,
+  before anything is spent; and `just smoke`. Held by `scripts/tests/test-release-absent.sh`
+  (a fake binary for each failure: the option listed, the option accepted, 200 or 401 to a
+  foreign Origin with the token), and by `scripts/tests/test-release-workflows.sh` and
+  `scripts/tests/test-prerelease-local.sh`, which assert the call is there.
 
 ### The counts each family's answer quotes
 
 **Settled.** The spec's section 12 collected D1's notes into two engine items (select: found
 against kept; tighten: the stroke's area against the mask's). This plan checked every
 family's answer bar against what the record route (`GET /api/runs/{id}/record`, ADR 0041)
-already gives, and settles the list as:
+and the artifact routes give, and settles the list as:
 
 | Family | Numbers its answer quotes | Where they come from |
 |---|---|---|
 | Edit tasks | share repainted, steps, cost | `painted_share` (D-04, merged), the record's steps and cost |
 | Checking | verdict, findings, places | the record's verdict and findings |
-| Places | a box's size, a stroke's or line's length | the location artifact itself, read by the page (its evidence) |
-| Making masks | **select: masks given, masks kept, core pixels; tighten: stroke area, mask area, samples tightened** | **new measurements (task B0f)**; the rest from the mask's core (below) |
-| Shaping masks | the mask's area before and after | **new: `core_px` and `share` on each mask input and output of the record (task B0f)** |
-| Finding things | masks found; labels' classes found and **names not known** | the record's outputs; labels' measurements, **with unknown names (task B0f)** |
+| Places | a box's size, a stroke's or line's length | the location's JSON (artifact route, today) |
+| Making masks | **select: masks given, masks kept, core pixels; tighten: stroke area, mask area, samples tightened** | **new measurements (B0f)** |
+| Shaping masks | the mask's area before and after | **new: `core_px` and `share` on each mask input and output of the record (B0f)** |
+| Finding things | masks found; labels' classes found, **names not known with the closest known** | the record's outputs; labels' measurements and its unknown-names diagnostic (B0f) |
 | Painting | share repainted | `painted_share` |
-| Measuring | each measurement, the evidence picture | the record's `measurements` and `evidence`; **edge_similarity's two edge maps (task B0f)** |
-| Seam bands | the band's rows, the ramp's tone step | the BandProfile and Series artifacts, read by the page |
-| Geometry and views | crop size and place, view's measurements | the plan artifact and the record's `measurements` |
+| Measuring | each measurement, the evidence picture | the record's `measurements` and `evidence`; edge_similarity's two edge maps, new diagnostics (B0f) |
+| Seam bands | the band's rows, the ramp's tone step | the BandProfile and Series data route (**new, H1**) |
+| Geometry and views | crop size and place, view's measurements | the Plan data route (**new, H1**) and the record's `measurements` |
 
-`core_px` is computed by the host while it reads masks for `on` (one read per file, as
-the record route already does) and is counted in the mask's own pixels; `share` is
-`core_px` over the mask's pixels. No family's answer quotes a number the page computes from
-pixels. If a builder of B4a or B4b finds an answer bar that quotes a number this table does
-not back, it stops and the number is added here, in its own pull request, before the
-frame is built.
+`core_px` is computed by the host while it reads masks for `on` (one read per file, as the
+record route already does), in the mask's own pixels; `share` is `core_px` over the mask's
+pixels. No answer quotes a number the page computes from pixels. If a builder of B4a or
+B4b finds an answer bar that quotes a number this table does not back, it stops and the
+number is added here, in its own pull request, before the frame is built.
 
 ## What the code says today, checked for this plan
 
-Each B0 item was read in the code at a334ac7c before its task was written.
+Each B0 item, and each finding of review round 1, was read in the code at a334ac7c.
 
 | Item | What the code does now | Where |
 |---|---|---|
-| Egress | The policy is a value made from `[egress.recipients.<name>]` (`origin`, `account`, `upstreams`, `classes`, `probe`); the config is re-read on each ask and a run keeps its snapshot. Nothing writes a config; the workspace has `toml` and no `toml_edit` | `egress/policy.rs`; `config/read.rs`, `recipient()`; `Cargo.lock` |
+| Egress | The policy is a value made from `[egress.recipients.<name>]` (`origin`, `account`, `upstreams`, `classes`, `probe`); the config is re-read on each ask and a run keeps its snapshot. Nothing writes a config; the workspace has `toml` and no `toml_edit` | `egress/policy.rs`; `config/read.rs`, `recipient()` |
+| An account as shown | Its first four characters and `...`; two accounts can show alike | `egress/recipient.rs`, lines 262–268 |
+| The config's digest | Of the settings, not the bytes; models, cache, tool and recipe paths are outside it | `config/mod.rs`, lines 153–169, 311–326 |
+| Classes a call sends | No declaration holds classes (model, features, price, recipient only); fill states `prompts` when it has a prompt and leaves the picture's class to its sender | `capability/declare.rs`, lines 47–52; `capability/fill.rs`, lines 381–391 |
 | Preparation | No kind for a recipient not approved; preparation never asks the policy | `contract/prepare.rs`, lines 58–73 |
-| Resume (D-02) | `from` and `from_<step>_<port>` exist; no resume draft, no check that what is given is what the failed run made, no statement of what a failed recipe keeps | `recipe/runner.rs`; ADR 0033; `play_result.rs` |
-| The title | "Remove, checked" set once, quoted by the reference, ADR 0040 and two tests; the old tree only in its own fixtures | `whizbang-rascal/src/checked.rs`, line 811 |
+| Resume (D-02) | `from` and `from_<step>_<port>` exist; a run with `until` ends well and hands back that step's outputs; a stretch that skips a step whose measurement a later step takes is refused; no resume draft, no record of a resume | `recipe/runner.rs`, lines 590–598, 874–893 |
+| Identity is not provenance | Recording one more step in a mask's origin keeps its identity; `Given` names step, port, type and artifact, no run | `artifact/mask.rs`, lines 375–378; `contract/sixth.rs`, lines 36–55 |
+| Artifact routes | Pictures as PNG, masks as their core's PNG, locations as JSON; every other type 415. A mask holds `core`, `blend` and `protect` planes | `whizbang/src/play_kept.rs`, lines 231–256; `artifact/mask.rs`, lines 193–205 |
+| The title | "Remove, checked" set once, quoted by the reference, ADR 0040 and two tests | `whizbang-rascal/src/checked.rs`, line 811 |
 | "Nothing changed" | `runs show`'s attempt line: `changed` is what a retry changed, `None` on a first attempt; the host gives `null` | `whizbang/src/runs.rs`, lines 862–863; `play_result.rs`, lines 723–724 |
 | A loop's offline replay | Admission asks `Snapshot::handed` even offline; the nested judge finds no configured backend | `contract/snapshot.rs`, lines 375–413; `contract/engine.rs`, line 1685 |
 | The seam until `ramp` | `until` drops only the last step's needs, and `plan` plans nothing without `from`; the fill is step 7 of 8 | `recipe/runner.rs`, lines 296–297, 332–336, 624–627 |
-| labels | The adapter refuses the whole batch for any phrase not a class; labels fails the run | `pack/src/whizbang_pack/eomt_ade20k.py`, line 162; `labels.rs`, lines 205–211 |
-| Downloads | `files_done` only | `model_commands.rs`, lines 1156–1158; `play_models.rs`, line 194 |
+| labels | The adapter refuses the whole batch for any phrase not a class; an empty answer already means a known class absent; the worker cleans and cuts what it says; no class list on the Rust side | `pack/src/whizbang_pack/eomt_ade20k.py`, line 162; `labels.rs`, lines 205–216; `pack/src/whizbang_pack/worker.py`, lines 403–410 |
+| Downloads | `files_done` only | `model_commands.rs`, lines 1156–1158 |
 | select, tighten | No measurements; select's line calls the masks given "kept" | `select.rs`, line 403; `tighten.rs`, line 802 |
-| edge_similarity | One evidence picture drawn from both maps, and its report; the diagnostics route serves both | `whizbang-squint/src/compare.rs`, lines 219–226; `evidence_pictures.rs`, line 18 |
+| edge_similarity | One combined evidence picture drawn from both maps, and its report `edge_similarity.json`, both served by the diagnostics route; the two maps are not kept apart | `whizbang-squint/src/compare.rs`, lines 219–226; `evidence_pictures.rs`, line 18 |
 | A chain's link | Stops only for one recorded and more made; two recorded and one made binds by place | `whizbang/src/play_bundles.rs`, lines 162–174 |
-| Assets | A fixed list of unhashed names, held to `ui/dist/` | `play/assets.rs`; `scripts/ui.sh` |
+| Release builds | `prerelease` runs `just package`, not `smoke`; the guard checks the token before the Origin (401 before 403) | `.github/workflows/prerelease.yml`, lines 52–53; `play/guard.rs`, lines 147–164 |
+| Fast tier | 300 s a part; UI unit seconds read from `target/ui` in the part `fast` only, and the files removed once counted; hosted macOS has run that part in 196–261 s | `scripts/timing.sh`, lines 80–83, 136–152 |
 | Chrome tier | 240 s a run, 120 a shard; the old tree's 62 cases take about 99–110 s of each macOS shard | `scripts/e2e.sh`; `docs/plans/m7-note.md` |
-| Fast tier | 300 s a part; UI unit seconds count in `fast`; hosted macOS 196–261 s lately; Vitest runs without the thread guard | `scripts/timing.sh`; `scripts/ui.sh` |
 
 ## How new tests stay inside the budgets
 
-**The fast tier (300 s a part).**
+The limits do not change: each fast-tier part 300 s, the Chrome tier 240 s a run and 120 s a
+shard. A change to any of them is the owner's ("Open questions").
 
-- `scripts/ui.sh` runs each tree's Vitest under `scripts/thread-guard.sh`, with a fixed
-  pool (`forks`, at most 2 workers), and writes each tree's seconds apart
-  (`target/ui/unit-seconds`, `target/ui-next/unit-seconds`); `scripts/timing.sh` counts
-  both under the part `fast`, each as its own row.
-- **ui-next's unit tests are held to 20 s** on the hosted macOS runner, said by the wrapper
-  on every run and failed past it (`scripts/tests/test-ui.sh`). Logic tests run in Node's
-  environment; only component tests use happy-dom; a component's visual states are the
-  gallery's screenshot cases, not one Vitest each.
-- Every task reports, in its pull request, the part `fast` on `check (macos-15)` and on
-  the owner's Mac. If either passes 270 s, coverage is reviewed first (spec section 7,
-  `SPEC.md` section 13); if the part `sweeps` has room, ui-next's unit seconds may be
-  counted there instead, named once in `scripts/timing.sh`, and the owner is told. No limit
-  is raised without the owner.
-- At S the old tree's unit tests go, which frees their seconds.
+**The fast tier.**
 
-**The Chrome tier (240 s, 120 a shard, one total for both trees and the screenshots).**
+- `scripts/ui.sh check` takes a tree (`ui` or `next`); `just ui-check` runs both, each
+  Vitest run under `scripts/thread-guard.sh` with a fixed pool (`forks`, at most 2 workers).
+  Each writes its own seconds and JUnit file (`target/ui/…`, `target/ui-next/…`) and a
+  marker, `target/ui-check-ran`, naming the trees it ran.
+- `scripts/timing.sh --part fast` counts each tree's files exactly once, as two rows, and
+  removes them; it fails when the marker names a tree whose files are missing or unreadable,
+  and when a tree's files are present without the marker. The part `sweeps` never reads them
+  (as today). Held by `scripts/tests/test-timing.sh` (two trees counted once; a missing
+  file; a stale file without the marker).
+- **Allocations on the hosted macOS runner, part `fast`:** ui-next's unit tests at most
+  20 s (the wrapper says its seconds and fails past 20, `scripts/tests/test-ui.sh`); new
+  Rust tests of B0a–B0f, H1 and B5a at most 12 s together, each task stating its own; logic
+  tests in Node's environment, only component tests in happy-dom, a component's visual
+  states as screenshots, not one Vitest each.
+- Every task reports the part `fast` on `check (macos-15)` and on the owner's Mac. When
+  either passes 270 s, the task reviews coverage first (`SPEC.md` section 13: speed up, merge,
+  or remove a test whose behaviour is covered elsewhere) and stops before merging; if it
+  cannot get under 270 without testing less, the owner is asked with the numbers. At S the
+  old tree's unit tests go.
 
-- `scripts/e2e.sh` runs the old tree's cases and then the new tree's, each with its own
-  report (`target/e2e/ui/`, `target/e2e/ui-next/`), prints both tables, and holds their
-  **sum** to the limit of the run or shard. Each tree is sharded `k/n` on its own.
-- **An old case retires when its row is green.** A replacement case lands in the same
-  pull request as a line in `scripts/e2e-retired.tsv` naming the old case (file and title)
-  and its replacement. A retired old case leaves the per-pull-request run; it still runs
-  whole under `WHIZBANG_E2E_OLD=all scripts/e2e.sh`, which the orchestrator runs before every
-  release candidate and before S, while the old tree still ships. The list is held by
-  `scripts/tests/test-e2e.sh`: every name exists in `ui/e2e/`, every replacement exists in
-  `ui-next/e2e/`, and no old case is listed whose row the spec's appendix B does not give
-  to the task that lists it. This moves a test to another tier (`SPEC.md` section 13) and
-  raises nothing; the owner is told (below).
+**The Chrome tier.**
+
+- `scripts/e2e.sh` (per pull request) runs, against one fixture host build: the old tree's
+  cases not retired, then the new tree's cases. Each tree writes its own Playwright report
+  (`target/e2e/ui/report.json`, `target/e2e/ui-next/report.json`); the script reads each
+  once, fails when a tree it ran wrote no report or one with no case, prints both tables,
+  and holds the **sum** to 240 s (120 s under `WHIZBANG_E2E_SHARD`). Each tree is sharded
+  `k/n` on its own, so each shard holds a share of both.
+- **An old case retires when every assertion it makes is in green cases.** Each task's
+  retirements are its own file, `scripts/e2e-retired/<task>.tsv` (one line: old file, old
+  title, replacement file, replacement title), so no two tasks share it. A case whose
+  assertions span two tasks retires in the second of them to land, which names both
+  replacements. `scripts/tests/test-e2e.sh` holds every line: the old case exists, each
+  replacement exists in `ui-next/e2e/`, and the old case's row in appendix B names the
+  task, or one of the two.
+- **The whole old tree** runs as `scripts/e2e.sh --old-all`: the 62 old cases alone, no
+  new case, one report, held to 240 s as today (about 210 s on macOS). It is not summed
+  with the new tree. The orchestrator runs it on the owner's Mac before every release
+  candidate and before S, while the old tree still ships, and records its seconds in the
+  candidate's notes and in S's pull request.
+- **Allocations per pull-request run, macOS shards (Ubuntu runs faster).** Retiring a case
+  frees its seconds for its replacement, which is held to its old case's seconds plus 20 %.
+  Cases with no old twin: about 30 s in all (egress 3, resume 2, results 4, chain count 1,
+  Use it 1, search 1, page-dir 0 since its tests are Rust). Screenshots run on
+  `ubuntu-22.04` only: about 40 s in all, inside Ubuntu's shards. Each task states its new
+  cases' seconds by tree; past 220 s of the run, or 110 of a shard, it reviews coverage
+  first (cases that share a setup merged, one store per file) and asks the owner only with
+  the numbers.
 - **Viewports.** Every case runs at 1440 × 900, but the layout cases B1c names at 1280 and
-  1920. Screenshot cases run on `ubuntu-22.04` only (skipped elsewhere by platform), with
-  fonts bundled and animations off.
-- Each task states its new cases' seconds; past 220 s of the run, or 110 of a shard, it
-  reviews coverage first (merging cases that share a setup, one store per file), and asks
-  the owner only with the numbers.
+  1920. Screenshots: fonts bundled, animations off, one viewport a case.
 
 ## Acceptance for the milestone
 
 | Clause (spec section 1) | Task | Shown by |
 |---|---|---|
 | The new interface replaces `ui/` in one pull request | S | `ui/` is the new tree; `play` embeds its build; `scripts/ui.sh check` and `scripts/e2e.sh` run one tree |
-| Every kept playground item of `SPEC.md` section 7 passes its Chrome case on it | B2–B9, S | appendix B, subsections 1 and 2: each row's case green on the embedded build in S's run |
-| Every old browser case and unit group has its replacement | B1–B9 | appendix B, subsections 3 and 4: every row green; `scripts/e2e-retired.tsv` lists all 62 old cases before S |
-| Every O1 finding closed or carried | B0d, B1–B9, N1 | appendix C: each finding's row closed by its task's named test, or a row in `docs/carry-over.md` (the eight, B0d); the five marked "—" closed by a line in the note |
-| The engine items the frames need | B0a–B0f, B5a, B9a | each item's tests below |
+| Every kept playground item of `SPEC.md` section 7 passes its Chrome case on it | B1b–B9b, S | appendix B, subsections 1 and 2: each row's case green on the embedded build in S's run |
+| Every old browser case and unit group has its replacement | B1b–B9b | appendix B, subsections 3 and 4: every row green; `scripts/e2e-retired/` lists all 62 old cases before S |
+| Every O1 finding closed or carried | B0d, B1–B9, N1 | appendix C: each finding closed by its task's named test, or a row in `docs/carry-over.md` (the eight, B0d); the five marked "—" closed by a line in the note |
+| The engine items the frames need | B0a–B0f, H1, B5a, B9a | each item's tests below |
+| Appendix A matches the build | B0f, S | `scripts/tests/test-action-shapes.sh` |
 
 **S deletes nothing whose row is not green.** S's pull request carries the parity table:
 appendix B's rows each with the replacement test's name and its result on S's CI run, and
@@ -185,206 +233,103 @@ seam its section names, and the owner is told the count.
 
 | Task | Title | Size | Needs |
 |---|---|---|---|
-| B0a | Preparation reads the dispatch policy | M | `main` |
-| B0b | The egress approve and revoke route | L | B0a |
-| B0c | Resume from a failed step (D-02) | M | `main` |
-| B0d | The D-03 ADR, the spec's milestone row and the eight carry-over rows | S | `main` |
-| B0e | Engine wording and the seam: the rename, the attempt line, the loop's offline replay, a run needs only what it runs | M | `main` |
-| B0f | What the answers quote: labels' unknown names, select's and tighten's counts, mask areas, the two edge maps, download bytes | M | `main` |
 | B1a | The page-dir switch and its absence from release builds | M | `main` |
-| B1b | `ui-next/` skeleton: Vite, tokens, glossary, carried modules, the wrappers and CI | L | B1a |
+| B0d | The D-03 ADR, the spec's milestone row and the eight carry-over rows | S | `main` |
+| B0a | Preparation reads the dispatch policy, with the classes a call sends | M | B1a |
+| B1b | `ui-next/` skeleton: Vite, tokens, glossary, carried modules, wrappers, CI, the security cases | L | B1a |
+| B0b | The egress approve and revoke route, with a serialized config writer | L | B0a |
 | B1c | The shell and the gallery of every v1.0 component | L | B1b |
-| B2a | The task form: fields from the descriptor, readiness, cost, Run, Run again, drafts | L | B1c, B0a |
-| B2b | Picking inputs: drawing places, pictures, masks, keep-out, the binding picker | L | B2a |
-| B3 | The run page: live states, stop, reconnect, resume, the answer bar, Use it › In whizbang | L | B2b, B0c |
-| B4a | Results I: the viewer, the mask view, places, making and shaping masks, finding, painting | L | B3, B0f |
-| B4b | Results II: measuring, seam bands, geometry and views, checking, the loop's attempts | L | B4a, B0e |
+| B0c | Resume from a stop, a failure or a cancel (D-02), with its provenance in the record | L | B0b |
 | B5a | D-03: structured tool results on MCP and the engine API | M | B0d |
-| B5b | D-05 and "Use it › In your app" | M | B3, B5a |
+| B0e | Engine wording and the seam: the rename, the attempt line, the loop's offline replay, a run needs only what it runs | M | B0c |
+| B0f | What the answers quote: labels' unknown names, select's and tighten's counts, mask areas, the two edge maps, download bytes | M | B0e |
+| H1 | The artifact data routes: BandProfile, Series, Plan, the mask's three planes | M | B0f |
+| B2a | The task form: fields, a picture by upload, readiness, cost, drafts | L | B1c, B0a |
 | B6 | Home, kit pages and search | L | B1c |
-| B7 | History and Report, with export | L | B4b |
 | B8 | Models and where pictures go | L | B1c, B0b, B0f |
+| B2b | Picking inputs: places, the library, bindings, lists, 360°, carry's crop | L | B2a, H1 |
+| B3 | The run page: live states, stop, reconnect, resume, Use it › In whizbang; the first full runs | L | B2b, B0c |
+| B4a | Results I: the viewer, the mask view, places, masks, finding, painting | L | B3, H1 |
+| B5b | D-05 and "Use it › In your app" | M | B3, B5a |
+| B4b | Results II: measuring, seam bands, geometry and views, checking, the loop | L | B4a, B0e |
+| B7 | History and Report, with export | L | B4b |
 | B9a | Bundles, replay of one run, chain replay with the output-count guard | L | B4b |
 | B9b | Compare two saved runs, saved examples, tool pages, Quit | L | B4b |
 | S | Switch-over | L | every task above; appendix B all green |
 | N1 | The note | S | S |
 
-**Waves.** Each task branches from `main` once what it needs has landed.
+**One task, one worktree, and no two open tasks change one file** (`AGENTS.md`, "Where
+agents may work"). Before a task starts, the orchestrator compares its "Files likely
+touched" with each open pull request's `gh pr diff <n> --name-only`; on any overlap the
+later task waits. The plan removes the overlaps it can see by giving shared things their
+own files:
 
-1. **B0a, B0c, B0d, B0e, B0f, B1a** side by side: engine items and the host switch.
-2. **B0b** (after B0a), **B1b** (after B1a), **B5a** (after B0d).
-3. **B1c**. Tag `mU-b0` when B0a–B0f have landed.
-4. **B2a**; beside it **B6** (spec section 3: B6 beside B2–B4 once B1's shell and client
-   are merged) and **B8** (once B0b and B0f's download bytes are merged).
-5. **B2b**, B6 and B8 continuing.
-6. **B3**.
-7. **B4a**, and beside it **B5b**.
-8. **B4b**.
-9. **B7**, **B9a** and **B9b** side by side.
+- **ADRs.** A task that adds routes writes its rows into a file of its own under
+  `docs/adr/0041/` (`0041/<task>.md`), which ADR 0041's table includes by a line B1a adds
+  ("Routes added by milestone U"); S folds them into the ADR. ADR 0043 is changed by B1a,
+  then B1b, then S, never two at once.
+- **Retirements**, `scripts/e2e-retired/<task>.tsv`, one file a task.
+- **The new tree's pages register themselves**: `ui-next/src/pages/*/route.ts`, gathered by
+  `import.meta.glob` (B1c), so no task edits a shared list of routes. Each task owns its
+  page folders, its `ui-next/src/api/<name>.ts` and its spec files; the spec files named
+  below are each owned by one task (a later task adds a file of its own, as
+  `send-bundle.spec.ts`, never edits another's).
+- **`play_result.rs`.** B0c, B0e and B0f all change it, so they run in that order, not side
+  by side; so do B0a, B0b and B0c, which share `play/routes.rs` and the fixture host.
+
+**Waves.** Each task branches from `main` once what it needs has landed, and only beside
+tasks whose files it does not touch.
+
+1. **B1a** and **B0d** (the switch's Rust and scripts; documents only).
+2. **B0a** and **B1b** (core and the prepare route; `ui-next/` and the UI wrappers).
+3. **B0b** and **B1c** (config, egress routes and the fixture host; `ui-next/` only).
+4. **B0c** and **B5a** (runner, record and result; the MCP and engine API servers). B5a
+   could start after B0d; it waits for this wave so that it never shares a wave with
+   B0a's or B0b's changes to `whizbang/src/`.
+5. **B0e**, and beside it **B2a** and **B6** (engine; `ui-next/` pages, disjoint folders).
+6. **B0f**, beside **B2a**, **B6** continuing; **B8** once B0f lands.
+7. **H1**, then **B2b**; tag `mU-b0` when B0a–B0f and H1 have landed.
+8. **B3**; then **B4a** and **B5b** side by side; then **B4b**.
+9. **B7**, **B9a** and **B9b** side by side (B9a's Rust is `play_bundles.rs` alone).
 10. **S**, then **N1**.
-
-**Shared files, each with one owner in a wave.** The second task to land in a wave merges
-`main` and, where it applies, runs `just docs` again.
-
-- `docs/reference/`: B0e (the title) and B0f (select's and tighten's results); E's tasks too.
-- `contract/engine.rs`: B0a owns `prepare`, B0e the admission's call of `handed`.
-- `play/routes.rs`: B1a (`asset()`), B0c (the start route); B0b's routes are a table of
-  their own (`play/egress.rs`), registered by one line.
-- `whizbang/src/play_result.rs`: B0c (the resume draft), B0e (the attempts' share), B0f
-  (`core_px`, the edge maps), each in its own function.
-- ADR 0041: each task that adds a route adds its row.
-- `scripts/{ui,e2e,timing}.sh`: B1a (the release check) and B1b (the two trees), then S.
-- `ui-next/src/api/`: B1b owns it; a later task adds its own file, never edits another's.
-- `scripts/e2e-retired.tsv`: each task adds its own lines.
-- `docs/carry-over.md`: B0d writes the eight rows; B9a closes plan m7's chain row; N1 the rest.
-- `ui/`: nobody, but to fix a breakage.
 
 **Review rule.** Every pull request is reviewed whole by a reviewer that did not write it,
 and merged by the orchestrator with a merge commit on green CI and `just scan-range` over
-`base..head` (`AGENTS.md`). What each reviewer reads hardest: B0b, that the route can only
-write the recipient and classes the person reviewed, refuses anything changed since, and
-leaves every other byte of the config as it was; B1a, that the switch cannot exist in a
-release build and cannot read outside its directory; B0e, that an offline replay still
-reaches no backend; every UI task, that model and person text is shown as text, that the
-page uses only v1.0 components and glossary copy, and that the row's old assertions are
-all kept.
+`base..head` (`AGENTS.md`). What each reviewer reads hardest: B0b, that a confirmation can
+only change the recipient the server bound to its review, that a stale writer leaves a
+newer file untouched, and that every other byte of the config stays; B1a, that the switch
+cannot exist in a release build and cannot read outside its directory; B0c, that a resume
+never runs a step with an input it was not given; B0e, that an offline replay still reaches
+no backend; H1, that every data route is bounded and escaped; every UI task, that model and
+person text is shown as text, that the page uses only v1.0 components and glossary copy,
+and that each retired row's assertions are all kept.
 
 **Live runs.** None is planned. Every case runs against the fixture host's fakes; see
 "Spend".
 
-## B0a. Preparation reads the dispatch policy (medium)
+## B1a. The page-dir switch and its absence from release builds (medium)
 
-**Goal.** A backend that is installed and keyed but whose recipient, or one of the data classes the
-call would send it, is not approved is reported as not ready before Run, per choice
-(O1-64), and nothing passes the dispatch guard either way.
+**Goal.** The new tree is served by the host itself, same origin, in a debug build only; a
+release build cannot have it. Exactly as settled in "The page-dir switch" above.
 
-1. **A new kind.** `MissingKind::NotApproved` (`contract/prepare.rs`), word
-   `not_approved`, with the sentence "not approved to receive <classes>" and the recipient
-   as the engine prints it (origin, the account cut, upstreams); `RefusalKind` unchanged.
-2. **Preparation asks the policy.** `Engine::prepare` (`contract/engine.rs`) takes the
-   snapshot's `DispatchPolicy` and, for each resolved need of a remote backend, asks
-   `DispatchPolicy::why_not` with the recipient and the classes the capability sends
-   (`egress/classes.rs`); a refusal adds a `Missing` of the new kind. A local backend is
-   not asked.
-3. **The host says so.** The prepare route's readiness per choice (`play/routes.rs`,
-   `own_readiness` and the choice rows) gives `kind: "not_approved"` with the sentence and
-   the recipient's printed parts, so the form can offer "Approve…".
-4. **Admission unchanged.** A run admitted under a policy keeps it (ADR 0015); the dispatch
-   guard stays the last check.
+- [ ] Done when: the seven `play_page_dir::*` tests, `scripts/tests/test-release-absent.sh`,
+  `test-release-workflows.sh` and `test-prerelease-local.sh` pass; `scripts/package.sh`,
+  `scripts/prerelease-local.sh` and `just smoke` run `scripts/release-absent.sh` on their
+  binary; ADR 0041 ("Who may call", and the line that includes `docs/adr/0041/`) and ADR
+  0043 ("How it ships") say the switch exists only in a debug build. The guard's file is
+  unchanged.
 
-- [ ] Done when: `contract::prepare::a_keyed_backend_whose_recipient_is_not_approved_is_not_ready_naming_the_classes`,
-  `contract::prepare::a_recipient_approved_for_other_classes_is_not_ready_for_these`,
-  `contract::prepare::a_local_backend_is_never_asked_about_egress`,
-  `play::prepare_shows_a_choice_not_approved_and_nothing_passes_the_dispatch_guard`
-  pass; ADR 0041's prepare row and `docs/guides/config.md` ("Who may receive data") say it.
-
-Rows: O1-64 (readiness, engine half). Frames: D4 not ready; D3.5b.
-Files likely touched: `crates/whizbang-core/src/contract/{prepare,engine}.rs`,
-`crates/whizbang-core/src/egress/classes.rs`, `crates/whizbang-serve/src/play/routes.rs`,
-`crates/whizbang-core/tests/it/contract/prepare.rs`, `crates/whizbang/tests/it/play.rs`,
-the two docs.
-
-## B0b. The egress approve and revoke route (large)
-
-**Goal.** The person approves and revokes a recipient from the interface; the config file is changed
-by exactly that, safely, and a change takes effect for runs admitted after it is saved
-(spec section 12, "Where pictures go").
-
-1. **What the host lists.** `GET /api/egress`: each recipient the config names and each one
-   a configured backend would need, with its origin, its account cut as the engine prints
-   it, its upstreams, the classes it may receive, the classes each backend would send it,
-   whether it may be probed, the config's digest (`Config::digest`), and the runs going
-   (ids and actions) with the digest each was admitted under. No key, no env value.
-2. **Approve and revoke.** `POST /api/egress/approve` and `POST /api/egress/revoke`, each with
-   the recipient as reviewed (origin, account as printed, upstreams), the classes, and the
-   config digest the dialog read. Refused 409, with fixed words, when the config's digest is
-   another, when the recipient's account or upstreams are not those reviewed (the same
-   origin under another account is another recipient), or when the classes differ from
-   those shown; the dialog then asks for a fresh review.
-3. **The writer, with no new dependency.** `config::edit` (new,
-   `crates/whizbang-core/src/config/edit.rs`): reads the file's bytes, finds the one
-   `[egress.recipients.<name>]` table whose `origin`, `account` and `upstreams` are those
-   reviewed, and changes only its `classes` line (revoke writes `classes = []`); approving
-   a recipient the file does not name appends one new table, named from the backend's
-   config name, at the end. The new text is parsed by `Config::parse` and must give the old
-   config with that one recipient changed, else nothing is written. It writes a temporary
-   file beside the config with the old file's permissions, syncs it, renames it over the
-   config and syncs the directory. A recipients table it cannot edit line by line (an
-   inline table, a key split over lines) is refused with words that say to edit the config
-   by hand. If the builder finds this cannot be done safely by hand, it stops and asks the
-   owner for `toml_edit` (spec section 8, a new runtime dependency).
-4. **Runs going.** A revoke never cancels a run; the answer names the runs going, which
-   finish under their own snapshot. The next preparation reads the new config (B0a).
-5. **The fixture host** writes a config with one fake remote filler whose recipient is not
-   approved (`cloud-fill-unapproved`, `.example` domain), and a script word that changes the
-   config under an open dialog (`touch-config`).
-6. **ADR 0041 amended** ("Routes", "Who may call": the first route that writes the config;
-   the guard unchanged) and **`docs/guides/config.md`** ("Approving from the playground").
-
-- [ ] Done when: `play_egress::approve_writes_only_the_reviewed_recipients_classes_and_keeps_every_other_byte`,
-  `play_egress::revoke_writes_an_empty_class_list_and_a_preparation_made_before_it_is_refused_at_run`,
-  `play_egress::a_run_admitted_before_a_revoke_finishes_under_its_own_snapshot`,
-  `play_egress::a_run_admitted_after_a_revoke_is_refused_before_anything_is_sent`,
-  `play_egress::two_accounts_at_one_origin_are_two_recipients_and_approving_one_leaves_the_other`,
-  `play_egress::an_upstream_added_after_review_is_refused_409`,
-  `play_egress::a_config_changed_while_the_dialog_is_open_is_refused_409`,
-  `play_egress::a_table_it_cannot_edit_is_refused_and_the_file_is_unchanged`,
-  `play_egress::without_the_token_or_from_another_origin_nothing_is_written`,
-  `config::edit::a_failed_write_leaves_the_old_file_whole` pass.
-
-Rows: D3.5b's route (spec section 12); O1-64 and O1-92 (engine half).
-Frames: D3.5, D3.5b. Seam if it grows: the writer (`config::edit`) first, the routes second.
-Files likely touched: `crates/whizbang-core/src/config/{mod,edit}.rs`,
-`crates/whizbang-serve/src/play/{egress,mod,routes}.rs`, `crates/whizbang/src/play.rs`,
-`crates/whizbang/src/playing.rs`, `crates/whizbang/examples/play_fixture.rs`,
-`crates/whizbang-testkit/src/playkit.rs`, tests in `crates/whizbang/tests/it/play_egress.rs`
-and `crates/whizbang-core/tests/it/config/`, ADR 0041, `docs/guides/config.md`.
-
-## B0c. Resume from a failed step (D-02) (medium)
-
-**Goal.** A recipe run that failed or was stopped at a step can be resumed from that step as a new
-run, with a contract the interface can rely on: what it keeps, what the new run records,
-what a changed input invalidates, and a fresh readiness and cost.
-
-1. **What a failed recipe keeps.** The builder first shows whether a failed or cancelled
-   recipe run's completed steps' outputs stay readable until the run is deleted. If they do
-   not, the runner keeps them as names of the failed run, as `until` does
-   (`recipe/runner.rs`), and ADR 0033 is amended ("A run from a step": "What a failed run
-   keeps").
-2. **The draft.** The record route gives a failed or cancelled recipe run a `resume` draft:
-   `from` set to the step that failed, each `from_<step>_<port>` input bound to the retained
-   output of that step's predecessor, every other input and `set` as the run had them, and
-   `resume: {run, step}`.
-3. **The start.** `POST /api/runs` takes an optional `resume` object; the host checks that
-   the run named failed or was cancelled at that step, that each `from_*` input is the
-   identity that run's step made, and refuses 409 otherwise. It is part of the request's
-   fingerprint. The new run's provenance is read back by the record route as
-   `resumed_from: {run, step}`, found from the identities its `from_*` inputs hold (no new
-   record version).
-4. **Invalidation.** Any changed picture or input that a step before `from` used drops the
-   `resume` object and every `from_*` input; the draft is then an ordinary run (the page's
-   rule, written in ADR 0041 beside `kept`).
-5. **Readiness and cost** come from an ordinary preparation of the draft: the plan of the
-   stretch reserves only the steps that run.
-
-- [ ] Done when: `recipe::a_recipe_that_fails_at_fill_keeps_its_completed_steps_outputs_until_it_is_deleted`,
-  `play_resume::a_failed_runs_record_offers_a_resume_draft_from_the_failed_step`,
-  `play_resume::a_resume_runs_only_the_steps_from_there_and_reserves_only_for_them`,
-  `play_resume::a_resume_whose_inputs_are_not_what_the_run_made_is_refused_409`,
-  `play_resume::the_new_runs_record_names_the_run_and_step_it_resumed`,
-  `play_resume::a_changed_picture_drops_the_resume_and_its_from_inputs` pass; ADR 0041
-  amended with the contract (its D-02 row).
-
-Rows: P5 (resume half). Frames: 03b, 04, D4 error with its action.
-Files likely touched: `crates/whizbang-core/src/recipe/runner.rs`,
-`crates/whizbang/src/play_result.rs`, `crates/whizbang-serve/src/play/routes.rs`,
-`crates/whizbang/tests/it/play_resume.rs`, `crates/whizbang-core/tests/it/recipe/`,
-ADR 0033, ADR 0041.
+Rows: spec section 5 ("Dev loop and tests before S"); spec section 10's risk "test that a
+release build refuses a foreign Origin".
+Files likely touched: `crates/whizbang/src/play.rs`, `crates/whizbang-serve/src/play/{mod,routes,page_dir}.rs`,
+`crates/whizbang/examples/play_fixture.rs`, `crates/whizbang/tests/it/play_page_dir.rs`,
+`scripts/{release-absent,package,prerelease-local}.sh`, `scripts/tests/test-{release-absent,release-workflows,prerelease-local}.sh`,
+`justfile` (`smoke`), ADRs 0041 and 0043.
 
 ## B0d. The D-03 ADR, the spec's milestone row and the eight carry-over rows (small)
 
-**Goal.** The decisions B5 builds on are written before code, and the findings U does not fix have
-their owners.
+**Goal.** The decisions B5 builds on are written before code, and the findings U does not
+fix have their owners.
 
 1. **ADR 0054, "Structured tool results" (D-03).** What a call's result carries on the
    stdio MCP server and the engine API (ADR 0045) beside today's text: one JSON object per
@@ -398,22 +343,204 @@ their owners.
 3. **`docs/carry-over.md`**: the eight rows of appendix C, "Carry-over rows" (O1-09, 25, 41,
    48, 62, 75, 77, 83), each with its owner (E, 8, or 7's follow-up) and its done-when.
 
-- [ ] Done when: ADR 0054 is accepted in review, `docs/adr/README.md` lists it,
-  `SPEC.md` has the row, the eight rows are in the carry-over list, and
-  `scripts/tests/test-docs.sh` passes.
+- [ ] Done when: ADR 0054 is accepted in review, `docs/adr/README.md` lists it, `SPEC.md`
+  has the row, the eight rows are in the carry-over list, and `scripts/tests/test-docs.sh`
+  passes.
 
 Rows: O1-09, 25, 41, 48, 62, 75 (engine half), 77, 83 (carried).
 Files likely touched: `docs/adr/0054-structured-tool-results.md`, `docs/adr/README.md`,
 `SPEC.md`, `docs/carry-over.md`.
+
+## B0a. Preparation reads the dispatch policy (medium)
+
+**Goal.** A backend that is installed and keyed but whose recipient, or one of the data
+classes the call would send it, is not approved is reported as not ready before Run, per
+choice (O1-64), and nothing passes the dispatch guard either way.
+
+1. **Where the classes come from: one contract.** A new function,
+   `egress::sends::classes_of(capability, call, inputs)` (`egress/sends.rs`, new), gives the
+   classes a call may send a backend of that capability: for each input picture it sends,
+   `source_images` when the store holds it as an upload and `derived_images` when it is a
+   run's output; `prompts` when the call gives the text the request carries (fill's prompt,
+   segment's phrase, the judge's brief and rules); `evidence` for a judge's tool turns. A
+   recipe's or a loop's needs are the union over the steps that will run (under its plan),
+   so a nested judge's classes are its check's. The senders state their pieces' classes as
+   today (`capability/fill.rs`, the segment and judge senders); a test holds that what
+   every send states is inside what `classes_of` gave for its call.
+2. **A new kind.** `MissingKind::NotApproved` (`contract/prepare.rs`), word `not_approved`,
+   with the sentence "not approved to receive <classes>" and the recipient as the engine
+   prints it.
+3. **Preparation asks the policy.** `Engine::prepare` takes the snapshot's `DispatchPolicy`
+   and, for each resolved need of a backend that declares a recipient, asks
+   `DispatchPolicy::why_not` with that recipient and `classes_of`; a refusal adds a
+   `Missing` of the new kind. A local backend has no recipient and is not asked. A
+   preparation for an offline replay asks nothing, since it sends nothing.
+4. **The host says so.** The prepare route's readiness per choice (`play/routes.rs`) gives
+   `kind: "not_approved"` with the sentence, the classes and a recipient key (B0b), so the
+   form offers "Approve…". The same `classes_of` feeds B0b's list.
+
+- [ ] Done when: `egress::sends::an_upload_is_a_source_image_and_a_runs_output_a_derived_one`,
+  `egress::sends::a_fill_with_a_prompt_sends_prompts_and_one_without_does_not`,
+  `egress::sends::a_loops_nested_judge_sends_images_prompts_and_evidence`,
+  `egress::sends::what_every_fake_send_states_is_inside_what_preparation_gave` (each action
+  of the fixture kit, run once),
+  `contract::prepare::a_keyed_backend_whose_recipient_is_not_approved_is_not_ready_naming_the_classes`,
+  `contract::prepare::a_remote_segmenter_not_approved_for_source_images_is_not_ready`,
+  `contract::prepare::a_recipient_approved_for_other_classes_is_not_ready_for_these`,
+  `contract::prepare::a_local_backend_and_an_offline_replay_ask_nothing`,
+  `play::prepare_shows_a_choice_not_approved_and_nothing_passes_the_dispatch_guard`
+  pass; `docs/adr/0041/b0a.md` and `docs/guides/config.md` ("Who may receive data") say it.
+
+Rows: O1-64 (readiness, engine half). Frames: D4 not ready; D3.5b.
+Files likely touched: `crates/whizbang-core/src/egress/{mod,sends}.rs`,
+`crates/whizbang-core/src/contract/{prepare,engine}.rs`, `crates/whizbang-serve/src/play/routes.rs`,
+tests in `crates/whizbang-core/tests/it/{egress,contract}/` and `crates/whizbang/tests/it/play.rs`,
+`docs/adr/0041/b0a.md`, `docs/guides/config.md`.
+
+## B0b. The egress approve and revoke route (large)
+
+**Goal.** The person approves and revokes a recipient from the interface; the config file
+is changed by exactly that, safely, and a change takes effect for runs admitted after it
+is saved (spec section 12, "Where pictures go").
+
+1. **A review the server holds.** `GET /api/egress` lists each recipient the config names
+   and each one a configured backend would need: its origin, its account as the engine
+   prints it (display only), its upstreams, the classes it may receive, the classes each
+   backend would send it (B0a's `classes_of`), whether it may be probed, and the runs going.
+   `POST /api/egress/review` with a recipient key from that list (an opaque index into the
+   host's own list, never text the page could forge into another account) makes a
+   **review**: the host keeps, under a random 128-bit id that lives ten minutes and serves
+   once, the full recipient (origin, the whole account, upstreams), the classes shown and
+   the config file's **revision** (below). It answers the id and what to show.
+2. **Approve and revoke.** `POST /api/egress/approve` and `POST /api/egress/revoke` take
+   the review id alone (and, for approve, nothing else: the classes are the review's). The
+   host finds the review, and refuses 409, asking for a fresh review, when the id is
+   unknown, used or expired, when the file's revision is another, or when the recipient the
+   file now holds under that origin is not the reviewed one in full. The account is never
+   compared as shown.
+3. **The writer: serialized compare and write.** `config::edit` (new,
+   `crates/whizbang-core/src/config/edit.rs`). The **revision** is the SHA-256 of the
+   file's bytes, not `Config::digest`, which leaves models, cache and paths out. All writes
+   to one config go through one lock: an in-process mutex keyed by the file's canonical
+   path, and an advisory lock on a sibling lock file (`<config>.lock`, `flock`) for other
+   processes. Under the lock: read the bytes; refuse if their revision is not the review's;
+   find the one `[egress.recipients.<name>]` table whose `origin`, whole `account` and
+   `upstreams` are the reviewed ones and change only its `classes` line (revoke writes
+   `classes = []`), or append one new table for a recipient the file does not name; parse
+   the result with `Config::parse` and require the old config with that one recipient
+   changed; write a temporary file beside it with the old file's permissions and sync it;
+   **read the file's bytes once more and refuse, removing the temporary file, if their
+   revision changed** (an edit by hand or another program while we wrote); rename over the
+   config; sync the directory; release the lock. A table it cannot edit line by line (an
+   inline table, a key split over lines) is refused with words that say to edit the config
+   by hand. If the builder finds this cannot be made safe without a TOML editing crate, it
+   stops and asks the owner ("Open questions").
+4. **Runs going.** A revoke never cancels a run; the answer names the runs going, which
+   finish under their own snapshot. The next preparation reads the new config (B0a).
+5. **The fixture host** writes a config with a fake remote filler whose recipient is not
+   approved, and two recipients at one origin whose accounts share their first four
+   characters (`acct-alpha-1`, `acct-alpha-2`), all at `.example` addresses; and a script
+   word that changes the config's bytes under an open review (`touch-config`).
+
+- [ ] Done when: `play_egress::approve_writes_only_the_reviewed_recipients_classes_and_keeps_every_other_byte`,
+  `play_egress::two_accounts_sharing_their_first_four_characters_are_approved_and_revoked_apart`,
+  `play_egress::a_review_id_is_served_once_expires_and_cannot_be_made_from_page_text`,
+  `play_egress::revoke_writes_an_empty_class_list_and_a_preparation_made_before_it_is_refused_at_run`,
+  `play_egress::a_run_admitted_before_a_revoke_finishes_under_its_own_snapshot`,
+  `play_egress::a_run_admitted_after_a_revoke_is_refused_before_anything_is_sent`,
+  `play_egress::an_upstream_added_after_review_is_refused_409`,
+  `play_egress::a_config_changed_while_the_dialog_is_open_is_refused_409`,
+  `play_egress::without_the_token_or_from_another_origin_nothing_is_written`,
+  `config::edit::two_writers_at_once_one_approve_one_revoke_both_land_or_one_is_refused_and_none_is_lost`,
+  `config::edit::a_file_changed_between_read_and_rename_is_left_as_the_other_writer_left_it`,
+  `config::edit::a_table_it_cannot_edit_is_refused_and_the_file_is_unchanged`,
+  `config::edit::a_failed_write_leaves_the_old_file_whole` pass; `docs/adr/0041/b0b.md`
+  ("Routes", "Who may call": the first route that writes the config; the guard unchanged)
+  and `docs/guides/config.md` ("Approving from the playground").
+
+Rows: D3.5b's route (spec section 12); O1-64 and O1-92 (engine half). Frames: D3.5, D3.5b.
+Seam if it grows: `config::edit` and its tests first, the routes second.
+Files likely touched: `crates/whizbang-core/src/config/{mod,edit}.rs`,
+`crates/whizbang-serve/src/play/{egress,mod}.rs`, `crates/whizbang/src/{play,playing}.rs`,
+`crates/whizbang/examples/play_fixture.rs`, `crates/whizbang-testkit/src/playkit.rs`,
+`crates/whizbang/tests/it/play_egress.rs`, `crates/whizbang-core/tests/it/config/`,
+`docs/adr/0041/b0b.md`, `docs/guides/config.md`.
+
+## B0c. Resume from a stop, a failure or a cancel (D-02) (large)
+
+**Goal.** A recipe run that stopped where it was asked to, failed at a step, or was
+cancelled at a step can be continued from there as a new run, with a contract the
+interface can rely on, and the new run records durably what it continued.
+
+1. **Three cases, one draft.** The record route gives a recipe run a `continue` draft in
+   each of these cases, and none otherwise:
+   - **Stopped on purpose** (`until` given; the run ended well, 03b "stopped at fill"):
+     `from` is the step after `until`, `until` is removed (or kept, if the person's own
+     `until` lay further on: never here, since the run stopped at it).
+   - **Failed at step k** (k not the first): `from` is k; the original `until`, if any, kept.
+   - **Cancelled at step k** (k not the first): as failed.
+   - **Failed or cancelled at the first step**: no `continue` draft; Run again is offered.
+   - **Measured dependencies.** If a step from `from` on takes what a step before it
+     measured (`Param::Measured`, refused by the runner today, `runner.rs`, lines 590–598),
+     `from` moves back to the earliest such measuring step, so it runs again; the draft says
+     which steps run again and why. The runner's refusal stays as it is.
+2. **What crosses the boundary.** For every output of every step before `from` that a step
+   from `from` on, or an output of the recipe, takes, the draft binds `from_<step>_<port>`
+   to the identity that step made. Every other input and `set` as the run had them.
+3. **What a stopped run keeps.** The builder first shows whether a failed or cancelled
+   recipe run's completed steps' outputs stay readable until the run is deleted (a run
+   with `until` keeps that step's outputs already, `runner.rs`, lines 874–893). Those that
+   cross the boundary and are not kept become names of the failed run, held until it is
+   deleted, as `until`'s are; ADR 0033 amended ("A run from a step": "What a stopped run
+   keeps").
+4. **The start, checked.** `POST /api/runs` takes an optional `continues: {run, step}`;
+   the host checks that the run named is a recipe run in one of the three cases at that
+   step, that `from` is the step item 1 gives, and that each `from_*` input is the identity
+   that run's step made; it refuses 409 otherwise. It is part of the request's fingerprint.
+5. **Provenance, durable.** The run record gains `continued: {run, step, case}` (`case`
+   one of `stopped`, `failed`, `cancelled`) set from the checked object at admission, as
+   `replayed` was added in `run/7`: the record version becomes `run/9` (ADR 0005, "run/9";
+   `crates/whizbang-core/schemas/run-9.json`), and older records read as before. The record route answers it,
+   with `gone: true` once that run is deleted. Nothing is read back from artifact
+   identities.
+6. **Invalidation, normalized.** A changed picture or input that a step before `from` used
+   drops `continues`, `from`, every `from_*` input and the `until` the draft added (the
+   person's own `until` stays); the draft is then an ordinary run of the whole recipe. A
+   change used only from `from` on keeps the draft as a continue.
+7. **Readiness and cost** come from an ordinary preparation of the draft: the plan of the
+   stretch reserves only the steps that run.
+
+- [ ] Done when: `recipe::a_recipe_that_fails_at_fill_keeps_the_outputs_that_cross_the_boundary_until_it_is_deleted`,
+  `play_resume::a_run_stopped_with_until_continues_from_the_next_step_without_until`,
+  `play_resume::a_run_failed_at_fill_continues_from_fill_with_every_crossing_output_bound`,
+  `play_resume::a_cancelled_run_continues_as_a_failed_one`,
+  `play_resume::a_run_failed_at_its_first_step_offers_run_again_and_no_continue`,
+  `play_resume::a_continue_past_a_measuring_step_starts_at_the_measuring_step`,
+  `play_resume::a_continue_runs_only_the_steps_from_there_and_reserves_only_for_them`,
+  `play_resume::a_continue_whose_inputs_are_not_what_the_run_made_is_refused_409`,
+  `play_resume::a_changed_picture_before_from_drops_from_its_inputs_and_the_added_until`,
+  `play_resume::two_runs_that_made_identical_artifacts_are_told_apart_by_the_record`,
+  `play_resume::provenance_survives_a_reopen_and_says_gone_once_the_source_is_deleted`,
+  `record::run_9_reads_and_writes_continued_and_run_8_still_reads` pass;
+  `docs/adr/0041/b0c.md`, ADR 0005 ("run/9") and ADR 0033 amended.
+
+Rows: P5 (resume half). Frames: 03b, 04, D4 error with its action.
+Seam if it grows: items 3 and 5 (the runner's keeping and `run/9`) first, the draft and the
+route second.
+Files likely touched: `crates/whizbang-core/src/recipe/runner.rs`,
+`crates/whizbang-core/src/contract/{record,request}.rs`, `crates/whizbang-core/src/contract/ninth.rs` (new),
+`crates/whizbang-core/schemas/run-9.json`, `crates/whizbang/src/play_result.rs`, `crates/whizbang-serve/src/play/routes.rs`,
+`crates/whizbang/tests/it/play_resume.rs`, `crates/whizbang-core/tests/it/{recipe,contract}/`,
+ADRs 0005 and 0033, `docs/adr/0041/b0c.md`.
 
 ## B0e. Engine wording and the seam (medium)
 
 **Goal.** Four engine items the frames need, each small, in one pull request.
 
 1. **The rename.** "Remove, checked" → "Remove and check" in `checked.rs`'s title, then
-   `just docs`; `describe.rs` and `play.rs` tests, `docs/reference/actions.md`
-   (generated) and ADR 0040's words. `remove_checked` does not change; no recipe file, bundle
-   or record names the title.
+   `just docs`; `describe.rs` and `play.rs` tests, `docs/reference/actions.md` (generated)
+   and ADR 0040's words. `remove_checked` does not change; no recipe file, bundle or record
+   names the title.
 2. **The attempt line.** `runs show` (`runs.rs`) says what a retry changed only for a retry:
    a first attempt reads "first attempt", and every attempt gains the share its fill
    repainted ("repainted 3.9 %"), from the attempt's fill run's `fill.json`. The host's
@@ -421,10 +548,10 @@ Files likely touched: `docs/adr/0054-structured-tool-results.md`, `docs/adr/READ
 3. **The loop's offline replay.** Admission under an offline replay does not ask
    `Snapshot::handed` for config backends: its handles are the recorded ones (ADR 0049). A
    live replay and every ordinary run still do. ADR 0049 amended with the line.
-4. **A run needs only what it runs.** `RecipeAction::plan` plans a call with `until`
-   alone as the stretch from the first step to `until`, so a capability no step of the
-   stretch needs is not needed, not resolved and not reserved; a seam until `ramp` needs
-   no filler. ADR 0033 amended (the line on `until` in "Its own arguments").
+4. **A run needs only what it runs.** `RecipeAction::plan` plans a call with `until` alone
+   as the stretch from the first step to `until`, so a capability no step of the stretch
+   needs is not needed, not resolved and not reserved; a seam until `ramp` needs no filler.
+   ADR 0033 amended (the line on `until` in "Its own arguments").
 
 - [ ] Done when: `describe::remove_checked_is_titled_remove_and_check`,
   `runs::a_first_attempt_says_first_attempt_and_the_share_its_fill_repainted`,
@@ -442,138 +569,181 @@ Files likely touched: `crates/whizbang-rascal/src/checked.rs`, `crates/whizbang/
 
 ## B0f. What the answers quote (medium)
 
-**Goal.** Every number an answer bar quotes is printed by the engine or the host (the settled table
-above), and the Models page can show an install's progress in bytes.
+**Goal.** Every number an answer bar quotes is printed by the engine or the host (the
+settled table above), the Models page can show an install's progress in bytes, and
+appendix A matches the build.
 
-1. **labels' unknown names.** The `eomt-ade20k` adapter answers each known class and gives
-   an empty answer for each unknown one, naming the unknown names and, for each, the three
-   closest known classes by edit distance, in its said line; `labels` puts them in its
-   measurements as `unknown: [{name, closest: [...]}]` and fails only when no name is
-   known, with the same words. The pack's version is raised and its tests and conformance
-   updated.
+1. **labels' unknown names, by a class catalogue, not by what the adapter says.** The
+   catalogue's entry of a fixed-class model gains `classes`, the list of names it labels
+   (`crates/whizbang/src/catalogue.json`, `eomt-ade20k`'s 150), held equal to the pack's
+   `CLASSES` by a pack test. The wiring hands it to the segment backend's declaration as
+   its class list (`capability/declare.rs`, an optional `classes`, at most 1,024 names).
+   `labels` then splits the call's names before sending: known names are asked as today
+   (an empty answer still means a known class is absent, and is reported with 0 pixels);
+   unknown names are never sent. Each unknown name is reported with its three closest
+   known names (edit distance, ties in the catalogue's order), in the order the call named
+   them, at most 255 entries: in the run's measurements as `unknown: [{name, closest}]` when
+   at least one name is known, and when none is, the run fails ("none of the names is a
+   class this segmenter labels") and keeps the same list as the diagnostic
+   `labels-unknown.json` (bounded at 64 KiB, listed in the record). A backend whose
+   declaration has no class list (a tool file's segmenter) is asked as today, and a
+   `rejected` fault fails the run as today. No protocol change; the pack's adapter is
+   unchanged.
 2. **select and tighten.** Both declare measurements: select `masks_given`, `masks_kept`
    (after `exclude` and the use case), `core_px`; tighten `stroke_area_px`, `mask_area_px`,
-   `samples`, `samples_tightened`. select's progress line says given and kept. `just docs`.
+   `samples`, `samples_tightened`. select's progress line says given and kept. `just docs`;
+   their tool records updated.
 3. **Mask areas.** The record route gives each mask input and output `core_px` and `share`,
    computed in the one read it already makes for `on`.
-4. **The two edge maps.** edge_similarity keeps each edge map as a diagnostic
-   (`edge_similarity-frame-edges.png`, `edge_similarity-against-edges.png`), listed in the
-   record and served by the existing diagnostics route; the evidence picture stays. As
-   output ports they stay gated (carry-over, O1-24).
+4. **The two edge maps.** edge_similarity keeps today one combined evidence picture and its
+   report. It gains two more diagnostics, `edge_similarity-frame-edges.png` and
+   `edge_similarity-against-edges.png`, listed in the record and served by the existing
+   diagnostics route; the evidence picture stays. As output ports they stay gated
+   (carry-over, O1-24).
 5. **Download bytes.** The install's status gains `bytes_done` beside `files_done`
    (`whizbang-backends/src/models/status.rs`, written as each piece is taken in
    `stage.rs`), and the Models route gives it; the fixture's fake download holds after a
    known number of bytes.
+6. **Appendix A.** `scripts/action-shapes.sh` prints the spec's appendix A from `whizbang
+   describe --json`; this task runs it after its own description changes and B0e's, and
+   writes the result into the spec's appendix A (a generated table; the spec's words are
+   not changed). `scripts/tests/test-action-shapes.sh`, part of `just check`, fails when
+   the appendix differs from the build, so a later description change (E's too) carries
+   its appendix with it.
 
 - [ ] Done when: `labels::unknown_names_are_measured_with_their_closest_classes_and_known_ones_still_label`,
-  `labels::a_call_with_no_known_name_fails_naming_each_with_its_closest`,
-  `pack/tests/test_eomt.py: test_unknown_phrases_answer_empty_and_are_named_with_closest`,
+  `labels::a_known_class_absent_is_zero_pixels_not_unknown`,
+  `labels::a_call_with_no_known_name_fails_and_keeps_the_unknown_list_as_a_diagnostic`,
+  `labels::a_segmenter_without_a_class_list_is_asked_as_before`,
+  `catalogue::eomt_ade20k_lists_150_classes`,
+  `pack/tests/test_eomt.py: test_the_catalogue_classes_are_the_adapters`,
   `select::measures_masks_given_and_kept_and_its_core`,
   `tighten::measures_the_strokes_area_against_the_masks`,
   `play_result::each_mask_input_and_output_gives_its_core_and_share`,
   `play_result::edge_similarity_keeps_both_edge_maps_as_diagnostics_served_by_name`,
   `models::an_install_reports_bytes_done_of_bytes`,
-  `play_models::the_models_route_gives_bytes_done_while_an_install_runs` pass; the pack's
-  conformance suite passes with fake models.
+  `play_models::the_models_route_gives_bytes_done_while_an_install_runs` and
+  `scripts/tests/test-action-shapes.sh` pass.
 
-Rows: O1-24 (presentation evidence, engine half), O1-50, O1-54 (counts), O1-92 (progress);
-frames D1.2, D1.4b, D1.6, D4 error, D4 not ready.
-Files likely touched: `pack/src/whizbang_pack/eomt_ade20k.py`, `pack/tests/test_eomt.py`,
-`crates/whizbang-rascal/src/{labels,select,tighten}.rs`,
+Rows: O1-24 (engine half), O1-50, O1-54 (counts), O1-92 (progress); frames D1.2, D1.4b,
+D1.6, D4 error, D4 not ready.
+Files likely touched: `crates/whizbang/src/catalogue.json`, `crates/whizbang/src/wiring.rs`,
+`crates/whizbang-core/src/capability/declare.rs`, `crates/whizbang-rascal/src/{labels,select,tighten}.rs`,
 `crates/whizbang-squint/src/{compare,evidence_pictures}.rs`,
 `crates/whizbang/src/{play_result,play_models,model_commands}.rs`,
-`crates/whizbang-backends/src/models/{status,stage}.rs`, `docs/reference/`, tool records
-of select and tighten (`docs/reference/tools/`).
+`crates/whizbang-backends/src/models/{status,stage}.rs`, `pack/tests/test_eomt.py`,
+`scripts/action-shapes.sh`, `scripts/tests/test-action-shapes.sh`, `docs/reference/`,
+`docs/plans/mU-playground-redesign.md` (appendix A only).
 
-## B1a. The page-dir switch and its absence from release builds (medium)
+## H1. The artifact data routes (medium)
 
-**Goal.** The new tree is served by the host itself, same origin, in a debug build only; a release
-build cannot have it. Exactly as settled in "The page-dir switch" above.
+**Goal.** The page can read every artifact type a result or a binding shows, bounded and
+escaped: today only pictures, masks' cores and locations (`play_kept.rs`, lines 231–256).
 
-- [ ] Done when: the five `play_page_dir::*` tests and `scripts/tests/test-release-absent.sh`
-  pass, `just smoke` runs `scripts/release-absent.sh` on both runners, and ADR 0041
-  ("Who may call") and ADR 0043 ("How it ships") each say the switch exists only in a debug
-  build. Reviewed for the guard: the guard's file is unchanged.
+1. **`GET /api/artifacts/{id}/data`**: a BandProfile, a Series or a Plan as JSON, made from
+   the artifact's own reader (`artifact/{band,series,plan}.rs`): numbers as numbers, names
+   escaped, every list bounded (a series' rows at most the image height it was made on and
+   at most 65,536; a band's columns likewise); 415 for any other type; 404 for none; the
+   bytes at most 4 MiB, else 413 with the bound named.
+2. **`GET /api/artifacts/{id}/plane/{core|blend|protect}`**: one plane of a mask as an 8-bit
+   grey PNG, with `edge` as the thumbnail route has it; the mask view (D1.1b) draws its
+   veil, blend and kept-out stripes from them. Only those three names; 404 otherwise.
+3. Both through the guard and the existing `making` place like the thumbnail route, GET
+   only, `X-Content-Type-Options` and the diagnostic CSP on each answer.
+4. The fixture host makes real artifacts of each type through the fake kit (fan, profile,
+   measure, cut, a feathered and protected mask), and the tests read them from it.
 
-Rows: spec section 5 ("Dev loop and tests before S"); spec section 10's risk "test that a
-release build refuses a foreign Origin".
-Files likely touched: `crates/whizbang/src/play.rs`, `crates/whizbang-serve/src/play/{mod,routes}.rs`,
-`crates/whizbang-serve/src/play/page_dir.rs` (new), `crates/whizbang/examples/play_fixture.rs`,
-`crates/whizbang/tests/it/play_page_dir.rs`, `scripts/release-absent.sh`,
-`scripts/tests/test-release-absent.sh`, `justfile` (`smoke`), ADRs 0041 and 0043.
+- [ ] Done when: `play_data::a_band_profile_a_series_and_a_plan_read_as_bounded_json`,
+  `play_data::another_type_is_415_and_an_unknown_id_404`,
+  `play_data::a_series_over_its_bound_is_refused_413_naming_it`,
+  `play_data::names_in_an_artifact_are_escaped`,
+  `play_data::a_masks_three_planes_read_as_png_and_another_name_is_404`,
+  `play_data::without_the_token_or_from_another_origin_nothing_is_read` pass;
+  `docs/adr/0041/h1.md` names both routes.
+
+Rows: R2 (BandProfile, Series, Plan, Mask's planes), D1.1b's data. Frames D1.1b, D1.7, D1.8.
+Files likely touched: `crates/whizbang/src/play_kept.rs`, `crates/whizbang-serve/src/play/data.rs` (new),
+`crates/whizbang/examples/play_fixture.rs`, `crates/whizbang/tests/it/play_data.rs`,
+`docs/adr/0041/h1.md`.
 
 ## B1b. The `ui-next/` skeleton (large)
 
-**Goal.** A new tree that builds, type-checks, unit-tests and runs one Chrome case through the
-guarded wrappers locally and in CI, with the tested non-visual modules carried over.
+**Goal.** A new tree that builds, type-checks, unit-tests and runs its Chrome cases through
+the guarded wrappers locally and in CI, with the tested non-visual modules carried over and
+the guard's browser cases replaced.
 
 1. **The tree.** `ui-next/` with its own `package.json` and `package-lock.json`: the same
    runtime dependencies as `ui/` (`preact`, `marked`) at the same versions, and the same
    development ones; no chart or component library. `vite.config.ts` writes `ui-next/dist`
    with hashed asset names and an unhashed `index.html`; `ui-next/dist` is not committed
-   before S (`.gitignore`). Layout as spec section 5: `src/shell/`, `src/components/`,
-   `src/pages/`, `src/families/`, `src/api/`, `src/copy/`, `src/gallery/`.
-2. **Tokens.** The Paper tokens exported to `ui-next/tokens/paper.json`;
-   `ui-next/scripts/tokens.mjs` writes `src/tokens.css` from it (dark, with the light
-   tokens kept); a test fails on a colour that is not a token.
+   before S (`.gitignore`). Layout as spec section 5.
+2. **Tokens.** The Paper tokens exported to `ui-next/tokens/paper.json` (the one design
+   export the repository holds: colours, sizes and font names, no path or link);
+   `ui-next/scripts/tokens.mjs` writes `src/tokens.css` from it (dark, light kept); a test
+   fails on a colour that is not a token.
 3. **Copy.** `src/copy/glossary.ts` written once from `docs/plans/mU-glossary.md`; from then
-   on the only source. ADR 0040's words checked against it and amended where the glossary
-   adds a word.
+   on the only source. ADR 0040's words checked against it and amended where it adds one.
 4. **Fonts.** Inter, Bricolage Grotesque, Roboto Slab and Geist Mono, the Latin subset of
    the weights the frames use, as WOFF2 under `ui-next/public/fonts/`, with the font-source
    manifest and hashes in `ui-next/licences/` and `scripts/third-party-licences.sh` reading
    both trees. ADR 0043 amended ("Fonts").
-5. **Carried modules**, copied and cleaned with their tests: the API client (bearer header,
-   refusal sentences, request ids, retries, two uploads at once, poll cadence, abort,
-   Retry-After, backoff, held picture addresses, file names), the launch token, the hash
-   routes, the form preparer, the markup rule and `format`.
-6. **The wrappers.** `scripts/ui.sh install|build|check [ui|next]` (the default the old
-   tree, so `just ui-build` and `just ui-check` behave as today), install with install
-   scripts off (ADR 0043), Vitest under `scripts/thread-guard.sh` for both trees, each
-   tree's seconds apart, the 20 s hold on ui-next's unit seconds; `scripts/timing.sh`
-   counting both; `scripts/e2e.sh` building `ui-next/dist`, starting the fixture host with
-   `--page-dir`, running both trees with separate reports and one summed limit, and
-   reading `scripts/e2e-retired.tsv`. `just check` runs `ui-check` for both trees. The npm
-   scripts of `ui-next/package.json` call the wrappers.
-7. **CI.** The existing `e2e (<runner>, shard <k>)` jobs run both trees (no new job);
-   `scripts/tests/test-ci-jobs.sh`, `test-ui.sh` and `test-e2e.sh` updated.
-8. **One Chrome case**: the page loads from the host with the token, strips it and shows
-   the shell's empty frame (`home.spec.ts: loads with the token, strips it and shows Home`).
+5. **Carried modules**, copied and cleaned with their tests: the API client, the launch
+   token, the hash routes, the form preparer, the markup rule and `format`.
+6. **The wrappers and the accounting** of "How new tests stay inside the budgets":
+   `scripts/ui.sh install|build|check <ui|next>`; `scripts/timing.sh` counting each tree
+   exactly once; `scripts/e2e.sh` with two reports, the summed limit, `--old-all` and
+   `scripts/e2e-retired/`; `just check` runs `ui-check` for both. The npm scripts of
+   `ui-next/package.json` call the wrappers.
+7. **Two builds of the new tree.** `scripts/ui.sh build next` writes the production build
+   (`ui-next/dist`, no gallery); `scripts/ui.sh build next --gallery` writes
+   `target/ui-next-gallery/` (Vite mode `gallery`, which adds the gallery's route), used only
+   by the screenshot cases. Playwright has two projects, each starting its own fixture host
+   with `--page-dir` on its build.
+8. **CI.** The existing `e2e (<runner>, shard <k>)` jobs run both trees (no new job);
+   `scripts/tests/test-ci-jobs.sh`, `test-ui.sh`, `test-timing.sh` and `test-e2e.sh`
+   updated.
+9. **The guard's browser cases on the new tree**, each a copy of the old case's
+   assertions against the new page: `home.spec.ts: the page loads with the token, removes it from the address and shows the shell`,
+   `home.spec.ts: the page loads nothing from any origin but its host` (every request of the
+   page load to the host's origin; the CSP header present),
+   `security.spec.ts: a fetch of the api without the token from another origin is refused`,
+   `security.spec.ts: a fetch with the token from another origin is refused and the page cannot read the answer`,
+   `security.spec.ts: a request to the host under another name that resolves to loopback is refused`.
 
 - [ ] Done when: `scripts/ui.sh check next` and `scripts/e2e.sh` pass locally and in CI;
-  every carried test passes in `ui-next/src/api/*.test.ts`, `ui-next/src/token.test.ts`,
-  `ui-next/src/routes.test.ts`, `ui-next/src/preparer.test.ts`, `markup.test.ts`,
-  `format.test.ts`, `contrast.test.ts`, `tokens.test.ts`; `scripts/tests/test-ui.sh`,
-  `test-e2e.sh` (summed limit, two reports, the retired list) and `test-ci-jobs.sh` pass;
-  the pull request records both fast-tier parts on `check (macos-15)` and the Chrome tier's
-  seconds by tree.
+  every carried test passes (`ui-next/src/api/*.test.ts`, `token.test.ts`,
+  `routes.test.ts`, `preparer.test.ts`, `markup.test.ts`, `format.test.ts`,
+  `contrast.test.ts`, `tokens.test.ts`); the five Chrome cases of item 9 pass;
+  `scripts/tests/test-{ui,timing,e2e,ci-jobs}.sh` pass; the pull request records both
+  fast-tier parts on `check (macos-15)` and the Chrome tier's seconds by tree.
 
-Rows retired: home · loads with the token; home · loads nothing from any origin but its
-host; security · no-token cross-origin fetch; security · token + other origin; security ·
-another host name resolving to loopback; connections · held pictures leave two connections
-free. Unit groups carried: shell · the token, the routes, the client; client · artifact
-fetches, addresses, a file's name; preparer; markup; format; contrast; tokens. O1-35, O1-67
-(hashed names in the new tree).
+Rows retired (`scripts/e2e-retired/b1b.tsv`): home · loads with the token; home · loads
+nothing from any origin but its host; security · no-token cross-origin fetch; security ·
+token + other origin; security · another host name resolving to loopback. (connections ·
+held pictures retires in B4a, which shows pictures.) Unit groups carried: shell · the
+token, the routes, the client; client · artifact fetches, addresses, a file's name;
+preparer; markup; format; contrast; tokens. O1-35, O1-67 (hashed names in the new tree).
 Files likely touched: `ui-next/**`, `scripts/{ui,e2e,timing,third-party-licences}.sh`,
-`scripts/e2e-retired.tsv`, `scripts/tests/test-{ui,e2e,ci-jobs}.sh`, `justfile`, `.gitignore`,
-`.github/workflows/ci.yml`, ADRs 0040 and 0043.
+`scripts/e2e-retired/b1b.tsv`, `scripts/tests/test-{ui,timing,e2e,ci-jobs}.sh`, `justfile`,
+`.gitignore`, `.github/workflows/ci.yml`, ADRs 0040 and 0043.
 
 ## B1c. The shell and the gallery (large)
 
-**Goal.** The page frame every screen sits in, and every v1.0 component in every state on the
-gallery page (`#/components`, dev builds only), as the Components page lays them out.
+**Goal.** The page frame every screen sits in, and every v1.0 component in every state on
+the gallery page (`#/components`, in the gallery build only), laid out as the Components
+page.
 
 1. **The shell.** Top bar (fixed widths, kit chip, the spend meter: counted, with charged
-   and held under it, unresolved beside them, "at least" when inexact, as spec section 5,
+   and held under it, unresolved beside them, "at least" when inexact, spec section 5,
    "Money"), side panels that collapse and drag, rails under about 1360, sideways scroll
    under 1280, keyboard (⌘K, ⌘↵, ⌘S, ⌘0–9), kit tone, D4.07 Not connected, D4 states
-   (empty, loading, error with its action, lost connection).
-2. **The components**, one file each in `src/components/` with fixture states, from C1.0:
-   inputs, status (badges with the fixed words, answer bar, cost dock, step list), pictures
-   (canvas mapping, zoom, draw, compare modes), navigation, the export menu.
-3. **The gallery** at `#/components`, in dev builds only (the production build leaves it
-   out: a test reads the built `index.html` and app for its route name).
-4. **Screenshots.** The gallery and the shell, Ubuntu only, baselines committed.
+   (empty, loading, error with its action, lost connection). The page registry
+   (`src/pages/*/route.ts`, gathered by `import.meta.glob`).
+2. **The components**, one file each in `src/components/` with fixture states, from C1.0.
+3. **The gallery** in the gallery build only; the production build is tested to hold none
+   of it (a test reads `ui-next/dist`'s files for the gallery's route and module names).
+4. **Screenshots** (Ubuntu, from the gallery build): the gallery at 1440; the shell at
+   1280, 1440 and 1920.
 
 - [ ] Done when: `shell.test.ts` (panel rules, rails at 1359 and 1360, keys),
   `money.test.ts` (a finished call's charge; a running reservation partly settled; charged
@@ -583,64 +753,68 @@ gallery page (`#/components`, dev builds only), as the Components page lays them
   `gallery.test.ts: the production build holds no gallery`, each component's state test,
   and the Chrome cases `shell.spec.ts: the shell at 1280, 1440 and 1920 keeps its columns`,
   `home.spec.ts: a request without the token shows Not connected and says to run play again`,
-  `shell.spec.ts: the top bar says spent of the allowance, again after a paid run`,
-  `gallery.spec.ts` (screenshots, Ubuntu) pass; keyboard and contrast checks on every
-  component.
+  `shell.spec.ts: the top bar says spent of the allowance from the host's books`,
+  `gallery.spec.ts` (screenshots) pass; keyboard and contrast checks on every component.
 
-Rows: home · request without the token; run · top bar says spent of the allowance. Unit
-groups: shell · the keys; app · the shell (all but Quit); navigation · kitTone;
-components/navigation (top bar, breadcrumb, kit switcher), components/inputs (gallery
-states), components/status, components/pictures (gallery states). O1-08, O1-78.
+Rows retired (`b1c.tsv`): home · request without the token. (run · top bar says spent
+after a paid run retires in B3, which runs one.) Unit groups: shell · the keys; app · the
+shell (all but Quit); navigation · kitTone; components/navigation (top bar, breadcrumb,
+kit switcher), components/inputs and status (gallery states), components/pictures (gallery
+states). O1-08, O1-78.
 Frames: C1.0, the top bar of every frame, D4 (all seven states).
-Files likely touched: `ui-next/src/{shell,components,gallery,copy}/**`, `ui-next/e2e/`,
-`scripts/e2e-retired.tsv`.
+Files likely touched: `ui-next/src/{shell,components,gallery}/**`, `ui-next/src/pages/route-registry.ts`,
+`ui-next/e2e/{shell,home,gallery}.spec.ts`, `scripts/e2e-retired/b1c.tsv`.
 
 ## B2a. The task form (large)
 
-**Goal.** Any action's form, generated from its descriptor, with readiness and cost before Run, and
-Run again into an independent draft. Frames 01, D1.9 (checking rules), D4.05, D4.06.
+**Goal.** Any action's form, generated from its descriptor, with a picture given by upload,
+readiness and cost before Run, and drafts. Frames 01, D1.9 (checking rules), D4.05, D4.06.
+It runs nothing to its end: the run page is B3's.
 
 1. **Fields from the descriptor** for every artifact type, list ports with their counts,
    text and numbers with field errors that keep Run off (what runs is what is shown,
-   O1-33), the tool's UNVERIFIED or EXPERIMENTAL mark, the task's intro.
+   O1-33), the tool's UNVERIFIED or EXPERIMENTAL mark, the task's intro; a picture field
+   that takes a file by upload (the library, bindings and 360° are B2b's).
 2. **Checking's forms** (D1.9): the use case picked from a list, never tabs; the job built
    from pictures and the use case, never raw JSON; checkboxes by use case.
 3. **The run dock**: readiness per choice (ready, no key, not installed with size, not
-   approved with "Approve…" opening D3.5b once B8 lands, before then a link to Models),
-   "checking" while preparing, the bound cost review (fits, over) for a paid run, "Stop
-   before filling" (O1-63), Keep out collapsed and optional.
-4. **Drafts**: one per task, said on Continue; Run again opens a draft that leaves the
-   result; a sent draft's "from" line; drafts' storage never throws.
+   approved with "Approve…", a link to Models until B8 lands), "checking" while preparing,
+   the bound cost review (fits, over) for a paid run, "Stop before filling" (O1-63), Keep
+   out collapsed and optional.
+4. **Drafts**: one per task, said on Continue; storage never throws.
 
 - [ ] Done when: `form.test.ts` (field sending, list against one identity, backend field,
   checking against not ready, why Run is off, needs), `preparer.test.ts` (carried, stale
-  answers dropped), `drafts.test.ts`, `checking.test.ts` (each use case's inputs), and the
-  Chrome cases `readiness.spec.ts: each choice says ready, no key, get with its size or not approved; a not-ready choice is pickable and Run says what is missing`,
+  answers dropped), `drafts.test.ts`, `checking.test.ts` (each use case's job), screenshots
+  of the form (Ubuntu, 1440: empty, ready, not ready, cost over), and the Chrome cases
+  `readiness.spec.ts: each choice says ready, no key, get with its size or not approved; a not-ready choice is pickable and Run says what is missing`,
   `readiness.spec.ts: a paid run shows each need and its bound`,
-  `run.spec.ts: each of the five use cases runs from its form`,
-  `run.spec.ts: a value the field refuses keeps Run off and what runs is what is shown`,
-  `send.spec.ts: run again opens a draft that does not touch the result` pass.
+  `form.spec.ts: a value the field refuses keeps Run off and the prepared call is what is shown`,
+  `form.spec.ts: each of the five use cases builds its job from pictures and prepares ready`
+  pass.
 
-Rows: P1 (typed inputs), P3, P4, P8 (draft), S2; old cases readiness ×2, run · five use
-cases, run · a value the field refuses, send · run again. Unit groups: form · the form;
-form · hello, review fixes; preparer; drafts; screens/workspace (prepare and Run gating,
-stale refusals, history refresh). O1-06, 14, 17, 26, 27, 28, 32, 33, 38, 39, 40, 43 (form
-intro), 63, 64 (form), 69 (form), 79; P-B (form half).
-Files likely touched: `ui-next/src/pages/task/**`, `ui-next/src/components/` (no new
-component), `ui-next/e2e/{readiness,run,send}.spec.ts`, `scripts/e2e-retired.tsv`.
+Rows retired (`b2a.tsv`): readiness ×2 (both of whose assertions end at the review before
+Run). The rows run · five use cases, run · a value the field refuses and send · run again,
+whose old cases run to a result, retire in B3. Unit groups: form · the form; form · hello,
+review fixes; preparer; drafts; screens/workspace (prepare and Run gating, stale refusals).
+O1-06, 14, 26, 27, 28, 32, 33, 38, 39, 40, 43 (form intro), 63, 64 (form), 69 (form), 79;
+P-B (form half).
+Files likely touched: `ui-next/src/pages/task/**`, `ui-next/e2e/{readiness,form}.spec.ts`,
+`scripts/e2e-retired/b2a.tsv`.
 
 ## B2b. Picking inputs (large)
 
-**Goal.** Every way an input is given: drawn, uploaded, picked from the library, bound from an
-earlier run, sent from a result. Frames D1.3, D1.4 (queries), D1.2 (exclude drawn), D6.2.
+**Goal.** Every other way an input is given: drawn, picked from the library, bound from an
+earlier run, sent from a result, a panorama. Frames D1.3, D1.4 (queries), D1.2 (exclude
+drawn), D6.2.
 
 1. **Drawing places** (D1.3): box, stroke by brush, shift-click straight, line; a box past
    the edge clipped and said (O1-76); segment's click and drag queries.
-2. **Pictures**: empty, flat, 360° on upload (Flat / 360°), over 50 MP refused naming the
-   limit, names never hashes.
+2. **Pictures**: flat or 360° on upload, over 50 MP refused naming the limit, names never
+   hashes.
 3. **The library and the binding picker**: names, "in Original", used in another slot,
-   earlier runs' outputs drawn and told apart, read fresh, of every artifact type
-   (Mask, Location, Image, BandProfile, Series, Plan); a mask imported by a drop.
+   earlier runs' outputs drawn (H1's data and planes) and told apart, read fresh, of every
+   artifact type; a mask imported by a drop.
 4. **List ports**: count, order, remove, short of its least.
 5. **carry's crop**: the corner read from the run that cut it, else the crop's outline
    dragged into place; asked again when either picture changes (O1-59, form).
@@ -648,168 +822,194 @@ earlier run, sent from a result. Frames D1.3, D1.4 (queries), D1.2 (exclude draw
 - [ ] Done when: `inputs.test.ts` (PictureField, ListField, DropTarget, BindingPicker
   states), `places.test.ts` (box clipped, long stroke thinned, drawn → location),
   `carry.test.ts: the draft sends the right corner either way and asks again when a picture changes`,
-  and the Chrome cases `inputs.spec.ts: a list port takes, orders and removes within its count`,
-  `inputs.spec.ts: an artifact port binds from the library and from a drop`,
+  screenshots of D6.2's states (Ubuntu, 1440), and the Chrome cases
+  `inputs.spec.ts: a list port takes, orders and removes within its count`,
+  `inputs.spec.ts: an artifact port binds from the library and from a drop, each type read from the host`,
   `inputs.spec.ts: box and stroke become the location; click and drag become segment's query`,
   `inputs.spec.ts: a picture changed on disk after sending leaves the run`,
   `inputs.spec.ts: a picture picked in search starts a task whose mask port lists the store`,
+  `inputs.spec.ts: a field's library is Home's library`,
   `security.spec.ts: an upload over the pixel limit is refused naming the limit` pass.
 
-Rows: P1 (lists, bindings), P2, R2 (form half), R3 (import), X2; old cases inputs ×5 and
-security · upload over the limit. Unit groups: components/inputs; screens/workspace
-(binding picker, uploads, mask ports, list ports, from a step). O1-07, 12, 13 (form), 19,
-47, 52, 53, 59 (form), 60, 71, 73, 76, 86.
-Files likely touched: `ui-next/src/pages/task/inputs/**`, `ui-next/e2e/{inputs,security}.spec.ts`.
+Rows retired (`b2b.tsv`): inputs ×4 (variadic, artifact, box and stroke, changed on disk),
+security · upload over the limit; inputs · a picture picked in search, and home · lists
+pictures (with B6's case), each in whichever of B2b and B6 lands second. Unit groups:
+components/inputs; screens/workspace (binding picker, uploads, mask ports, list ports, from
+a step). O1-07, 12, 13 (form), 19, 47, 52, 53, 59 (form), 60, 71, 73, 76, 86.
+Files likely touched: `ui-next/src/pages/task/inputs/**`, `ui-next/src/api/data.ts`,
+`ui-next/e2e/{inputs,security}.spec.ts`, `scripts/e2e-retired/b2b.tsv`.
 
 ## B3. The run page (large)
 
-**Goal.** A run seen live from its step events, stopped, reconnected and resumed, ending in its
-answer bar, with "Use it › In whizbang". Frames 02, 03, 03b, 04, 05a (Use it), D2.4
+**Goal.** A run seen live from its step events, stopped, reconnected and continued, ending
+in its answer bar, with "Use it › In whizbang"; the first task that runs a form to its end,
+so the run cases of the old tree retire here. Frames 02, 03, 03b, 04, 05a (Use it), D2.4
 (attempts while running), D4.03, D4.04.
 
 1. **Live states** from `step_ended` events (D-01): each step's start and end, its output as
    it ends, an attempt started, RUNNING, what stopping still charges.
 2. **Stop** (CANCELLED, nothing committed), **reconnect** (a reloaded page follows the run;
    a closed tab's run ends completed and is found in Continue), **lost connection**.
-3. **Resume from a failed step** (B0c): 03b's "stopped at fill" and a failed step offer
-   Resume, whose draft shows the steps kept.
+3. **Continue** (B0c): "stopped at fill", a failed step and a cancelled run offer Continue,
+   whose draft shows the steps kept and the steps that run again; a first-step failure
+   offers Run again.
 4. **Errors**: D4.03 with its action; STOPPED BEFORE SENDING for an egress refusal
    (O1-64); a prompt that matches nothing says so.
-5. **Use it › In whizbang**: the popover, suggested first; send to check with the source,
-   edit and words; back to the run; a mask sent binds as the receiving task's mask with the
-   sender's output identity.
+5. **Use it › In whizbang**: the popover, suggested first; Run again into a draft that does
+   not touch the result; send to check with the source, edit and words; back to the run; a
+   mask sent binds as the receiving task's mask with the sender's output identity.
 
 - [ ] Done when: `steps.test.ts` (step marks, attempt divider, gaps, failed step),
   `run.test.tsx` (steps, spend, stop; check tagged by verdict), `useit.test.ts` (suggested
-  first), and the Chrome cases `run.spec.ts: a rascal task from a picture and words to a result`,
+  first), screenshots of 02, 03, 03b and 04 (Ubuntu, 1440), and the Chrome cases
+  `run.spec.ts: a rascal task from a picture and words to a result`,
   `run.spec.ts: a squint task from two pictures and a brief to a verdict`,
+  `run.spec.ts: each of the five use cases runs from its form`,
+  `run.spec.ts: a value the field refuses keeps Run off and what runs is what is shown`,
   `run.spec.ts: progress shows each step start and end`,
   `run.spec.ts: the running step list shows an attempt started`,
   `run.spec.ts: stop ends cancelled and commits nothing`,
   `run.spec.ts: a prompt that matches nothing says so plainly`,
   `run.spec.ts: a fill refused by egress stops before sending and says so`,
-  `resume.spec.ts: a run stopped at fill resumes from fill and runs only the rest`,
+  `run.spec.ts: the top bar says spent of the allowance, again after a paid run`,
+  `resume.spec.ts: a run stopped at fill continues from fill and runs only the rest`,
+  `resume.spec.ts: a run failed at fill continues and its result names what it continued`,
   `reconnect.spec.ts: a reloaded page follows the running run`,
   `reconnect.spec.ts: a run from a closed tab ends completed and a new tab finds it in Continue`,
+  `send.spec.ts: run again opens a draft that does not touch the result`,
   `send.spec.ts: send to check opens it with the source, the edit and the words`,
   `send.spec.ts: back to the run returns to the sender`,
   `send.spec.ts: a result's mask sent to another rascal task binds as its mask with the sender's identity`,
   `send.spec.ts: a removal sent to check carries the loop's job` pass.
 
-Rows: P5, P6, P8 (Use it); old cases reconnect ×2, run ×6 (rascal, squint, progress,
-attempt, stop, prompt), send ×4 (to check, back, mask, removal). Unit groups: form · the
-step list; screens/run. O1-64 (result), 81, 90; P-B (run half), P-C.
+Rows retired (`b3.tsv`): reconnect ×2; run ×9 (rascal, squint, five use cases, a value
+refused, progress, attempt, stop, prompt, top bar after a paid run); send ×5 (run again, to
+check, back, mask, removal). Unit groups: form · the step list; screens/run. O1-17, 64
+(result), 81, 90; P-B (run half), P-C.
 Files likely touched: `ui-next/src/pages/run/**`, `ui-next/src/api/resume.ts`,
-`ui-next/e2e/{run,resume,reconnect,send}.spec.ts`, fixture script words if a case needs
-one (`fail-at-fill`), `scripts/e2e-retired.tsv`.
+`ui-next/e2e/{run,resume,reconnect,send}.spec.ts`, the fixture host's script words if a
+case needs one (`fail-at-fill`), `scripts/e2e-retired/b3.tsv`.
 
 ## B4a. Results I (large)
 
-**Goal.** The result viewer and the results of the families that make pictures and masks. Frames
-05a (viewer: Swipe default, Before, After, Mask, one view switcher, zoom with size, layer
-key, Save picture), D1.1 and D1.1b (the mask view in every state), D1.2, D1.3 (a location
-drawn), D1.4 and D1.4b (found, labels with unknown names), D1.5 (painting, checkerboard
-for alpha), the answer bar on each.
+**Goal.** The result viewer and the results of the families that make pictures and masks.
+Frames 05a (viewer: Swipe default, Before, After, Mask, one view switcher, zoom with size,
+layer key, Save picture), D1.1 and D1.1b (the mask view in every state, from H1's planes),
+D1.2, D1.3 (a location drawn), D1.4 and D1.4b (found; labels with unknown names), D1.5
+(painting, checkerboard for alpha), the answer bar on each.
 
 1. **The viewer**: tall and wide pictures keep their shape at fit; two wide pictures side
    by side at one zoom; difference at one zoom; swipe at full height; hard pixels when
-   enlarged.
+   enlarged; pictures held open take at most two connections a tab.
 2. **The mask view** (D1.1b): 30 % white veil and white edge inside, the rest dimmed; gold
    added, red taken away, cyan stripes kept out; the outline at the 0.5 boundary, drawn for
    display only; the blend view.
-3. **The answer bars** of Places, Making masks (select's given and kept; tighten's stroke
-   as its path and its areas), Shaping masks (area before and after), Finding things,
+3. **The answer bars** of Places, Making masks, Shaping masks, Finding things and
    Painting, each from the settled table.
-4. **Export**: the export menu's Save picture and mask export.
+4. **Export**: Save picture and mask export.
 
 - [ ] Done when: `maskview.test.ts` (each state's layers; the outline at 0.5),
   `answers.test.ts` (each family's bar from a fixture record), `viewer.test.ts` (fit, zoom
-  stated, compare modes), screenshots of each family's result (Ubuntu), and the Chrome
-  cases `canvas.spec.ts: tall and wide pictures keep their shape at fit`,
+  stated, compare modes), screenshots of each family's result (Ubuntu, 1440), and the
+  Chrome cases `canvas.spec.ts: tall and wide pictures keep their shape at fit`,
   `compare.spec.ts: side by side, swipe and difference at one zoom`,
   `compare.spec.ts: two wide pictures fit side by side at one zoom`,
-  `results.spec.ts: a mask result shows the mask view and its area before and after`,
-  `results.spec.ts: labels names the classes it does not know with the closest ones` pass.
+  `connections.spec.ts: pictures held open take two connections a tab and leave the two that polls, stop and quit need`,
+  `results.spec.ts: a mask result shows the mask view from its planes and its area before and after`,
+  `results.spec.ts: labels names the classes it does not know with the closest ones` pass,
+  each on artifacts the fixture host made.
 
-Rows: P7, R2 (Mask, Location), R3 (export); old cases canvas, compare ×2. Unit groups:
+Rows retired (`b4a.tsv`): canvas, compare ×2, connections. Unit groups:
 components/pictures (Canvas, Compare), result (masks over their picture, every output
 labelled, send, run again, copy). O1-30, 31, 34, 36, 44, 45, 46, 49, 50a, 51, 54, 66, 72,
 85, 87 (layer key), 89; P-A (these families), P-G.
 Files likely touched: `ui-next/src/families/{places,masks,finding,painting}/**`,
-`ui-next/src/pages/result/**`, `ui-next/e2e/{canvas,compare,results}.spec.ts`.
+`ui-next/src/pages/result/**`, `ui-next/e2e/{canvas,compare,connections,results}.spec.ts`,
+`scripts/e2e-retired/b4a.tsv`.
 
 ## B4b. Results II (large)
 
-**Goal.** The results of measuring, seam bands, geometry and views, checking, and the loop. Frames
-07b (one chart, × its usual), D1.6 (change_map with frame and against, legend, limits
-line, evidence), D1.7, D1.8, D1.9, D1.10, D2.1, D2.2, D2.3, D2.4, 06 and 06b.
+**Goal.** The results of measuring, seam bands, geometry and views, checking, and the loop.
+Frames 07b (one chart, × its usual), D1.6, D1.7, D1.8, D1.9, D1.10, D2.1, D2.2, D2.3, D2.4,
+06 and 06b.
 
-1. **The measure chart**, hand-drawn SVG: each series against its own scale (the 95th
-   percentile of absolute values over rows that have one; the largest when that is 0,
-   said in the key; an all-zero series flat and said); signed values keep their sign in
-   numbers, tooltip and worst spots; missing rows are gaps; legend filter; worst spots.
+1. **The measure chart**, hand-drawn SVG, from H1's Series data: each series against its
+   own scale (the 95th percentile of absolute values over rows that have one; the largest
+   when that is 0, said in the key; an all-zero series flat and said); signed values keep
+   their sign; missing rows are gaps; legend filter; worst spots.
 2. **Measuring** (D1.6): every input in order (P-H), no compare on a map, the evidence
-   pictures (change_map, align, edge_similarity's two maps), measurements by glossary
-   name, the known blind spot.
-3. **Seam bands** (D1.7: band and its chart; ramp shows its tone step), **geometry and
-   views** (D1.8: the part as a dashed outline on the whole; cut's canvas unstretched;
-   D2.1 view on a panorama), **seam** (D2.2: the 360 viewer at the seam and its strip).
+   pictures (change_map, align, edge_similarity's two maps), measurements by glossary name,
+   the known blind spot.
+3. **Seam bands** (D1.7: band and its chart; ramp's tone step), **geometry and views**
+   (D1.8: the part as a dashed outline on the whole, from the Plan's data; cut's canvas
+   unstretched; D2.1 view on a panorama), **seam** (D2.2: the 360 viewer at the seam and its
+   strip).
 4. **Checking** (06, 06b): verdict with evidence, findings and places; per-subject
-   comparison marked EXPERIMENTAL. **The loop** (D2.3 not checked, "1 of 3 · enough";
-   D2.4 attempts with each share repainted and the answer bar's wording).
+   comparison marked EXPERIMENTAL. **The loop** (D2.3 not checked, "1 of 3 · enough"; D2.4
+   attempts with each share repainted).
 
 - [ ] Done when: `chart.test.ts` (an all-zero series, one spike among zeros, a negative
-  series, missing rows, the key's words), `measuring.test.ts`, `checking.test.ts`
-  (not checked said once; verdict wording), `attempts.test.ts`, screenshots of each
-  family's result (Ubuntu), and the Chrome cases
-  `results.spec.ts: a measure shows one chart and its worst spots`,
-  `results.spec.ts: change_map shows frame, against, the map and its legend`,
-  `results.spec.ts: a check shows its verdict, findings and places`,
-  `results.spec.ts: remove and check shows its attempts and why they ended` pass.
+  series, missing rows, the key's words), `measuring.test.ts`, `checking.test.ts` (not
+  checked said once; verdict wording), `attempts.test.ts`, screenshots of each family's
+  result (Ubuntu, 1440), and the Chrome cases
+  `results-measure.spec.ts: a measure shows one chart from its series and its worst spots`,
+  `results-measure.spec.ts: change_map shows frame, against, the map and its legend`,
+  `results-measure.spec.ts: a band and a plan are drawn from the host's data`,
+  `results-check.spec.ts: a check shows its verdict, findings and places`,
+  `results-check.spec.ts: remove and check shows its attempts and why they ended` pass,
+  each on artifacts the fixture host made.
 
 Rows: R1, R2 (BandProfile, Series, Plan), R4, S1, S3, S5. Unit group: result (not checked
 said once, verdict, measures). O1-02 (result), 03, 15, 16, 18, 24 (presentation), 37, 42,
 50, 55, 57, 58, 59 (result), 61, 68, 69 (result), 74, 80, 87 (D1.6 legend), 88; P-A (the
 rest), P-H.
 Files likely touched: `ui-next/src/families/{measuring,bands,geometry,checking,edit}/**`,
-`ui-next/src/components/chart/` (the one chart component of C1.0),
-`ui-next/e2e/results.spec.ts`.
+`ui-next/src/components/chart/`, `ui-next/e2e/{results-measure,results-check}.spec.ts`.
 
 ## B5a. D-03: structured tool results (medium)
 
-**Goal.** The stdio MCP server and the engine API answer each call with the structured result ADR
-0054 states, beside today's text.
+**Goal.** The stdio MCP server and the engine API answer each call with the structured
+result ADR 0054 states, beside today's text.
 
 - [ ] Done when: `serve::mcp_a_tool_result_carries_structured_content_by_result_1`,
   `serve::mcp_each_tool_lists_an_output_schema_from_its_descriptor`,
   `serve_http::a_runs_result_is_result_1_with_outputs_measurements_and_verdict`,
-  `serve::no_structured_result_holds_a_path_or_key` pass; `docs/guides/serve.md` and
-  `docs/guides/engine-api.md` show one result each.
+  `serve::no_structured_result_holds_a_path_or_key`,
+  `serve::a_client_reading_text_reads_what_it_read_before` pass; `docs/guides/serve.md`
+  and `docs/guides/engine-api.md` show one result each.
 
 Rows: spec section 2, item 9 (D-03). Files likely touched: `crates/whizbang-serve/src/{tools,server}.rs`,
-`crates/whizbang-serve/src/engine/**`, a shared `result/1` maker in `crates/whizbang/src/`,
-tests in `crates/whizbang/tests/it/`, the two guides.
+`crates/whizbang-serve/src/engine/**`, `crates/whizbang/src/result_one.rs` (new),
+`crates/whizbang/tests/it/{serve,serve_http}.rs`, the two guides.
 
 ## B5b. D-05 and "Use it › In your app" (medium)
 
-**Goal.** For a run, its call sequence in five forms (CLI, Python, TypeScript, curl, MCP JSON), shown
-in the popover's second tab (05b).
+**Goal.** For a run, its call sequence in five forms (CLI, Python, TypeScript, curl, MCP
+JSON), shown in the popover's second tab (05b).
 
-1. **The sequence**: the run's call and, where its inputs came from earlier runs by
-   identity, those runs in order; `GET /api/runs/{id}/calls` gives each form's text, built
-   by the host from the records (no path, no key: a token is a named variable).
+1. **The sequence, from recorded links only.** The run's call, and before it each run it
+   is linked to by its record: `continued` (B0c), `replayed` (`run/7`), and a check's
+   `job_of`. An input given by identity alone is linked to an earlier run only when exactly
+   one ended run in the store made that identity at an output; when none or several did,
+   the input is shown as given ("a file you give") and the form names it a placeholder; the
+   page says "this input could come from more than one run" when several did. No guess,
+   and the same answer each time for the same store. `GET /api/runs/{id}/calls` gives each
+   form's text, built by the host from the records (no path, no key: a token is a named
+   variable).
 2. **The tab**: forms as tabs, copy, the structured result's shape from ADR 0054.
 
-- [ ] Done when: `play_calls::a_runs_sequence_includes_the_runs_its_inputs_came_from_in_order`,
+- [ ] Done when: `play_calls::a_runs_sequence_follows_its_recorded_links_in_order`,
+  `play_calls::an_identity_made_by_two_runs_is_a_placeholder_not_a_guess`,
   `play_calls::each_form_holds_no_path_key_or_token`,
-  `play_calls::the_cli_form_makes_the_same_call_in_a_shell`, and the Chrome cases
-  `command.spec.ts: a check sent from a removal carries its whole job`,
+  `play_calls::the_cli_form_makes_the_same_call_in_a_shell`, screenshots of 05b (Ubuntu,
+  1440), and the Chrome cases `command.spec.ts: a check sent from a removal carries its whole job`,
   `useit.spec.ts: in your app shows the call sequence in five forms and copies one` pass.
 
-Rows: P12 (05b half); old case command · a check sent from a removal. O1-04; P-F (05b).
-Files likely touched: `crates/whizbang/src/command_of.rs`, `crates/whizbang-serve/src/play/result.rs`,
+Rows retired (`b5b.tsv`): command · a check sent from a removal. P12 (05b half). O1-04;
+P-F (05b).
+Files likely touched: `crates/whizbang/src/command_of.rs`, `crates/whizbang-serve/src/play/calls.rs` (new),
 `crates/whizbang/tests/it/play_calls.rs`, `ui-next/src/pages/run/useit/**`,
-`ui-next/e2e/{command,useit}.spec.ts`, ADR 0041.
+`ui-next/e2e/{command,useit}.spec.ts`, `docs/adr/0041/b5b.md`, `scripts/e2e-retired/b5b.tsv`.
 
 ## B6. Home, kit pages and search (large)
 
@@ -818,73 +1018,81 @@ Files likely touched: `crates/whizbang/src/command_of.rs`, `crates/whizbang-serv
 - [ ] Done when: `home.test.tsx` (a picture picked on Home lists the tasks that take it;
   replace draft only on yes; a missing picture), `library.test.ts` (a picture named by its
   given name, else its identity), `search.test.ts` (tools first, then tasks, examples and
-  pictures, each its own lane), and the Chrome cases
-  `home.spec.ts: a third kit shows on Home, the switcher and search`,
-  `home.spec.ts: lists the pictures of a store filled from the command line`,
-  `search.spec.ts: a picture picked in search starts a task` pass.
+  pictures, each its own lane), screenshots of Home, a kit page and search open (Ubuntu,
+  1440), and the Chrome cases
+  `home-kits.spec.ts: a third kit shows on Home, the switcher and search`,
+  `home-kits.spec.ts: lists the pictures of a store filled from the command line, with their first use`,
+  `search.spec.ts: a picture picked in search opens a task with it` pass.
 
-Rows: old cases home · a third kit, home · lists pictures, inputs · a picture picked in
-search (search half). Unit groups: saved · the library; screens/home;
-components/navigation (kit panel, Continue row, search palette). O1-01, 10, 13 (Home), 84;
-P-D, P-E.
-Files likely touched: `ui-next/src/pages/{home,kit}/**`, `ui-next/src/shell/search/**`,
-`ui-next/e2e/{home,search}.spec.ts`.
+Rows retired (`b6.tsv`): home · a third kit; home · lists pictures and inputs · a picture
+picked in search, each in whichever of B6 and B2b lands second (their form halves are
+B2b's). Unit groups: saved · the library; screens/home; components/navigation (kit panel,
+Continue row, search palette). O1-01, 10, 13 (Home), 84; P-D, P-E.
+Files likely touched: `ui-next/src/pages/{home,kit}/**`, `ui-next/src/pages/search/**`,
+`ui-next/e2e/{home-kits,search}.spec.ts`, `scripts/e2e-retired/b6.tsv`.
 
 ## B7. History and Report (large)
 
-**Goal.** Runs that survive a restart, their report in place and exported. Frames D3.3, D3.4.
+**Goal.** Runs that survive a restart, their report in place and exported. Frames D3.3,
+D3.4.
 
 1. **History**: rows with outcome, cost, time, named by task and what was asked; filters
    by kit, result and words; hover Copy command.
 2. **Report**: steps, masks, cost, verdict, findings and places, the inputs the run kept,
-   measurements (O1-02); the isolated renderer carried and cleaned (ADR 0043's markup
-   restrictions, hostile text, links and image limits, the sandboxed frame).
+   measurements (O1-02), what a run continued; the isolated renderer carried and cleaned
+   (ADR 0043's markup restrictions, hostile text, links and image limits, the sandboxed
+   frame).
 3. **Export**: page file and run bundle; squint's as one offline document.
 
-- [ ] Done when: `isolated.test.tsx` (the ten carried cases), `history.test.tsx`, and the
-  Chrome cases `history.spec.ts: listed after a restart with result, cost and time`,
+- [ ] Done when: `isolated.test.tsx` (the ten carried cases), `history.test.tsx`,
+  screenshots of History and a Report of each kit (Ubuntu, 1440), and the Chrome cases
+  `history.spec.ts: listed after a restart with result, cost and time`,
   `history.spec.ts: filters by kit, result and words`,
   `history.spec.ts: a finished run's evidence is the same after a restart`,
-  `command.spec.ts: copy command makes the same call in a shell`,
+  `command-copy.spec.ts: copy command makes the same call in a shell`,
   `report.spec.ts` (its six cases: a rascal result, a squint result, both after a restart,
   squint's export as one offline document, model and tool text with markup as text, the
   report frame cannot read the page) pass.
 
-Rows: P10, P11, P12 (copy), P13, S4; old cases command · copy, history ×3, report ×6. Unit
-groups: isolated; screens/history. O1-02 (Report), 05, 13 (History, Report), 23, 82, 91.
+Rows retired (`b7.tsv`): command · copy, history ×3, report ×6. P10, P11, P12 (copy), P13,
+S4. Unit groups: isolated; screens/history. O1-02 (Report), 05, 13 (History, Report), 23,
+82, 91.
 Files likely touched: `ui-next/src/pages/{history,report}/**`, `ui-next/src/isolated/**`,
-`ui-next/e2e/{history,report,command}.spec.ts`.
+`ui-next/e2e/{history,report,command-copy}.spec.ts`, `scripts/e2e-retired/b7.tsv`.
 
 ## B8. Models and where pictures go (large)
 
-**Goal.** Models installed, removed and their keys and allowance shown; recipients approved and
-revoked from the interface. Frames D3.5, D3.5b (with the account and upstream lines the
-build adds), D4.06, D6.3.
+**Goal.** Models installed, removed, with their keys and the allowance shown; recipients
+approved and revoked from the interface. Frames D3.5, D3.5b (with the account and upstream
+lines the build adds), D4.06, D6.3.
 
 1. **Models**: get with progress in bytes of bytes (B0f), a second get attaches, cancel
    leaves the earlier install, remove of a model in use answers busy, no key shown for a
    keyless backend and never a key in the page, the allowance and its reset (amount and the
    word "reset").
-2. **Where pictures go**: each recipient with origin, account cut, upstreams and classes;
-   Approve… and Revoke through B0b's route with the reviewed confirmation; the dialog
-   names the runs going and says a revoke cancels none; a refused confirmation asks for a
-   fresh review. The task form's "Approve…" (B2a) opens it.
+2. **Where pictures go**: each recipient with origin, account as printed, upstreams and
+   classes; Approve… and Revoke through B0b's review id; the dialog names the runs going
+   and says a revoke cancels none; a refused confirmation asks for a fresh review. The task
+   form's "Approve…" (B2a) opens it.
 
 - [ ] Done when: `models.test.tsx` (models and keys, get, cancel, remove, allowance read
-  and reset), `egress.test.tsx` (the dialog's three lines; a refused confirmation), and
-  the Chrome cases `models.spec.ts` (its five old cases, the first now with bytes of bytes),
+  and reset), `egress.test.tsx` (the dialog's three lines; a refused confirmation),
+  screenshots of Models, Where pictures go and D3.5b (Ubuntu, 1440), and the Chrome cases
+  `models.spec.ts` (its five old cases, the first now with bytes of bytes),
   `egress.spec.ts: approve makes the choice ready and revoke makes it not ready again`,
+  `egress.spec.ts: two accounts that show alike are approved apart`,
   `egress.spec.ts: a config changed while the dialog is open asks for a fresh review`,
   `egress.spec.ts: a run going keeps its approval after a revoke and the dialog names it`
   pass.
 
-Rows: P9; old cases models ×5. Unit group: models. O1-64 (Approve…), 92.
+Rows retired (`b8.tsv`): models ×5. P9. Unit group: models. O1-64 (Approve…), 92.
 Files likely touched: `ui-next/src/pages/models/**`, `ui-next/src/api/egress.ts`,
-`ui-next/e2e/{models,egress}.spec.ts`.
+`ui-next/e2e/{models,egress}.spec.ts`, `scripts/e2e-retired/b8.tsv`.
 
 ## B9a. Bundles, replay of one run, chain replay (large)
 
-**Goal.** Frames D3.6, D3.8, D3.9 (its mask view restyled to D1.1b), with the output-count guard.
+**Goal.** Frames D3.6, D3.8, D3.9 (its mask view restyled to D1.1b), with the output-count
+guard.
 
 1. **Bundles**: bundle this run (from 05a's side panel), a chain, import by a large drop
    target, the exact size after writing.
@@ -898,19 +1106,22 @@ Files likely touched: `ui-next/src/pages/models/**`, `ui-next/src/api/egress.ts`
 - [ ] Done when: `play_bundles::a_link_whose_counts_differ_stops_the_chain_naming_both_counts`
   (two and three; two and one; one and two), `bundles.test.tsx` (size estimate then exact,
   chain links, step drafts), `replay.test.tsx` (outcome words, markup as text, live review,
-  refused cost never starts), and the Chrome cases
+  refused cost never starts), screenshots of Bundles, Replay and Chain replay (Ubuntu,
+  1440), and the Chrome cases
   `chain.spec.ts: removal and check replay a step at a time and bind the new output`,
   `chain.spec.ts: stop leaves the chain and a reopened tab finds its runs`,
   `chain.spec.ts: a link whose output count changed stops the chain and says why`,
   `replay.spec.ts: reproduced, and a changed one shows where it differs`,
-  `security.spec.ts: bundle words with markup show as text`,
-  `send.spec.ts: bundle this run imports into another playground` pass.
+  `security-bundles.spec.ts: bundle words with markup show as text`,
+  `send-bundle.spec.ts: bundle this run imports into another playground` pass.
 
-Rows: P17, P18, R5; old cases chain ×3, replay, security · bundle words, send · bundle.
-Unit groups: bundles · bundles and chains; bundles · a replay. O1-75 (exact size), 93.
-Files likely touched: `crates/whizbang/src/play_bundles.rs`,
-`crates/whizbang/tests/it/play_bundles.rs`, `ui-next/src/pages/{bundles,replay,chain}/**`,
-`ui-next/e2e/{chain,replay,security,send}.spec.ts`, `docs/carry-over.md` (the m7 row).
+Rows retired (`b9a.tsv`): chain ×2 (plus the new chain row), replay, security · bundle
+words, send · bundle. P17, P18, R5. Unit groups: bundles · bundles and chains; bundles · a
+replay. O1-75 (exact size), 93.
+Files likely touched: `crates/whizbang/src/play_bundles.rs`, `crates/whizbang/tests/it/play_bundles.rs`,
+`ui-next/src/pages/{bundles,replay,chain}/**`,
+`ui-next/e2e/{chain,replay,security-bundles,send-bundle}.spec.ts`, `docs/carry-over.md`
+(the m7 row), `scripts/e2e-retired/b9a.tsv`.
 
 ## B9b. Compare, examples, tool pages, Quit (large)
 
@@ -918,47 +1129,50 @@ Files likely touched: `crates/whizbang/src/play_bundles.rs`,
 
 - [ ] Done when: `compare.test.ts` (addressed by baseline and attempt; what differs; the
   pin kept), `examples.test.ts` (opens as a draft naming what fell back; a gone task not
-  opened), `quit.test.tsx` (dialog keys and focus), and the Chrome cases
-  `compare.spec.ts: a pinned baseline and an attempt side by side, the pin surviving a reload`,
+  opened), `quit.test.tsx` (dialog keys and focus), screenshots of Compare, Saved examples,
+  a tool page and Quit (Ubuntu, 1440), and the Chrome cases
+  `compare-saved.spec.ts: a pinned baseline and an attempt side by side, the pin surviving a reload`,
   `examples.spec.ts: a saved example opens as a draft after a restart and after its run was deleted`,
   `examples.spec.ts: the replace-draft confirmation is on the card`,
   `records.spec.ts: a task's page reads as a person's page, not the developer file`,
   `quit.spec.ts: quit cancels the run, records cancelled, leaves no open reservation and frees the store`,
   `quit.spec.ts: a terminal interrupt does the same` pass.
 
-Rows: P14, P15, P16, X1; old cases compare · pinned, examples, records, quit ×2. Unit
-groups: saved · a comparison; saved · an example; app · the shell (Quit). O1-11, 22, 29,
-43 (tool page); P-F (tool page).
+Rows retired (`b9b.tsv`): compare · pinned, examples, records, quit ×2. P14, P15, P16, X1.
+Unit groups: saved · a comparison; saved · an example; app · the shell (Quit). O1-11, 22,
+29, 43 (tool page); P-F (tool page).
 Files likely touched: `ui-next/src/pages/{compare,examples,records,quit}/**`,
-`ui-next/e2e/{compare,examples,records,quit}.spec.ts`.
+`ui-next/e2e/{compare-saved,examples,records,quit}.spec.ts`, `scripts/e2e-retired/b9b.tsv`.
 
 ## S. Switch-over (large)
 
-**Goal.** In one pull request, `ui-next/` becomes `ui/`, the old tree and its tests go, `play`
-embeds the new build, and the docs say so.
+**Goal.** In one pull request, `ui-next/` becomes `ui/`, the old tree and its tests go,
+`play` embeds the new build, and the docs say so.
 
 1. **The parity table** first: every appendix B row with its replacement and its result on
-   the branch's CI run; every appendix C row closed or carried. The orchestrator runs
-   `WHIZBANG_E2E_OLD=all scripts/e2e.sh` once more on the branch's base and records it.
-2. **The move**: `git mv ui-next ui` after `git rm -r ui`; `ui/dist` committed as today;
-   `scripts/ui.sh` and `scripts/e2e.sh` back to one tree, `scripts/e2e-retired.tsv` and the
-   tree argument removed, `scripts/timing.sh` reading `target/ui` alone.
+   the branch's CI run; every appendix C row closed or carried; `scripts/e2e-retired/`
+   naming all 62 old cases. The orchestrator runs `scripts/e2e.sh --old-all` once more on
+   the branch's base and records it.
+2. **The move**: `git rm -r ui`, then `git mv ui-next ui`; `ui/dist` committed as today;
+   `scripts/ui.sh`, `scripts/timing.sh` and `scripts/e2e.sh` back to one tree, with
+   `--old-all`, `scripts/e2e-retired/` and the tree argument removed.
 3. **Hashed names embedded**: `scripts/ui.sh build` writes `play/assets.rs`'s list from
    `ui/dist` (the build's hashed names), and `check` holds it; `index.html` served
    `no-cache`, hashed assets `immutable` (O1-35, O1-67); ADR 0043's build row amended.
-4. **The Chrome tier** runs on the embedded build (no `--page-dir`); the page-dir switch
-   stays for the dev loop, still debug-only.
-5. **Docs** (spec section 9): `SPEC.md` section 7's "Where" column; ADR 0043 (fonts, build
-   row, asset list); `docs/guides/playground.md` rewritten for the new screens, with
-   screenshots taken from the fixture host; the README's screenshots.
+4. **The Chrome tier** runs on the embedded build (no `--page-dir`); the gallery build stays
+   for the screenshot project; the page-dir switch stays for the dev loop, debug-only.
+5. **Docs** (spec section 9): `SPEC.md` section 7's "Where" column; ADR 0041 with
+   `docs/adr/0041/*` folded in; ADR 0043 (fonts, build row, asset list);
+   `docs/guides/playground.md` rewritten for the new screens, with screenshots taken from
+   the fixture host; the README's screenshots.
 
 - [ ] Done when: `just check`, `just e2e` and `just smoke` pass with one tree, inside 240 s
   of Chrome test time; the parity table has no row that is not green; the tag `mU` is made
   by the orchestrator on the merge.
 
 Files likely touched: `ui/**` (the move), `crates/whizbang-serve/src/play/assets.rs`,
-`scripts/{ui,e2e,timing}.sh`, `scripts/tests/`, `SPEC.md`, ADR 0043, `docs/guides/playground.md`,
-`README.md`.
+`scripts/{ui,e2e,timing}.sh`, `scripts/e2e-retired/`, `scripts/tests/`, `SPEC.md`, ADRs
+0041 and 0043, `docs/guides/playground.md`, `README.md`.
 
 ## N1. The note (small)
 
@@ -974,13 +1188,15 @@ opened or closed, appendix C's five "—" rows closed with a line each (O1-20, 2
 
 | Document | Change | Task |
 |---|---|---|
-| `SPEC.md` section 16 (and 5) | Milestone U's row; the order 6 → 7 → E and U → 8 | B0d |
+| `SPEC.md` sections 5 and 16 | Milestone U's row; the order 6 → 7 → E and U → 8 | B0d |
 | `SPEC.md` section 7 | The "Where" column of the playground rows | S |
+| The spec's appendix A | Regenerated from the build, then held to it | B0f |
 | `docs/adr/0054-structured-tool-results.md` | New (D-03) | B0d |
-| ADR 0041, the playground host | Rows for prepare's `not_approved` (B0a), the egress routes (B0b), `resume` (B0c), `core_px` and the edge maps (B0f), the page-dir switch (B1a), `calls` (B5b) | each task |
-| ADR 0043, the interface | The switch debug-only (B1a); fonts Inter, Bricolage Grotesque, Roboto Slab, Geist Mono with their manifest, hashes and licences (B1b); the build row's hashed names and the asset list (S) | B1a, B1b, S |
+| ADR 0041, the playground host | The line that includes `docs/adr/0041/` (B1a); one file a task for its routes: prepare's `not_approved` (B0a), the egress routes (B0b), `continues` (B0c), the data routes (H1), `calls` (B5b); folded in at S | B1a, each task, S |
+| ADR 0043, the interface | The switch debug-only (B1a); fonts Inter, Bricolage Grotesque, Roboto Slab, Geist Mono with their manifest, hashes and licences, and the token export (B1b); the build row's hashed names and the asset list (S) | B1a, B1b, S |
 | ADR 0040, kits, tasks and tools | The loop's title (B0e); any word the glossary adds (B1b) | B0e, B1b |
-| ADR 0033, recipes; ADR 0049, replay | `until` alone plans its stretch; a failed run's kept outputs (B0c, B0e); offline replay's handles (B0e) | B0c, B0e |
+| ADR 0005, the run record | `run/9`: `continued` | B0c |
+| ADR 0033, recipes; ADR 0049, replay | What a stopped run keeps (B0c); `until` alone plans its stretch, offline replay's handles (B0e) | B0c, B0e |
 | `docs/guides/config.md` | Not approved at preparation; approving from the playground | B0a, B0b |
 | `docs/guides/serve.md`, `engine-api.md` | Structured results | B5a |
 | `docs/guides/playground.md`, `README.md` | The new screens and screenshots | S |
@@ -992,9 +1208,9 @@ opened or closed, appendix C's five "—" rows closed with a line each (O1-20, 2
 
 - **One task is one branch and one pull request**, made with `scripts/worktree.sh add
   <slug>` (slugs `mu-b0a`, …, `mu-s`), tests first, reviewed whole by a reviewer that did not
-  write it, merged by the orchestrator with a merge commit once `ci` and both scans pass.
-  A builder pushes once, after one full `just check` on the finished tree, and `just e2e`
-  where it touches the playground (every B-task but B0d and B5a).
+  write it, merged by the orchestrator with a merge commit once `ci` and both scans pass. A
+  builder pushes once, after one full `just check` on the finished tree, and `just e2e`
+  where it touches the playground (every task but B0d, B0e and B5a).
 - **Messages** are `type(scope): summary`, as `git log` shows: `feat(core): …`,
   `feat(play): …`, `feat(ui-next): …`, `fix(rascal): …`, `docs(adr): …`, `test(e2e): …`,
   naming the finding or item where there is one (`(O1-64)`, `(D-02)`). No attribution line.
@@ -1002,22 +1218,25 @@ opened or closed, appendix C's five "—" rows closed with a line each (O1-20, 2
 - Every state of `main` between tasks passes `just check` and `just e2e`; the old tree
   ships until S and keeps working.
 - **Rollback checkpoints.** Tags by the orchestrator on the merge that completes each slice:
-  `mU-b0` (B0a–B0f), `mU-b1` (B1c), `mU-b2` (B2b), `mU-b3`, `mU-b4` (B4b), `mU-b5` (B5b),
-  `mU-b6`, `mU-b7`, `mU-b8`, `mU-b9` (B9a and B9b), and `mU` on S. A pushed tag is never
-  moved.
-- **If a task shows a decision here is wrong,** this file is changed first, in its own
-  pull request; a change of scope or architecture gets review rounds; a design change gets
-  its frame first. A test is never bent to fit.
+  `mU-b0` (B0a–B0f and H1), `mU-b1` (B1c), `mU-b2` (B2b), `mU-b3`, `mU-b4` (B4b), `mU-b5`
+  (B5b), `mU-b6`, `mU-b7`, `mU-b8`, `mU-b9` (B9a and B9b), and `mU` on S. A pushed tag is
+  never moved.
+- **If a task shows a decision here is wrong,** this file is changed first, in its own pull
+  request; a change of scope or architecture gets review rounds; a design change gets its
+  frame first. A test is never bent to fit.
 
 | Tasks | To undo |
 |---|---|
 | B0a | Revert the merge: preparation stops reading the policy; the dispatch guard still refuses at send |
-| B0b | Revert the merge: the routes go. A config the route wrote stays valid TOML of the same schema, read by any build |
-| B0c | Revert the merge: no resume draft; a failed run's kept outputs (if added) stay names of that run, read and deleted as any |
+| B0b | Revert the merge: the routes go. A config the route wrote stays valid TOML of the same schema, read by any build; the lock file beside it is left and ignored |
+| B0c | Revert with care: a store may hold `run/9` records, which a build before B0c refuses by version; ADR 0005 says so, and the revert keeps the reader and drops the writer and the routes |
 | B0d | A document revert |
-| B0e, B0f | Revert the merge and run `just docs`; the pack's version goes back, and `whizbang setup` installs the older pack |
+| B0e, B0f | Revert the merge and run `just docs` and `scripts/action-shapes.sh`; the catalogue's class list goes, and labels asks every name again |
+| H1 | Revert the merge after B2b and B4 are reverted, or the new tree's views of those types go blank |
 | B1a | Revert the merge: no switch; the new tree cannot be served until it is back (revert the UI tasks with it) |
-| B1b–B9b | Revert the merge: only `ui-next/` and its cases change, which nothing ships; retired old cases return to the per-PR run by reverting their lines in `scripts/e2e-retired.tsv` |
+| B5a | Revert the merge: MCP and engine API results go back to text alone; this is shipped behaviour, so the release notes say so |
+| B5b, B9a | Revert the merge: the new tree's pages go, and the host's `calls` route (B5b) or the chain's stricter count guard (B9a) with them; the guard's revert is shipped behaviour, said in the release notes |
+| B1b–B4b, B6–B8, B9b | Revert the merge: only `ui-next/` and its cases change, which nothing ships; retired old cases return to the per-pull-request run with their `scripts/e2e-retired/<task>.tsv` |
 | S | Revert the merge: the old tree, its tests and its embedded list come back whole (one pull request, one revert); the tag `mU-b9` is the state before it |
 
 ## Spend
@@ -1029,46 +1248,115 @@ their cost review, stale-handle refusal and spend accounting. The new script wor
 plan adds (`touch-config`, `fail-at-fill`, a download held after a number of bytes) are
 fakes too. No builder makes a provider call, loads a real model in a test, or deploys to a
 host. A paid run in testing is asked of the owner first (spec section 8). The orchestrator's
-pass by hand in N1 uses the fakes and, at most, the owner's local SAM 3, which spends nothing.
+pass by hand in N1 uses the fakes and, at most, the owner's local SAM 3, which spends
+nothing.
 
 ## Risks
 
 | Risk | Mitigation |
 |---|---|
-| The Chrome tier's room: the old tree alone fills about 210 of the 240 s on macOS | Old cases retire as their rows turn green (`scripts/e2e-retired.tsv`), so the per-PR total stays near today's; screenshots on Ubuntu only; stop at 220 s (110 a shard) and review coverage before asking the owner |
-| The fast tier: hosted macOS at up to 261 s of 300 | ui-next's unit tests held to 20 s; logic in Node; states as screenshots; each task reports both parts; at S the old unit tests go |
-| The config writer damages a person's config | Edit one line or append one table; re-parse must give the old config with one recipient changed; atomic rename; refuse forms it cannot edit; the reviewer reads it first |
-| The switch leaks into a release | `cfg(debug_assertions)`; `scripts/release-absent.sh` in every `release` job and `prerelease` |
-| A retired old case would have caught a host change that breaks the shipped old tree | The full old run before every release candidate and before S; ui/ fixes only if it breaks |
-| E changes descriptors or `description.json` under U | Forms are generated from descriptors; whoever lands second regenerates; experimental families last (B4b) |
-| B0's engine items grow (resume's kept outputs, the pack's change) | Each is its own pull request with a named seam; B0c says first whether the runner must keep outputs |
+| The Chrome tier's room: the old tree alone fills about 210 of the 240 s on macOS | Old cases retire as their rows turn green, replacements held to their seconds plus 20 %; screenshots on Ubuntu only; allocations above; stop at 220 s (110 a shard), review coverage, then ask the owner |
+| The fast tier: hosted macOS at up to 261 s of 300 | ui-next's unit tests held to 20 s, new Rust tests to 12 s; stop at 270 s and review coverage; at S the old unit tests go |
+| The config writer loses or damages a person's config | One lock per file across processes; a byte revision checked before and after writing; one line or one table changed; re-parse; atomic rename; refuse what it cannot edit |
+| A confirmation reaches the wrong account | The server holds the full recipient under an opaque one-time review id; the account as shown is display only |
+| The switch leaks into a release or reads outside its directory | `cfg(debug_assertions)`; `scripts/release-absent.sh` on the packaged and the candidate binary; handle-relative, non-following opens |
+| A retired old case would have caught a host change that breaks the shipped old tree | `scripts/e2e.sh --old-all` before every release candidate and before S |
+| E changes descriptors or `description.json` under U | Forms are generated from descriptors; appendix A is held to the build; whoever lands second regenerates |
+| B0's engine items grow (`run/9`, the class catalogue) | Each is its own pull request with a named seam |
 | Screenshot flakes | Ubuntu only, fonts bundled, animations off, one viewport a case |
 | Parity gaps at switch-over | The parity table is S's first item; S deletes nothing whose row is not green |
 
 ## Open questions
 
-None for the owner now. Two can arise, each with its numbers and a recommendation:
+One now, before B1a starts:
+
+- "I need a yes or no: may `whizbang-serve` depend directly on `libc` (already in the lock
+  through `signal-hook`; MIT or Apache-2.0), used only by the debug-only page-dir switch,
+  for `openat` and `fstat`?" Recommendation: yes; it is the only way to open a file inside
+  a directory without following a symlink, and no release build holds the code. If no,
+  B1a takes the in-memory fallback in "The page-dir switch".
+
+Three can arise later, each asked with its numbers and a recommendation:
 
 - If the Chrome tier passes 220 s (110 a shard) after coverage review and retirements:
   "I need a yes or no: may the Chrome tier hold both trees to 300 s (150 a shard) until S,
   returning to 240 at S?"
-- If B0b finds the config cannot be edited safely without it: "I need a yes or no: may
-  the core depend on `toml_edit` to write the egress table?"
+- If the fast tier's part `fast` cannot be kept under 270 s without testing less: "I need a
+  yes or no: may ui-next's unit tests run in a job of their own, held to 60 s, until S?"
+- If B0b finds the config cannot be edited safely without it: "I need a yes or no: may the
+  core depend on `toml_edit` to write the egress table?"
 
 ## What the owner is told, not asked
 
-- **Twenty-three tasks**: six engine items (B0), fifteen that build the new interface and
-  its host, S and the note. B0 and B1a can start at once.
+- **Twenty-four tasks**: seven engine and host items (B0a–B0f, H1), fifteen that build the
+  new interface and its host, S and the note. B1a and B0d start first.
 - **The new tree is served by `whizbang play --page-dir <dir>` in a debug build only**; a
-  release build has no such option, and a check in every release job proves it.
-- **Old Chrome cases retire as their replacements pass**, and the whole old tree runs before
-  every release candidate and before S, so the per-PR Chrome time stays near today's
-  without raising a limit.
+  release build has no such option, and the packaged binary and every release candidate
+  are checked for it.
+- **Old Chrome cases retire as their replacements pass**, and the whole old tree runs
+  before every release candidate and before S; no limit is raised.
 - **Approving a recipient in the playground writes the config file**, changing only that
-  recipient's classes line, or appending its table; a revoke never stops a run going.
-- **The pack changes once** (labels names the classes it does not know); `whizbang setup`
-  installs it.
+  recipient's classes line, or appending its table, under a lock and a check that nothing
+  else changed it; a revoke never stops a run going.
+- **The run record becomes `run/9`** (what a run continued); older builds refuse it by
+  version.
+- **The catalogue lists the classes a fixed-class model labels**, so labels names the ones
+  it does not know before sending anything.
 - **No paid run** is made in testing; the estimate is 0 dollars.
 - **The tags** `mU-b0` to `mU-b9` and `mU` are made by the orchestrator as above.
 
 ## Review rounds
+
+### Review round 1
+
+Outside review of draft 1 (7604b9d2), 2026-12-07: one blocker, eleven majors, four minors.
+Each was checked against the code; all were found right and all were taken in draft 2.
+
+- **Blocker, the account in a confirmation.** `Account::shown` prints four characters, so
+  the confirmation now carries only an opaque, one-time review id the server binds to the
+  full recipient, the classes and the file's revision; tests with two accounts sharing
+  their first four characters (B0b, B8).
+- **1, lost updates in the writer.** A per-file lock across processes, a byte-level
+  revision (not `Config::digest`) checked before the edit and again before the rename;
+  tests of concurrent approve and revoke and of an edit between read and rename (B0b).
+- **2, confinement by path.** Opens are relative to a held directory handle, never
+  following a symlink at any depth, with type and size read from the handle; a swap test
+  (page-dir switch, B1a). This needs `libc` as a direct dependency, so it is the one owner
+  question; a std-only fallback is stated.
+- **3, the release check's reach.** It runs in `scripts/package.sh` (so in `prerelease`,
+  which runs `just package`) and `scripts/prerelease-local.sh` on the candidate's binary,
+  with workflow tests; the foreign-Origin case sends a valid token (403) and a missing one
+  (401) (B1a).
+- **4, the classes a call sends.** One contract, `egress::sends::classes_of`, from the
+  inputs' store kinds and the call's text, a recipe's or loop's union over the steps that
+  run, nothing for an offline replay; a test holds every fake send inside it; B0b's list
+  uses it (B0a).
+- **5, the resume cases.** Stopped with `until`, failed and cancelled handled apart;
+  `from` and `until` normalized when made and when dropped; every crossing output bound;
+  a measured dependency moves the start back; a first-step failure offers Run again (B0c).
+- **6, provenance.** Persisted in the record as `continued` (`run/9`), never read from
+  identities; tests of identical artifacts, a reopen and a deleted source; B5b's sequence
+  follows recorded links and makes an ambiguous identity a placeholder (B0c, B5b).
+- **7, artifact data.** New task H1: bounded data routes for BandProfile, Series and Plan,
+  and a mask's three planes, with negative tests and ADR rows; B2b and B4a depend on it,
+  and their cases use the fixture host's real artifacts.
+- **8, labels' unknown names.** A class list in the catalogue, handed to the backend's
+  declaration; labels splits names before sending and reports unknown ones in its
+  measurements or a bounded diagnostic; mixed, absent-but-known, all-unknown and
+  no-catalogue cases tested; the adapter and protocol unchanged (B0f).
+- **9, order and shared files.** Acceptance that needs a later UI moved: the paid run's top
+  bar and every case that runs a form to its end to B3; B2a takes upload so its cases stand
+  alone; rows spanning two tasks retire in the second to land. Shared files removed or
+  serialized: one retirement file and one ADR 0041 file a task, self-registering pages,
+  B0a → B0b → B0c → B0e → B0f → H1 in order, waves only of disjoint files.
+- **10, security parity and screenshots.** B1b names a replacement for each retired guard
+  case; the connections case retires in B4a, which shows pictures; screenshots assigned to
+  every page type with task and viewport; the gallery is a separate build for the
+  screenshot project, and the production build is tested to hold none of it.
+- **11, the budget fallback.** The move to `sweeps` is gone; report ownership, exactly-once
+  counting and missing-report failures are specified and tested; `--old-all` is the old
+  tree alone under its own 240 s; allocations for new Rust, unit, Chrome and screenshot
+  time; the 300 s and 240/120 s limits stand unless the owner says otherwise.
+- **Minors.** The rollback table separates B5a, B5b and B9a, which change shipped
+  behaviour; the token JSON is named the one permitted design export; the edge-map baseline
+  says one combined picture today; appendix A's regeneration and its check are B0f's.
