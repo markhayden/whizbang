@@ -301,6 +301,22 @@ impl Kind for ServiceKind {
         })))
     }
 
+    /// Who a backend of this table would send to, read without its key (plan mU, task
+    /// B0a): the provider's address for the model the table names, or fal's.
+    fn recipient(&self, table: &Table<'_>) -> Option<Recipient> {
+        if names_fal(table) {
+            return crate::fal::recipient(table, self.address.as_deref());
+        }
+        let backend = table.backend();
+        if table.capability() != Capability::Judge || backend.address().is_some() {
+            return None;
+        }
+        let provider = backend.provider().and_then(Provider::of)?;
+        let model = backend.model()?;
+        let address = self.address(provider, model, table.secrets()).ok()?;
+        Some(Recipient::new(address.origin().clone()))
+    }
+
     /// The key, bound to the origin of the provider's address, under the provider's own
     /// header: as it is for Anthropic and Google, and as `Bearer` and the key for
     /// OpenAI. The address is the one [`ServiceKind::make`] sends to; the key is in no

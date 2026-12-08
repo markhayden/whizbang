@@ -249,6 +249,12 @@ impl Kind for Making {
         KIND
     }
 
+    /// The origin of its table's url, as [`Kind::make`] declares it.
+    fn recipient(&self, table: &Table<'_>) -> Option<Recipient> {
+        let address = table.backend().address()?;
+        Some(Recipient::new(address.origin().clone()))
+    }
+
     fn make(&self, table: &Table<'_>) -> Result<Made, KindRefused> {
         let backend = table.backend();
         let model = ModelIdentity::new(KIND, backend.model().unwrap_or(table.name()), "1");

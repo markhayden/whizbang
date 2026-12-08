@@ -134,6 +134,19 @@ pub(crate) fn make(table: &Table<'_>, address: Option<&str>) -> Result<Made, Kin
     })))
 }
 
+/// Who a backend a table of the kind would make sends to, read without its key (plan mU,
+/// task B0a): fal at its address, or the address a test's build gives. None for a table
+/// [`make`] refuses for any reason but its key.
+pub(crate) fn recipient(table: &Table<'_>, address: Option<&str>) -> Option<Recipient> {
+    let backend = table.backend();
+    let fill = table.capability() == whizbang_core::contract::Capability::Fill;
+    if !fill || backend.address().is_some() || backend.model() != Some(MODEL) {
+        return None;
+    }
+    let address = Address::of(address.unwrap_or(ADDRESS), table.secrets()).ok()?;
+    Some(Recipient::new(address.origin().clone()))
+}
+
 /// The key, bound to the origin of the address [`make`] sends to, in the header
 /// `Authorization` as `Key` and the key. It is in no address.
 pub(crate) fn credential(

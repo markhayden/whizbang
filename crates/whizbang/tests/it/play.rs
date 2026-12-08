@@ -2786,6 +2786,20 @@ fn prepare_shows_a_choice_not_approved_and_nothing_passes_the_dispatch_guard() {
     let (place, revision) = key.split_once('@').unwrap();
     assert!(place.parse::<usize>().is_ok(), "{key}");
     assert!(revision.starts_with("sha256:"), "{key}");
+    // It is the filler's recipient in the list of this config, whole.
+    {
+        use whizbang_core::config::{Config, Credentials, Kinds, Offers};
+        use whizbang_core::contract::Secrets;
+        let text = approved.replace(approval, "");
+        let config = Config::parse(text.as_bytes(), &Secrets::none()).unwrap();
+        let mut kinds = Kinds::new();
+        kinds.register(kitted.kit.kind()).unwrap();
+        let offers = Offers::of(&config, &Credentials::none(), &kinds).unwrap();
+        let fill =
+            whizbang_core::egress::Recipient::at("https://fill.example.org", &Secrets::none())
+                .unwrap();
+        assert_eq!(offers.listed(&config).find(&key), Some(&fill), "{key}");
+    }
     // Each choice of filler says the same, by its own preparation.
     let fillers: Vec<&Json> = prepared["choices"]
         .as_object()

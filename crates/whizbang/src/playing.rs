@@ -634,12 +634,7 @@ impl Play for Playground {
 
     fn recipient_key(&self, recipient: &whizbang_core::egress::Recipient) -> Option<String> {
         let configured = self.over.configured().ok()??;
-        let config = configured.loaded.config();
-        let named = config
-            .recipients()
-            .map(|(_, approval)| approval.recipient());
-        let declared = configured.offers.declared().filter_map(|d| d.recipient());
-        let listed = whizbang_core::egress::Recipients::of(config.digest(), named, declared);
+        let listed = configured.offers.listed(configured.loaded.config());
         listed.key_of(recipient).map(|key| key.to_string())
     }
 

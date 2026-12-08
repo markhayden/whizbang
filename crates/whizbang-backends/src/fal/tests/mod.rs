@@ -328,3 +328,31 @@ fn a_fill_with_a_prompt_is_refused_unsent_and_fals_sends_never_states_prompts() 
         assert!(!sends.holds(DataClass::Prompts), "{shape:?}");
     }
 }
+
+/// Whom a backend of the kind is listed as sending to, keyed or not, is whom it declares
+/// once it is keyed: fal's origin, and each judge provider's (plan mU, task B0a).
+#[test]
+fn a_backend_not_keyed_is_listed_under_the_recipient_it_declares_once_keyed() {
+    use whizbang_core::config::{Config, EnvFile, Kinds, Offers};
+    let text = "[backends.fill]\nkind = \"service\"\nprovider = \"fal\"\n\
+                model = \"bria-eraser\"\nkey_env = \"FAL_TEST_KEY\"\n\n\
+                [backends.judge]\nkind = \"service\"\nprovider = \"anthropic\"\n\
+                model = \"claude-haiku-5-5\"\nkey_env = \"JUDGE_TEST_KEY\"\n";
+    let mut kinds = Kinds::new();
+    kinds
+        .register(Arc::new(crate::service::ServiceKind::new()))
+        .unwrap();
+    let recipients = |env: &str| {
+        let env = EnvFile::parse(env.as_bytes()).unwrap();
+        let config = Config::parse(text.as_bytes(), &env.secrets()).unwrap();
+        let credentials = env.credentials(&config).unwrap();
+        let offers = Offers::of(&config, &credentials, &kinds).unwrap();
+        offers.recipients()
+    };
+    let unkeyed = recipients("");
+    let keyed = recipients("FAL_TEST_KEY=made-up-value-1\nJUDGE_TEST_KEY=made-up-value-2\n");
+    assert_eq!(unkeyed.len(), 2, "{unkeyed:?}");
+    assert_eq!(unkeyed, keyed);
+    let fal = Address::of(super::ADDRESS, &Secrets::none()).unwrap();
+    assert_eq!(unkeyed[0].origin(), fal.origin());
+}

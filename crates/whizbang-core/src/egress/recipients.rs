@@ -4,30 +4,35 @@
 //!
 //! A recipient is its origin, its account and its upstreams together (ADR 0012): the
 //! key names one of them whole, never by its origin alone, so two accounts at one
-//! origin have two keys. A key holds the revision of the config its list was made
-//! from, and names nothing in a list of another revision.
+//! origin have two keys. A key holds the list's revision: the digest of the config's
+//! digest and of every recipient listed, whole and in order. So a key names nothing in
+//! any other list: not under another config, and not under the same config once what
+//! is listed changed (a backend that became ready or stopped being so, when its env
+//! file changed, which the config's digest does not cover). A place never comes to
+//! name another recipient.
 
 use std::fmt;
 
 use super::Recipient;
-use crate::identity::Digest;
+use crate::identity::{Digest, Encoder, Fields};
 
 /// The most recipients one list holds: every approval a policy names, and as many
-/// backends again.
+/// backends again. Those past it are not listed, and so have no key.
 pub const LISTED_LIMIT: usize = 2 * super::APPROVED_LIMIT;
 
 /// The recipients of one config revision: each the config names, in the config's
 /// order, then each a configured backend declares that is not named already, in the
-/// order they are given. One is listed once. What `{:?}` prints is the revision and
-/// each recipient as a recipient is printed.
+/// order they are given. One is listed once; one past [`LISTED_LIMIT`] is not listed
+/// and has no key. What `{:?}` prints is the revision and each recipient as a
+/// recipient is printed.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Recipients {
     revision: Digest,
     listed: Vec<Recipient>,
 }
 
-/// A recipient's place in the list of one config revision. Its text is the place and
-/// the revision, as `<place>@<revision>`.
+/// A recipient's place in one list, with that list's revision. Its text is the place
+/// and the revision, as `<place>@<revision>`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Key {
     place: usize,
@@ -35,11 +40,12 @@ pub struct Key {
 }
 
 impl Recipients {
-    /// The list of this revision: the recipients the config names (`named`), then
+    /// The list of the config of this digest: the recipients it names (`named`), then
     /// those its backends declare (`declared`). Past [`LISTED_LIMIT`], no more are
-    /// listed.
+    /// listed. Its revision is the digest of `config` and of every recipient listed,
+    /// whole, in order ([`Recipients::revision`]).
     pub fn of<'a>(
-        revision: Digest,
+        config: Digest,
         named: impl IntoIterator<Item = &'a Recipient>,
         declared: impl IntoIterator<Item = &'a Recipient>,
     ) -> Recipients {
@@ -52,10 +58,14 @@ impl Recipients {
                 listed.push(recipient.clone());
             }
         }
+        let revision = revision_of(config, &listed);
         Recipients { revision, listed }
     }
 
-    /// The revision of the config the list was made from.
+    /// The list's revision: the digest, kind `recipients/1` in the encoding of ADR
+    /// 0001, of the config's digest, the count of recipients, and each as its origin,
+    /// 1 and its whole account or 0, the count of its upstreams and each. Any change to
+    /// the config or to what is listed is another revision.
     pub fn revision(&self) -> Digest {
         self.revision
     }
@@ -86,6 +96,27 @@ impl Recipients {
     }
 }
 
+fn revision_of(config: Digest, listed: &[Recipient]) -> Digest {
+    let mut fields = Encoder::new("recipients/1");
+    fields.digest(&config);
+    fields.unsigned(listed.len() as u64);
+    for recipient in listed {
+        fields.bytes(recipient.origin().to_string().as_bytes());
+        match recipient.account() {
+            Some(account) => {
+                fields.unsigned(1);
+                fields.bytes(account.whole().as_bytes());
+            }
+            None => fields.unsigned(0),
+        }
+        fields.unsigned(recipient.upstreams().len() as u64);
+        for upstream in recipient.upstreams() {
+            fields.bytes(upstream.to_string().as_bytes());
+        }
+    }
+    fields.finish()
+}
+
 impl fmt::Debug for Recipients {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Recipients")
@@ -101,7 +132,7 @@ impl Key {
         self.place
     }
 
-    /// The revision of the config the list was made from.
+    /// The revision of the list it was made of ([`Recipients::revision`]).
     pub fn revision(&self) -> Digest {
         self.revision
     }
