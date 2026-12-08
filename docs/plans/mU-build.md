@@ -1,8 +1,8 @@
 # Plan: milestone U, the build
 
-Draft 3, 2026-12-07, written from `main` at a334ac7c (the merge of #343, the spec of milestone
-U), after outside review rounds 1 (one blocker, eleven majors, four minors) and 2 (one
-blocker, seven majors, four minors), all taken ("Review rounds", at the end). The spec is `docs/plans/mU-playground-redesign.md` (draft 6, design
+Draft 4, 2026-12-07, written from `main` at a334ac7c (the merge of #343, the spec of milestone
+U), after outside review rounds 1 (one blocker, eleven majors, four minors), 2 (one
+blocker, seven majors, four minors) and 3 (three majors, four minors), all taken ("Review rounds", at the end). The spec is `docs/plans/mU-playground-redesign.md` (draft 6, design
 frozen on 2026-12-07); it is binding, and where this plan and the spec differ the spec wins
 until this plan is amended through its review rounds. This plan turns the spec's phase B
 (slices B0 to B9 and S) into tasks a builder finishes in one pull request each, settles the
@@ -141,9 +141,9 @@ and the artifact routes give, and settles the list as:
 | Edit tasks | share repainted, steps, cost | `painted_share` (D-04, merged), the record's steps and cost |
 | Checking | verdict, findings, places | the record's verdict and findings |
 | Places | a box's size, a stroke's or line's length | the location's JSON (artifact route, today) |
-| Making masks | **select: masks given, masks kept, core pixels; tighten: stroke area, mask area, samples tightened** | **new measurements (B0f)** |
+| Making masks | **select: masks given, masks kept, core pixels; tighten: stroke area, mask area, samples tightened** | **new measurements, kept as `select.json` and `tighten.json` diagnostics (B0f)** |
 | Shaping masks | the mask's area before and after | **new: `core_px` and `share` on each mask input and output of the record (B0f)** |
-| Finding things | masks found; labels' classes found, **names not known with the closest known** | the record's outputs; labels' measurements and its unknown-names diagnostic (B0f) |
+| Finding things | masks found; labels' classes found, **names not known with the closest known** | the record's outputs; labels' typed `labels.json` diagnostic, read by the record route (B0f) |
 | Painting | share repainted | `painted_share` |
 | Measuring | each measurement, the evidence picture | the record's `measurements` and `evidence`; edge_similarity's two edge maps, new diagnostics (B0f) |
 | Seam bands | the band's rows, the ramp's tone step | the BandProfile data route, and the ramp mask's `ToneRamp` series through the mask-data route (**new, H1**) |
@@ -225,9 +225,14 @@ shard. A change to any of them is the owner's ("Open questions").
   retirements are its own file, `scripts/e2e-retired/<task>.tsv` (one line: old file, old
   title, replacement file, replacement title), so no two tasks share it. A case whose
   assertions span two tasks retires in the second of them to land, which names both
-  replacements. `scripts/tests/test-e2e.sh` holds every line: the old case exists, each
-  replacement exists in `ui-next/e2e/`, and the old case's row in appendix B names the
-  task, or one of the two.
+  replacements. Which task may retire which old case or unit group is one table,
+  `scripts/e2e-retired/owners.tsv`, written once by B1b from appendix B and the
+  reassignments this plan makes (each task's "Rows retired" paragraph: for example readiness
+  · a paid run and inputs · box and stroke to B3, connections to B4a, the cases spanning two
+  tasks to both), and changed after that only by a change to this plan.
+  `scripts/tests/test-e2e.sh` holds every line of every task's file: the old case exists,
+  each replacement exists in `ui-next/e2e/`, and `owners.tsv` gives the case to that task;
+  and every old case is in `owners.tsv` exactly once.
 - **The whole old tree** runs as `scripts/e2e.sh --old-all`: the 62 old cases alone, no
   new case, one report, held to 240 s as today (about 210 s on macOS). It is not summed
   with the new tree. The orchestrator runs it on the owner's Mac before every release
@@ -257,6 +262,7 @@ old case plus 20 %. A task over its line reviews coverage before it merges.
 | B0e | 1.5 | — | — | — |
 | B0f | 1.5 | — | — | — |
 | H1 | 1 | — | — | — |
+| H2 | 1 | — | — | — |
 | B5a | 1 | — | — | — |
 | B1b | — | 3 | 0 (replacements only) | — |
 | B1c | — | 3 | 4 (layout at three widths) | 6 |
@@ -271,18 +277,26 @@ old case plus 20 %. A task over its line reviews coverage before it merges.
 | B8 | — | 0.5 | 6 (egress ×4) | 3 |
 | B9a | 0.5 | 0.5 | 2 (chain count) | 3 |
 | B9b | — | 0.5 | 0 | 3 |
-| **Total** | **14** | **20** | **33** | **42** |
+| **Total** | **15** | **20** | **33** | **42** |
 
 **What these totals mean.** The part `fast` has run 196–261 s on the hosted macOS runner;
-the worst of those plus every allocation (34 s) is 295 s: under the 300 s limit, past the
+the worst of those plus every allocation (35 s) is 296 s: under the 300 s limit, past the
 270 s mark where review starts. So the plan makes the room before it is needed, as it does
 for the Chrome tier: **an old unit group retires when its row in appendix B is green**,
 listed in the task's `scripts/e2e-retired/<task>.tsv` with its replacement test, and left
 out of the per-pull-request `scripts/ui.sh check ui`; `scripts/ui.sh check ui --all` runs
 the old tree's every unit test, with `scripts/e2e.sh --old-all`, before every release
-candidate and before S. The Chrome tier's new cases (33 s) sit inside the room the
-retirements free, since every replacement is held to its old case's time plus 20 %, and
-the old tree's per-run seconds fall as its cases retire.
+candidate and before S.
+
+Retirement does not by itself make room: replacements of about 210 s at their 20 % margin,
+plus 33 s of new cases, would come to about 285 s. So room is **measured, not assumed**:
+each task that retires cases puts in its pull request the old cases' seconds and their
+replacements' seconds from the same CI run's macOS shards, and the sum of both trees'
+per-run time on that run; it may not merge while that sum is over 220 s or a shard over
+110 s, whatever its allocation says. A task over its line makes the room in its own pull
+request (a replacement faster than its old case, cases that share a setup merged) or
+stops and the owner is asked with the numbers. The 20 % is a ceiling a case may use, not a
+margin the plan counts on.
 
 ## Acceptance for the milestone
 
@@ -292,7 +306,7 @@ the old tree's per-run seconds fall as its cases retire.
 | Every kept playground item of `SPEC.md` section 7 passes its Chrome case on it | B1b–B9b, S | appendix B, subsections 1 and 2: each row's case green on the embedded build in S's run |
 | Every old browser case and unit group has its replacement | B1b–B9b | appendix B, subsections 3 and 4: every row green; `scripts/e2e-retired/` lists all 62 old cases before S |
 | Every O1 finding closed or carried | B0d, B1–B9, N1 | appendix C: each finding closed by its task's named test, or a row in `docs/carry-over.md` (the eight, B0d); the five marked "—" closed by a line in the note |
-| The engine items the frames need | B0a–B0f, H1, B5a, B9a | each item's tests below |
+| The engine items the frames need | B0a–B0f, H1, H2, B5a, B9a | each item's tests below |
 | Appendix A matches the build | B0f, S | `scripts/tests/test-action-shapes.sh` |
 
 **S deletes nothing whose row is not green.** S's pull request carries the parity table:
@@ -319,10 +333,11 @@ seam its section names, and the owner is told the count.
 | B0e | Engine wording and the seam: the rename, the attempt line, the loop's offline replay, a run needs only what it runs | M | B0c |
 | B0f | What the answers quote: labels' unknown names, select's and tighten's counts, mask areas, the two edge maps, download bytes | M | B0e |
 | H1 | The artifact data routes: BandProfile, Series, Plan, the mask's three planes | M | B0f |
+| H2 | Pictures with their projection, and a mask imported onto a stored picture | M | H1 |
 | B2a | The task form: fields, a picture by upload, readiness, cost, drafts | L | B1c, B0a |
 | B6 | Home, kit pages and search | L | B1c |
-| B8 | Models and where pictures go | L | B1c, B0b, B0f |
-| B2b | Picking inputs: places, the library, bindings, lists, 360°, carry's crop | L | B2a, H1 |
+| B8 | Models and where pictures go | L | B1c, B2a, B0b, B0f |
+| B2b | Picking inputs: places, the library, bindings, lists, 360°, carry's crop | L | B2a, H1, H2 |
 | B3 | The run page: live states, stop, reconnect, resume, Use it › In whizbang; the first full runs | L | B2b, B0c |
 | B4a | Results I: the viewer, the mask view, places, masks, finding, painting | L | B3, H1 |
 | B5b | D-05 and "Use it › In your app" | M | B3, B5a |
@@ -363,7 +378,8 @@ tasks whose files it does not touch.
    B0a's or B0b's changes to `whizbang/src/`.
 5. **B0e**, and beside it **B2a** and **B6** (engine; `ui-next/` pages, disjoint folders).
 6. **B0f**, beside **B2a**, **B6** continuing; **B8** once B0f lands.
-7. **H1**, then **B2b**; tag `mU-b0` when B0a–B0f and H1 have landed.
+7. **H1**, then **H2** (both change `play_kept.rs` and the routes), then **B2b**; tag `mU-b0`
+   when B0a–B0f, H1 and H2 have landed.
 8. **B3**; then **B4a** and **B5b** side by side; then **B4b**.
 9. **B7**, **B9a** and **B9b** side by side (B9a's Rust is `play_bundles.rs` alone).
 10. **S**, then **N1**.
@@ -444,7 +460,9 @@ choice (O1-64), and nothing passes the dispatch guard either way.
    function `sends(capability, shape) -> Classes`, where `shape` says what the request
    will hold (a prompt or not, a mask or not, tool turns or not, for a judge the number of
    pictures): fal (`fal/wire.rs`: the picture `SourceImages`, its mask `DerivedImages`, the
-   JSON around them `DerivedImages`, `Prompts` with a prompt), the remote segmenter
+   JSON around them `DerivedImages`; fal declares no prompt feature, so a fill with a
+   prompt is refused before anything is sent and fal never sends `Prompts`), the remote
+   segmenter
    (`remote/mod.rs`: its conversation envelope always `Prompts`, the picture
    `SourceImages`, even for a point or box query with no phrase), and the three judges
    (`anthropic/wire.rs`, `google/wire.rs`, `openai/wire.rs`, through `service/body.rs`:
@@ -470,8 +488,8 @@ choice (O1-64), and nothing passes the dispatch guard either way.
 
 - [ ] Done when, each run offline on the real serializers (no network; the bytes go to a
   recording sender): `fal::wire::sends_states_exactly_the_classes_the_request_pieces_carry`
-  (with and without a prompt; a picture that was an earlier run's output is still
-  `SourceImages`), `remote::sends_states_prompts_for_a_point_only_query_as_its_envelope_does`,
+  (a picture that was an earlier run's output is still `SourceImages`),
+  `fal::a_fill_with_a_prompt_is_refused_unsent_and_fals_sends_never_states_prompts`, `remote::sends_states_prompts_for_a_point_only_query_as_its_envelope_does`,
   `anthropic::wire::`, `google::wire::` and
   `openai::wire::sends_states_exactly_the_classes_of_a_judge_request_with_crops_and_tool_results`,
   `capability::declare::a_sending_kind_without_sends_does_not_register`,
@@ -535,29 +553,33 @@ is saved (spec section 12, "Where pictures go").
    1. Read the bytes; refuse 409 if their revision is not the review's.
    2. Write the new bytes to `<config>.new-<id>` beside it, with the old file's
       permissions, and sync it.
-   3. **Move the current file aside:** rename `<config>` to `<config>.displaced-<id>`. This
-      takes exactly the file that was at the path at that instant, whoever wrote it.
-   4. Read the displaced file's bytes. If their revision is not the checked one (another
-      program saved after step 1), put it back with `hard_link(displaced, config)`, remove
-      the displaced name and the new file, and answer 409, nothing saved.
+   3. **Move the current file aside, for good:** rename `<config>` to a recovery name,
+      `<config>.replaced-<UTC time>-<first 8 of the review id>`. This takes exactly the
+      file that was at the path at that instant, whoever wrote it. **The writer never
+      deletes a recovery file**, in any outcome; it is the person's to remove.
+   4. Read the recovery file's bytes. If their revision is not the checked one (another
+      program saved after step 1), put it back with `hard_link(recovery, config)`, remove
+      the new file, and answer 409, nothing saved, naming the recovery file. If that link
+      fails because something now exists at the path (`AlreadyExists`: a program created
+      the config in the instant since step 3), nothing is overwritten and nothing more is
+      removed: the other program's file stays at the path, the recovery file stays, and the
+      answer is 409 naming both.
    5. **Publish without overwriting:** `hard_link(new, config)`, which fails if anything
-      now exists at the path (a program that saved by creating the file in the instant
-      since step 3). On that failure nothing is overwritten: the other program's file stays
-      at the path, the displaced and new files are kept, and the answer is 409 naming both
-      kept files by their names beside the config.
-   6. Read the displaced file once more; if a program wrote into it in place after step 4,
-      its bytes differ: the new config stays, the displaced file is kept, and the answer
-      says the approval was saved and names the kept file holding the other edit.
-      Otherwise remove the displaced and new names, sync the directory, release the lock.
+      now exists at the path. On that failure the other program's file stays at the path,
+      the recovery and new files stay, and the answer is 409 naming all three. On success
+      the writer removes only its own `new` name, syncs the directory and releases the
+      lock.
+   6. The answer of a saved approval or revoke names the recovery file ("the config as it
+      was is kept as …"), and the ADR and the guide say so.
 
-   **Guaranteed:** no update by a writer that takes the lock is lost; no file a program
-   saved at any moment is silently overwritten or deleted: each such save is either the
-   config the next reader sees, refused before the change, or kept beside the config under
-   a name the answer gives. **Not guaranteed, and said in the guide:** between steps 3 and 5
-   (two system calls) the config path is briefly absent, so another process reading it
-   then finds no config and refuses its call ("no config"), never allowing more; and a
-   program that keeps the old file open and writes into it after step 6 writes into a file
-   that is no longer the config (as any rename-based save would make it).
+   **Guaranteed, and nothing more:** writers that take the lock never lose each other's
+   updates; and the writer never deletes or overwrites a file that was at the config path:
+   every such file is, afterwards, either at the path or under a recovery name the answer
+   gives. A program that writes into the old file through a descriptor it opened earlier
+   writes into the recovery file, which is kept. **Not guaranteed, and said in the guide:**
+   that such an edit becomes the config (it stays in the recovery file, named); and that
+   another process reading the config between steps 3 and 5 (two system calls) finds it —
+   it finds no config and refuses its call ("no config"), never allowing more.
 4. **Runs going.** A revoke never cancels a run; the answer names the runs going, which
    finish under their own snapshot. The next preparation reads the new config (B0a).
 5. **The fixture host** writes a config with a fake remote filler whose recipient is not
@@ -577,11 +599,12 @@ is saved (spec section 12, "Where pictures go").
   `play_egress::without_the_token_or_from_another_origin_nothing_is_written`,
   `config::edit::two_writers_at_once_one_approve_one_revoke_both_land_or_one_is_refused_and_none_is_lost`,
   `config::edit::a_save_before_the_check_is_refused_and_left_as_saved`,
-  `config::edit::a_save_in_place_after_the_check_is_found_aside_and_put_back`,
-  `config::edit::a_file_created_at_the_path_after_the_move_is_never_overwritten_and_both_are_named`,
-  `config::edit::a_write_into_the_displaced_file_after_publication_is_kept_and_named`
-  (each a deterministic test: a hook in `config::edit` runs the competing write at that
-  exact step),
+  `config::edit::a_save_in_place_after_the_check_is_found_in_the_recovery_file_and_put_back`,
+  `config::edit::a_restore_that_finds_the_path_taken_keeps_both_and_names_both`,
+  `config::edit::a_file_created_at_the_path_after_the_move_is_never_overwritten_and_all_three_are_named`,
+  `config::edit::a_write_through_an_open_descriptor_after_the_last_read_is_in_the_kept_recovery_file`,
+  `config::edit::no_outcome_deletes_a_recovery_file` (each a deterministic test: a hook in
+  `config::edit` runs the competing write at that exact step),
   `config::edit::a_table_it_cannot_edit_is_refused_and_the_file_is_unchanged`,
   `config::edit::a_failed_write_leaves_the_old_file_whole` pass; `docs/adr/0041/b0b.md`
   ("Routes", "Who may call": the first route that writes the config; the guard unchanged)
@@ -721,17 +744,27 @@ appendix A matches the build.
    (an empty answer still means a known class is absent, and is reported with 0 pixels);
    unknown names are never sent. Each unknown name is reported with its three closest
    known names (edit distance, ties in the catalogue's order), in the order the call named
-   them, at most 255 entries: in the run's measurements as `unknown: [{name, closest}]` when
-   at least one name is known, and when none is, the run fails ("none of the names is a
-   class this segmenter labels") and keeps the same list as the diagnostic
-   `labels-unknown.json` (bounded at 64 KiB, listed in the record). A backend whose
+   them, at most 255 entries. **Where it is kept, durably:** the run record holds no
+   measurements (`contract/record.rs`, lines 1502–1530; `Produced::with_measurements` is
+   the transient answer of the call, `registry.rs`, lines 100–109), and the page reads a
+   run's numbers from its `<action>.json` diagnostic (`play_result.rs`, lines 848–873). So
+   labels writes a typed diagnostic, `labels.json`, on success and on failure alike:
+   `{"version": 1, "measurements": [{name, value, unit}…], "known": [{name, pixels,
+   score}…], "unknown": [{name, closest: [three names]}…]}`, at most 64 KiB, listed in the
+   record (beside today's `labels.txt`). When no name is known the run fails ("none of the
+   names is a class this segmenter labels") and still keeps `labels.json` with `known`
+   empty. The record route gains `labels`, that diagnostic's `known` and `unknown` read and
+   escaped, for a labels run. A backend whose
    declaration has no class list (a tool file's segmenter) is asked as today, and a
    `rejected` fault fails the run as today. No protocol change; the pack's adapter is
    unchanged.
-2. **select and tighten.** Both declare measurements: select `masks_given`, `masks_kept`
-   (after `exclude` and the use case), `core_px`; tighten `stroke_area_px`, `mask_area_px`,
-   `samples`, `samples_tightened`. select's progress line says given and kept. `just docs`;
-   their tool records updated.
+2. **select and tighten.** Both declare measurements and, so that the page can read them
+   after the call and after a restart, write them as their report diagnostic in the form
+   the record route already reads (`select.json`, `tighten.json`: `{"measurements": [{name,
+   value, unit}…]}`): select `masks_given`, `masks_kept` (after `exclude` and the use
+   case), `core_px`; tighten `stroke_area_px`, `mask_area_px`, `samples`,
+   `samples_tightened`. select's progress line says given and kept. `just docs`; their tool
+   records updated.
 3. **Mask areas.** The record route gives each mask input and output `core_px` and `share`,
    computed in the one read it already makes for `on`.
 4. **The two edge maps.** edge_similarity keeps today one combined evidence picture and its
@@ -759,6 +792,12 @@ appendix A matches the build.
   `select::measures_masks_given_and_kept_and_its_core`,
   `tighten::measures_the_strokes_area_against_the_masks`,
   `play_result::each_mask_input_and_output_gives_its_core_and_share`,
+  `play_result::select_and_tighten_counts_read_through_the_record_after_a_reopen` (the host
+  runs each through the fixture, reopens the store, and reads the exact counts from
+  `GET /api/runs/{id}/record`),
+  `play_result::labels_known_and_unknown_with_closest_read_through_the_record_after_a_reopen`
+  (a mixed call and an all-unknown failed call, each read through the record route and the
+  `labels.json` diagnostic route after a reopen),
   `play_result::edge_similarity_keeps_both_edge_maps_as_diagnostics_served_by_name`,
   `models::an_install_reports_bytes_done_of_bytes`,
   `play_models::the_models_route_gives_bytes_done_while_an_install_runs` and
@@ -817,6 +856,49 @@ O1-57 (data half). Frames D1.1b, D1.7, D1.8.
 Files likely touched: `crates/whizbang/src/play_kept.rs`, `crates/whizbang-serve/src/play/data.rs` (new),
 `crates/whizbang/examples/play_fixture.rs`, `crates/whizbang/tests/it/play_data.rs`,
 `docs/adr/0041/h1.md`.
+
+## H2. Pictures with their projection, and a mask imported onto a stored picture (medium)
+
+**Goal.** The host can store an uploaded picture as a 360° panorama and take a dropped mask
+as a Mask bound to a stored picture, so B2b's Flat / 360° choice and its mask drop are real
+(X2, R3, O1-60). Today `POST /api/pictures` takes only `name` (`play/routes.rs`, lines
+100–105) and stores every picture as flat (`play_kept.rs`, line 96); a mask is imported
+only by the command line, onto a named image (`whizbang/src/import.rs`, lines 393–440).
+
+1. **Projection on upload.** `POST /api/pictures` takes `projection=flat|equirectangular`
+   beside `name`; without it the picture's projection is decided as the command line's
+   `import_picture` decides it (the file's own word, else flat, saying so). It goes through
+   the same import (`import::image_of_identified`) with the projection given, so the
+   stored image's space records its projection and that its left and right edges meet;
+   one the import refuses as a panorama (not two to one) is refused 422 with the import's
+   words. The answer says the projection stored.
+2. **A mask onto a stored picture.** `POST /api/masks?onto=<image id>&name=<words>` with a
+   picture body (`Body::Picture`, so it takes one of the two upload places as a picture
+   does): the same validation as `whizbang store import --mask --onto` (`import_mask`: the
+   image must be one the store holds, the mask its size, its values a mask's), through the
+   host's existing store writer; the answer is the Mask's identity, bound to that image.
+   Refused: an unknown or malformed `onto` (404 / 400), a size that is not the image's
+   (422 naming both sizes), a body over the picture limit (413), a body that is not a
+   picture this build reads (400).
+3. **Not "ask first".** Both are routes that receive a picture from the page and store it;
+   neither sends anything anywhere, so neither is the spec's "a new API route that sends
+   pictures anywhere" (section 8). They pass the guard as `POST /api/pictures` does today:
+   the token, the Origin, `Sec-Fetch-Site`, the body limits; the guard is unchanged.
+
+- [ ] Done when: `play_pictures::a_picture_uploaded_as_equirectangular_is_stored_with_its_projection_and_wrapping_edges_after_a_reopen`,
+  `play_pictures::without_a_projection_the_upload_decides_as_the_command_line_does`,
+  `play_pictures::a_picture_not_two_to_one_is_refused_as_a_panorama_naming_why`,
+  `play_masks::a_mask_dropped_onto_a_stored_picture_is_a_mask_bound_to_it_and_binds_in_a_draft`,
+  `play_masks::a_mask_of_another_size_an_unknown_onto_and_a_body_that_is_not_a_picture_are_refused`,
+  `play_masks::a_mask_upload_takes_an_upload_place_and_a_third_is_refused_429`,
+  `play_pictures::without_the_token_or_from_another_origin_neither_route_stores_anything`
+  pass; `docs/adr/0041/h2.md` gives both rows ("Routes", "Who may call": receives,
+  stores, sends nothing).
+
+Rows: X2, R3 (import), O1-60 (host half). Frames D6.2.
+Files likely touched: `crates/whizbang-serve/src/play/{routes,guard}.rs` (the route table
+and its body kind only, no check changed), `crates/whizbang/src/{play_kept,import}.rs`,
+`crates/whizbang/tests/it/{play_pictures,play_masks}.rs`, `docs/adr/0041/h2.md`.
 
 ## B1b. The `ui-next/` skeleton (large)
 
@@ -966,11 +1048,12 @@ drawn), D6.2.
 
 1. **Drawing places** (D1.3): box, stroke by brush, shift-click straight, line; a box past
    the edge clipped and said (O1-76); segment's click and drag queries.
-2. **Pictures**: flat or 360° on upload, over 50 MP refused naming the limit, names never
-   hashes.
+2. **Pictures**: flat or 360° on upload (H2's `projection`), over 50 MP refused naming
+   the limit, names never hashes.
 3. **The library and the binding picker**: names, "in Original", used in another slot,
    earlier runs' outputs drawn (H1's data and planes) and told apart, read fresh, of every
-   artifact type; a mask imported by a drop.
+   artifact type; a mask imported by a drop onto the picture the field shows (H2's
+   `POST /api/masks`).
 4. **List ports**: count, order, remove, short of its least.
 5. **carry's crop**: the corner read from the run that cut it, else the crop's outline
    dragged into place; asked again when either picture changes (O1-59, form).
@@ -1356,7 +1439,7 @@ opened or closed, appendix C's five "—" rows closed with a line each (O1-20, 2
 | `SPEC.md` section 7 | The "Where" column of the playground rows | S |
 | The spec's appendix A | Regenerated from the build, then held to it | B0f |
 | `docs/adr/0054-structured-tool-results.md` | New (D-03) | B0d |
-| ADR 0041, the playground host | The line that includes `docs/adr/0041/` (B1a); one file a task for its routes: prepare's `not_approved` (B0a), the egress routes (B0b), `continues` (B0c), the data routes (H1), `calls` (B5b); folded in at S | B1a, each task, S |
+| ADR 0041, the playground host | The line that includes `docs/adr/0041/` (B1a); one file a task for its routes: prepare's `not_approved` (B0a), the egress routes (B0b), `continues` (B0c), the data routes (H1), the projection and mask import (H2), `calls` (B5b); folded in at S | B1a, each task, S |
 | ADR 0043, the interface | The switch debug-only (B1a); fonts Inter, Bricolage Grotesque, Roboto Slab, Geist Mono with their manifest, hashes and licences, and the token export (B1b); the build row's hashed names and the asset list (S) | B1a, B1b, S |
 | ADR 0040, kits, tasks and tools | The loop's title (B0e); any word the glossary adds (B1b) | B0e, B1b |
 | ADR 0005, the run record | `run/9`: `continued` | B0c |
@@ -1382,7 +1465,7 @@ opened or closed, appendix C's five "—" rows closed with a line each (O1-20, 2
 - Every state of `main` between tasks passes `just check` and `just e2e`; the old tree
   ships until S and keeps working.
 - **Rollback checkpoints.** Tags by the orchestrator on the merge that completes each slice:
-  `mU-b0` (B0a–B0f and H1), `mU-b1` (B1c), `mU-b2` (B2b), `mU-b3`, `mU-b4` (B4b), `mU-b5`
+  `mU-b0` (B0a–B0f, H1 and H2), `mU-b1` (B1c), `mU-b2` (B2b), `mU-b3`, `mU-b4` (B4b), `mU-b5`
   (B5b), `mU-b6`, `mU-b7`, `mU-b8`, `mU-b9` (B9a and B9b), and `mU` on S. A pushed tag is
   never moved.
 - **If a task shows a decision here is wrong,** this file is changed first, in its own pull
@@ -1397,6 +1480,7 @@ opened or closed, appendix C's five "—" rows closed with a line each (O1-20, 2
 | B0d | A document revert |
 | B0e, B0f | Revert the merge and run `just docs` and `scripts/action-shapes.sh`; the catalogue's class list goes, and labels asks every name again |
 | H1 | Revert the merge after B2b and B4 are reverted, or the new tree's views of those types go blank |
+| H2 | Revert the merge after B2b: uploads are flat again and masks are imported from the command line only; pictures stored as panoramas and masks imported stay, read as any |
 | B1a | Revert the merge: no switch and no `rustix`; the new tree cannot be served until it is back (revert the UI tasks with it) |
 | B5a | Revert the merge: MCP and engine API results go back to text alone; this is shipped behaviour, so the release notes say so |
 | B5b, B9a | Revert the merge: the new tree's pages go, and the host's `calls` route (B5b) or the chain's stricter count guard (B9a) with them; the guard's revert is shipped behaviour, said in the release notes |
@@ -1420,7 +1504,7 @@ nothing.
 | Risk | Mitigation |
 |---|---|
 | The Chrome tier's room: the old tree alone fills about 210 of the 240 s on macOS | Old cases retire as their rows turn green, replacements held to their seconds plus 20 %; screenshots on Ubuntu only; allocations above; stop at 220 s (110 a shard), review coverage, then ask the owner |
-| The fast tier: hosted macOS at up to 261 s of 300 | ui-next's unit tests held to 20 s, new Rust tests to 12 s; stop at 270 s and review coverage; at S the old unit tests go |
+| The fast tier: hosted macOS at up to 261 s of 300 | ui-next's unit tests held to 20 s, new Rust tests to 15 s; stop at 270 s and review coverage; at S the old unit tests go |
 | The config writer loses or damages a person's config | One lock for writers that cooperate; a byte revision; the current file moved aside atomically and compared; publication by a link that never overwrites; any other program's save kept and named; one line or one table changed; re-parse; refuse what it cannot edit. The brief absence of the path during publication makes another process's read refuse, never allow more |
 | A confirmation reaches the wrong account | The server holds the full recipient under an opaque one-time review id; the account as shown is display only |
 | The switch leaks into a release or reads outside its directory | `cfg(debug_assertions)`; `scripts/release-absent.sh` on the packaged and the candidate binary; handle-relative, non-following opens |
@@ -1445,7 +1529,7 @@ arise later, each asked with its numbers and a recommendation:
 
 ## What the owner is told, not asked
 
-- **Twenty-four tasks**: seven engine and host items (B0a–B0f, H1), fifteen that build the
+- **Twenty-five tasks**: eight engine and host items (B0a–B0f, H1, H2), fifteen that build the
   new interface and its host, S and the note. B1a and B0d start first.
 - **The new tree is served by `whizbang play --page-dir <dir>` in a debug build with the
   feature `page-dir` only**, through `rustix` (the owner's choice); a release build has no
@@ -1557,3 +1641,28 @@ them with the owner's decisions recorded in "What the owner decided".
   time table by task sums to the fast part's and the Chrome tier's room, with old unit
   groups retiring as rows turn green; BandProfile's bound is by row; both macOS jobs,
   `check (macos-15)` and `sweeps (macos-15)`, are named.
+
+### Review round 3
+
+Outside review of draft 3 (eb879a12), 2026-12-07: no blocker, three majors, four minors.
+Each was checked against the code; all were right and all were taken in draft 4.
+
+- **1, the writer's cleanup.** It no longer deletes the file it moved aside: the old config
+  is always kept as `<config>.replaced-<time>-<id>`, named in the answer, the ADR and the
+  guide, and never deleted, also after a failed restore. A restore that finds the path
+  taken keeps both and names both (409). The guarantee is stated narrowly; new
+  deterministic tests cover a write through an open descriptor after the last read and a
+  restore that meets `AlreadyExists`.
+- **2, panorama upload and mask import.** New task H2, before B2b: `projection` on
+  `POST /api/pictures` through the existing import, and `POST /api/masks` onto a stored
+  picture with the command line's validation; ADR rows; tests of persistence after a
+  reopen, binding, refusals and the unchanged guard. It receives and stores pictures and
+  sends nothing, so it is not the spec's "ask first" case.
+- **3, durable counts.** The record holds no measurements and the page reads `<action>.json`
+  diagnostics, so select and tighten write their counts there, and labels writes a typed,
+  bounded `labels.json` (known, unknown with closest) on success and failure, read by the
+  record route; host tests run, reopen the store and read them through the page's API.
+- **Minors.** fal's case is a refusal before sending (it declares no prompt); B8 depends on
+  B2a; retirements are checked against `scripts/e2e-retired/owners.tsv`, which carries this
+  plan's reassignments; room in the Chrome tier is measured on each pull request instead of
+  assumed, and the Rust allocation reads 15 s everywhere (H2 added 1 s).
