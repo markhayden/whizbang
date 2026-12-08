@@ -632,6 +632,17 @@ impl Play for Playground {
         backend_status::missing_variable(&self.over, capability, backend)
     }
 
+    fn recipient_key(&self, recipient: &whizbang_core::egress::Recipient) -> Option<String> {
+        let configured = self.over.configured().ok()??;
+        let config = configured.loaded.config();
+        let named = config
+            .recipients()
+            .map(|(_, approval)| approval.recipient());
+        let declared = configured.offers.declared().filter_map(|d| d.recipient());
+        let listed = whizbang_core::egress::Recipients::of(config.digest(), named, declared);
+        listed.key_of(recipient).map(|key| key.to_string())
+    }
+
     fn admitted(&self, id: &RequestId) -> Option<RunId> {
         let store = self.store().ok()?;
         let generation = store.snapshot().ok()?;

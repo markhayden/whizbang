@@ -141,7 +141,11 @@ fn the_estimate_of_a_call_is_the_sum_of_its_needs_each_times_its_own_requests() 
 fn the_check_refuses_a_request_to_a_backend_with_no_bound_and_one_whose_quote_is_over_what_its_run_has_left()
  {
     let origin = Origin::of("https://api.example.com", &Secrets::none()).unwrap();
-    let remote = || declared().sending_to(Recipient::new(origin.clone()));
+    let remote = || {
+        declared()
+            .sending_to(Recipient::new(origin.clone()))
+            .declaring_sends(whizbang_testkit::capabilities::sends)
+    };
 
     // A bound within what the run has left is what the request is held to.
     let bounded = remote().priced(at_most(250_000));

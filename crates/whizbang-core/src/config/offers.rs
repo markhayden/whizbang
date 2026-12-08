@@ -35,6 +35,10 @@ pub enum NotReady {
     /// The backend's kind made a backend of another capability than the one its
     /// table is under.
     OtherCapability,
+    /// The backend's kind made a backend that names a recipient and states no classes
+    /// of what it sends (plan mU, task B0a): it is not offered, as a roster offers
+    /// none such ([`RosterError::NoSends`]).
+    NoSends,
 }
 
 impl std::fmt::Display for NotReady {
@@ -49,6 +53,10 @@ impl std::fmt::Display for NotReady {
             NotReady::OtherCapability => {
                 f.write_str("its kind made a backend of another capability")
             }
+            NotReady::NoSends => f.write_str(
+                "its kind made a backend that names a recipient and states no classes of \
+                 what it sends",
+            ),
         }
     }
 }
@@ -226,6 +234,10 @@ impl Offers {
                         }),
                 };
                 let made = made.and_then(|(made, carried)| {
+                    let declared = made.declaration();
+                    if declared.recipient().is_some() && !declared.states_sends() {
+                        return Err(NotReady::NoSends);
+                    }
                     let Some(credential) = carried else {
                         return Ok(made);
                     };
@@ -268,6 +280,13 @@ impl Offers {
             }
         }
         Ok(offers)
+    }
+
+    /// What each ready backend declares, in a fixed order: by capability's name, then
+    /// by the backend's (plan mU, task B0a: the recipients a configured backend
+    /// declares, as `egress::Recipients` lists them).
+    pub fn declared(&self) -> impl Iterator<Item = &crate::capability::Declaration> {
+        self.made.values().map(Made::declaration)
     }
 
     /// The credential each ready backend's kind made for it ([`Kind::credential`](super::Kind::credential)),

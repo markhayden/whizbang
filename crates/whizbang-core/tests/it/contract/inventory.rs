@@ -62,7 +62,9 @@ fn roster() -> Roster {
         .offer(
             Capability::Judge,
             "away",
-            local(HOSTED, &[]).sending_to(elsewhere()),
+            local(HOSTED, &[])
+                .sending_to(elsewhere())
+                .declaring_sends(whizbang_testkit::capabilities::sends),
         )
         .unwrap()
         .default_for(Capability::Judge, "here")
@@ -364,6 +366,7 @@ fn a_local_backend_that_states_a_price_is_bound_by_it_under_its_installations_id
             "away",
             local("hosted-fill", &[])
                 .sending_to(elsewhere())
+                .declaring_sends(whizbang_testkit::capabilities::sends)
                 .priced(price(500.0)),
         )
         .unwrap()
@@ -672,7 +675,13 @@ fn a_backend_that_names_a_recipient_is_never_handed_to_a_run_resolved_under_an_i
     let resolved = ModelIdentity::new("fake", "fake-filler", &installation.to_string());
     let away = || {
         let declared = Declaration::new(resolved.clone(), &[]).unwrap();
-        Arc::new(FakeFiller::new(Paint::Inverse).declared_as(declared.sending_to(elsewhere())))
+        Arc::new(
+            FakeFiller::new(Paint::Inverse).declared_as(
+                declared
+                    .sending_to(elsewhere())
+                    .declaring_sends(whizbang_testkit::capabilities::sends),
+            ),
+        )
     };
     let handed = Arc::new(AtomicUsize::new(0));
     let paints = || {
@@ -715,8 +724,13 @@ fn a_backend_that_names_a_recipient_is_never_handed_to_a_run_resolved_under_an_i
     // that declares another version is not.
     let plain = ModelIdentity::new("fake", "fake-filler", "2");
     let declared = Declaration::new(plain.clone(), &[]).unwrap();
-    let hosted =
-        Arc::new(FakeFiller::new(Paint::Inverse).declared_as(declared.sending_to(elsewhere())));
+    let hosted = Arc::new(
+        FakeFiller::new(Paint::Inverse).declared_as(
+            declared
+                .sending_to(elsewhere())
+                .declaring_sends(whizbang_testkit::capabilities::sends),
+        ),
+    );
     let local = Arc::new(FakeFiller::new(Paint::Inverse));
     let world = World::new();
     let held = Capabilities::none()
@@ -792,7 +806,9 @@ fn a_roster_over_an_inventory_does_not_resolve_a_backend_that_names_a_recipient_
         .offer(
             Capability::Fill,
             "away",
-            declaration.sending_to(elsewhere()),
+            declaration
+                .sending_to(elsewhere())
+                .declaring_sends(whizbang_testkit::capabilities::sends),
         )
         .unwrap()
         .default_for(Capability::Fill, "away")
@@ -903,7 +919,11 @@ fn a_roster_alone_does_not_resolve_a_backend_that_names_a_recipient_and_declares
     let installation = Installation::of(Digest::of_bytes(b"a filler, whole"));
     let declared = ModelIdentity::new("fake", "hosted-fill", &installation.to_string());
     let declaration = Declaration::new(declared, &[]).unwrap();
-    let away = FakeFiller::new(Paint::Inverse).declared_as(declaration.sending_to(elsewhere()));
+    let away = FakeFiller::new(Paint::Inverse).declared_as(
+        declaration
+            .sending_to(elsewhere())
+            .declaring_sends(whizbang_testkit::capabilities::sends),
+    );
     let away = Arc::new(away);
     let roster = Roster::new()
         .offer(Capability::Fill, "away", away.declaration().clone())
@@ -982,7 +1002,9 @@ fn a_run_under_a_snapshot_is_handed_the_backend_the_executors_own_match_would_ha
     let filler = |version: &str, away: bool| {
         let declared = Declaration::new(under(version), &[]).unwrap();
         let declared = match away {
-            true => declared.sending_to(elsewhere()),
+            true => declared
+                .sending_to(elsewhere())
+                .declaring_sends(whizbang_testkit::capabilities::sends),
             false => declared,
         };
         Arc::new(FakeFiller::new(Paint::Inverse).declared_as(declared))

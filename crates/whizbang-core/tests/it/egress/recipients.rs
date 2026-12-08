@@ -73,7 +73,8 @@ fn sends(each: &[(&str, Vec<Piece>)]) -> Arc<Sends> {
     Arc::new(Sends {
         declaration: Declaration::new(model, &[])
             .unwrap()
-            .sending_to(recipient()),
+            .sending_to(recipient())
+            .declaring_sends(whizbang_testkit::capabilities::sends),
         each: each
             .iter()
             .map(|(to, pieces)| ((*to).to_owned(), pieces.clone()))
@@ -464,4 +465,64 @@ fn the_policy_says_why_a_recipient_may_not_receive_and_nothing_when_it_may() {
     assert_eq!(NotApproved::Classes.why(), CLASSES);
     assert_eq!(NotApproved::Account.why(), ACCOUNT_DIFFERS);
     assert_eq!(NotApproved::Upstreams.why(), UPSTREAMS_DIFFER);
+}
+
+// --- the list and its keys (plan mU, task B0a) ---------------------------------------------
+
+#[test]
+fn the_key_names_one_recipient_in_full_for_one_config_revision() {
+    use whizbang_core::egress::{RecipientKey, Recipients};
+    use whizbang_core::identity::Digest;
+
+    // Two accounts at one origin, and the second again with one more upstream: three
+    // recipients, each named by the config or declared by a backend.
+    let first = recipient();
+    let other = Recipient::new(origin(API)).with_account(account("acct_other_5512"));
+    let further = other
+        .clone()
+        .forwarding_to(vec![origin(UPSTREAM), origin(ELSEWHERE)])
+        .unwrap();
+    let revision = Digest::of_bytes(b"one revision");
+    let named = [first.clone(), other.clone()];
+    let declared = [other.clone(), further.clone()];
+    let list = Recipients::of(revision, &named, &declared);
+    // Named first, in the config's order, then declared; one listed once.
+    let listed: Vec<&Recipient> = list.iter().collect();
+    assert_eq!(listed, [&first, &other, &further]);
+    // Each key names its recipient whole: origin, account and upstreams.
+    for recipient in [&first, &other, &further] {
+        let key = list.key_of(recipient).unwrap();
+        assert_eq!(key.revision(), revision);
+        let text = key.to_string();
+        assert_eq!(RecipientKey::parse(&text), Some(key));
+        let found = list.find(&text).unwrap();
+        assert_eq!(found, recipient);
+        assert_eq!(found.account(), recipient.account());
+        assert_eq!(found.upstreams(), recipient.upstreams());
+    }
+    let keys: Vec<String> = [&first, &other, &further]
+        .iter()
+        .map(|recipient| list.key_of(recipient).unwrap().to_string())
+        .collect();
+    assert_eq!(keys[0], format!("0@{revision}"));
+    assert_ne!(keys[0], keys[1], "two accounts at one origin");
+    assert_ne!(keys[1], keys[2], "one more upstream");
+    // A recipient the list does not hold has no key.
+    let elsewhere = Recipient::new(origin(ELSEWHERE));
+    assert_eq!(list.key_of(&elsewhere), None);
+    // The same recipients under another revision: no key of the first names anything.
+    let changed = Recipients::of(Digest::of_bytes(b"another"), &named, &declared);
+    for key in &keys {
+        assert_eq!(changed.find(key), None, "{key}");
+    }
+    // Nor does a place past the list, or a text that is no key.
+    for text in [
+        format!("3@{revision}"),
+        format!("01@{revision}"),
+        format!("1@{revision}x"),
+        "1".to_owned(),
+        format!("-1@{revision}"),
+    ] {
+        assert_eq!(list.find(&text), None, "{text}");
+    }
 }

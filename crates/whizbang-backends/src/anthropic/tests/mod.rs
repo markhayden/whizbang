@@ -296,3 +296,13 @@ fn submission_v3_is_sent_as_the_build_wrote_it() {
         assert_eq!(submit["input_schema"], schema, "{name}");
     }
 }
+
+/// The classes the judge's contract states are those of the pieces its serializer writes,
+/// part by part, through a recording sender (plan mU, task B0a).
+#[test]
+fn sends_states_exactly_the_classes_of_a_judge_request_with_crops_and_tool_results() {
+    crate::service::testing::sends_states_the_pieces(
+        messages(9, "claude-haiku-5-5", None),
+        wire::sends,
+    );
+}

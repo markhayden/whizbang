@@ -119,6 +119,7 @@ impl Kind for Finding {
             .sending_to(whizbang_core::egress::Recipient::new(
                 address.origin().clone(),
             ))
+            .declaring_sends(whizbang_testkit::capabilities::sends)
             .priced(whizbang_core::capability::Price::at_most(1000.0).unwrap());
         let mut fake = FakeSegmenter::new()
             .declared_as(declaration)
@@ -654,6 +655,7 @@ impl Kind for Labelling {
             .sending_to(whizbang_core::egress::Recipient::new(
                 address.origin().clone(),
             ))
+            .declaring_sends(whizbang_testkit::capabilities::sends)
             .priced(whizbang_core::capability::Price::at_most(1000.0).unwrap());
         let fake = FakeSegmenter::new()
             .declared_as(declaration)

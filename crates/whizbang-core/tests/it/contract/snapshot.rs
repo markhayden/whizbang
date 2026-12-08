@@ -373,7 +373,8 @@ impl Kind for Posts {
         let model = table.backend().model().unwrap_or("m");
         let declaration = Declaration::new(ModelIdentity::new("posts", model, "1"), &[])
             .map_err(|_| KindRefused::Table("a posting backend cannot declare that model"))?
-            .sending_to(self.recipient(address.origin()));
+            .sending_to(self.recipient(address.origin()))
+            .declaring_sends(whizbang_testkit::capabilities::sends);
         let prompt = vec![Piece::of(DataClass::Prompts, b"a red door".to_vec())];
         let filler = FakeFiller::new(Paint::Inverse)
             .declared_as(declaration)

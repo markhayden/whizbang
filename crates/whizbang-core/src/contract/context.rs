@@ -661,6 +661,16 @@ impl Capabilities {
         self
     }
 
+    /// What the first backend of this capability declares, when the set holds one:
+    /// the backend a run is handed for it.
+    pub(super) fn declared(&self, capability: Capability) -> Option<&Declaration> {
+        match capability {
+            Capability::Segment => self.segment.first().map(|backend| backend.declaration()),
+            Capability::Fill => self.fill.first().map(|backend| backend.declaration()),
+            Capability::Judge => self.judge.first().map(|backend| backend.declaration()),
+        }
+    }
+
     /// Of these backends, the ones this call resolved (ADR 0009): for each capability
     /// the call needs and a model answers, the first backend here that declares that
     /// model, by its backend, its model and its version; and none for a capability the

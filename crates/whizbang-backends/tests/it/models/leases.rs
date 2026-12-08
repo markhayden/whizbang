@@ -564,7 +564,13 @@ fn a_backend_that_names_a_recipient_takes_no_lease_and_a_local_one_with_no_insta
     // goes by the lease, whatever is installed, and nothing is held for it.
     let elsewhere =
         Recipient::new(Origin::of("https://api.example.com", &Secrets::none()).unwrap());
-    let hosted = Arc::new(FakeSegmenter::new().declared_as(declared().sending_to(elsewhere)));
+    let hosted = Arc::new(
+        FakeSegmenter::new().declared_as(
+            declared()
+                .sending_to(elsewhere)
+                .declaring_sends(whizbang_testkit::capabilities::sends),
+        ),
+    );
     let backends = Arc::new(roster(hosted.declaration()));
     assert_eq!(ask(hosted, backends), (vec![None], 1, 1));
     // A local backend whose run was admitted under no installation, by a roster

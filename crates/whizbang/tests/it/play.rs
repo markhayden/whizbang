@@ -2755,3 +2755,69 @@ fn export_run_is_the_same_bytes_after_the_writer_moved() {
     before.extend(std::iter::repeat_n(0u8, 1024));
     assert_eq!(archive, before);
 }
+
+#[test]
+fn prepare_shows_a_choice_not_approved_and_nothing_passes_the_dispatch_guard() {
+    // The kit's config with no approval for the filler's recipient: the filler is
+    // installed and needs no key, and the config approves nothing for its origin.
+    let approval = "[egress.recipients.fill]\norigin = \"https://fill.example.org\"\n\
+                    classes = [\"source_images\", \"derived_images\"]\n\n";
+    let approved = kit_config("fill");
+    assert!(approved.contains(approval), "{approved}");
+    let kitted = Kitted::configured("play-not-approved", &approved.replace(approval, ""));
+    let arguments = json!({"image": kitted.picture(31), "prompt": "the hose"});
+    let prepared = kitted.prepare("remove_prompt", &arguments);
+    assert_eq!(prepared["ready"], false, "{prepared}");
+    assert_eq!(prepared["handle"], Json::Null);
+    let missing = &prepared["missing"][0];
+    assert_eq!(missing["capability"], "fill", "{prepared}");
+    assert_eq!(missing["kind"], "not_approved", "{prepared}");
+    assert_eq!(
+        missing["why"],
+        "Recipient(https://fill.example.org) is not approved to receive source_images, \
+         derived_images"
+    );
+    assert_eq!(
+        missing["classes"],
+        json!(["source_images", "derived_images"])
+    );
+    // The key names the recipient in the config's list, for this config.
+    let key = missing["recipient"].as_str().unwrap().to_owned();
+    let (place, revision) = key.split_once('@').unwrap();
+    assert!(place.parse::<usize>().is_ok(), "{key}");
+    assert!(revision.starts_with("sha256:"), "{key}");
+    // Each choice of filler says the same, by its own preparation.
+    let fillers: Vec<&Json> = prepared["choices"]
+        .as_object()
+        .unwrap()
+        .values()
+        .flat_map(|values| values.as_array().unwrap())
+        .filter(|choice| choice["kind"] == "not_approved")
+        .collect();
+    assert!(!fillers.is_empty(), "{prepared}");
+    for choice in fillers {
+        assert_eq!(choice["ready"], false, "{choice}");
+        assert_eq!(choice["classes"], missing["classes"], "{choice}");
+        assert_eq!(choice["recipient"], json!(key), "{choice}");
+    }
+    // A segmenter that is approved is ready beside it.
+    let segment = prepared["needs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|need| need["capability"] == "segment")
+        .unwrap();
+    assert_eq!(segment["ready"], true, "{segment}");
+    // No handle was given, so Run has nothing to start under: a start without one is
+    // refused before admission, and no backend is asked, the filler least of all.
+    let started = kitted.begin("remove_prompt", &arguments, &Json::Null, &fresh_id());
+    assert_eq!(started.status, 409, "{}", started.text());
+    assert_eq!(started.json()["kind"], "stale", "{}", started.text());
+    assert_eq!(kitted.kit().requests(), 0);
+    // Under the config that approves it, the same call is ready.
+    let approving = Kitted::configured("play-approved", &approved);
+    let arguments = json!({"image": approving.picture(31), "prompt": "the hose"});
+    let prepared = approving.prepare("remove_prompt", &arguments);
+    assert_eq!(prepared["ready"], true, "{prepared}");
+    assert_eq!(prepared["missing"], json!([]), "{prepared}");
+}

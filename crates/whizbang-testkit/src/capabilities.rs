@@ -20,7 +20,7 @@ use whizbang_core::capability::{
     Support, Turn, feature,
 };
 use whizbang_core::contract::{Capability, ModelIdentity};
-use whizbang_core::egress::{Address, Outgoing, Piece, Recipient};
+use whizbang_core::egress::{Address, Classes, DataClass, Outgoing, Piece, Recipient, Shape};
 
 use crate::barrier::Barriers;
 
@@ -33,6 +33,29 @@ fn declaration(model: &str, features: &[&str]) -> Declaration {
         // The features are written in this file or by a test, and a test builds each.
         Err(why) => panic!("{why}"),
     }
+}
+
+/// What a fake of the test kit that names a recipient states it sends (plan mU, task
+/// B0a), as a backend of each capability's request is classed: a segmenter its picture,
+/// and its phrase; a filler its picture and its mask, and its prompt; a judge its
+/// conversation, its opening pictures, and the tool results it is shown. The fakes send
+/// nothing themselves: this is what a remote backend of their shape would.
+pub fn sends(capability: Capability, shape: Shape) -> Classes {
+    let mut classes = Classes::none();
+    if shape.pictures() > 0 {
+        classes = classes.with(DataClass::SourceImages);
+    }
+    if shape.prompt() {
+        classes = classes.with(DataClass::Prompts);
+    }
+    if shape.mask() {
+        classes = classes.with(DataClass::DerivedImages);
+    }
+    if shape.tools() {
+        classes = classes.with(DataClass::Evidence);
+    }
+    let _ = capability;
+    classes
 }
 
 /// The roster a build makes of these backends: each is offered under the name `fake`
@@ -83,7 +106,7 @@ fn redeclared(old: &Declaration, model: Option<&str>, features: &[&str]) -> Decl
         new = new.priced(*price);
     }
     if let Some(recipient) = old.recipient() {
-        new = new.sending_to(recipient.clone());
+        new = new.sending_to(recipient.clone()).declaring_sends(sends);
     }
     new
 }
@@ -286,7 +309,10 @@ impl FakeFiller {
     /// The same filler, naming who receives its requests (ADR 0012). Nothing is sent:
     /// the fake only says so, as a remote backend's declaration would.
     pub fn sending_to(mut self, recipient: Recipient) -> FakeFiller {
-        self.declaration = self.declaration.sending_to(recipient);
+        self.declaration = self
+            .declaration
+            .sending_to(recipient)
+            .declaring_sends(sends);
         self
     }
 
@@ -474,7 +500,10 @@ impl FakeSegmenter {
     /// The same segmenter, naming who receives its requests (ADR 0012). Nothing is sent:
     /// the fake only says so, as a remote backend's declaration would.
     pub fn sending_to(mut self, recipient: Recipient) -> FakeSegmenter {
-        self.declaration = self.declaration.sending_to(recipient);
+        self.declaration = self
+            .declaration
+            .sending_to(recipient)
+            .declaring_sends(sends);
         self
     }
 
@@ -704,7 +733,10 @@ impl FakeJudge {
     /// The same judge, naming who receives its requests (ADR 0012). Nothing is sent:
     /// the fake only says so, as a remote backend's declaration would.
     pub fn sending_to(mut self, recipient: Recipient) -> FakeJudge {
-        self.declaration = self.declaration.sending_to(recipient);
+        self.declaration = self
+            .declaration
+            .sending_to(recipient)
+            .declaring_sends(sends);
         self
     }
 

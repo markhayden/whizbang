@@ -158,7 +158,9 @@ impl Kind for FakeKind {
         let key = carried(table.key(), FAKE_KEY_HEADER)?;
         let token = carried(table.token(), FAKE_TOKEN_HEADER)?;
         if let Some(address) = backend.address() {
-            declaration = declaration.sending_to(Recipient::new(address.origin().clone()));
+            declaration = declaration
+                .sending_to(Recipient::new(address.origin().clone()))
+                .declaring_sends(crate::capabilities::sends);
         }
         self.held().push(Shown {
             capability: table.capability(),

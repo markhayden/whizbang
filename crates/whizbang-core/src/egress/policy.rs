@@ -108,6 +108,12 @@ impl DispatchPolicy {
             .is_some_and(|a| !a.classes.is_empty() && a.classes.covers(classes))
     }
 
+    /// The classes of data this recipient, whole, is approved to receive: none for one
+    /// the policy does not name, or names for probing alone.
+    pub fn approved_for(&self, recipient: &Recipient) -> Classes {
+        self.of(recipient).map_or(Classes::none(), |a| a.classes)
+    }
+
     /// Why this recipient may not receive data of all these classes, and nothing when
     /// it may ([`DispatchPolicy::may_receive`]). The answer holds no value: not an
     /// account, not an origin and not a class.

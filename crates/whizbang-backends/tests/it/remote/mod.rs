@@ -142,7 +142,8 @@ impl Asking {
         let features: Vec<&str> = features.iter().map(String::as_str).collect();
         let declaration = Declaration::new(identity, &features)
             .unwrap()
-            .sending_to(recipient.clone());
+            .sending_to(recipient.clone())
+            .declaring_sends(whizbang_testkit::capabilities::sends);
         let remote = Remote::new(
             declaration,
             base.clone(),
@@ -281,4 +282,70 @@ impl whizbang_core::contract::Clock for Stepping {
     fn now(&self) -> Instant {
         self.base + std::time::Duration::from_millis(self.now_ms())
     }
+}
+
+/// A sender that keeps the parts of every request of frames it is handed and sends
+/// nothing (plan mU, task B0a).
+#[derive(Default)]
+struct Recording(Mutex<Vec<Vec<whizbang_core::egress::Piece>>>);
+
+impl Sender for Recording {
+    fn send(
+        &self,
+        _: &whizbang_core::egress::Outgoing,
+        _: &Bounds,
+    ) -> Result<whizbang_core::egress::Reply, Fault> {
+        Err(Fault::new(FaultKind::Rejected, "frames only").not_sent())
+    }
+
+    fn send_frames(
+        &self,
+        frames: &whizbang_core::egress::Frames,
+        _: &Bounds,
+        _: &mut whizbang_core::egress::Take<'_>,
+    ) -> whizbang_core::egress::Sent {
+        self.0.lock().unwrap().push(frames.parts());
+        whizbang_core::egress::Sent::refused(
+            Fault::new(FaultKind::Unavailable, "kept by the test, not sent").not_sent(),
+        )
+    }
+}
+
+#[test]
+fn sends_states_prompts_for_a_point_only_query_as_its_envelope_does() {
+    use whizbang_core::contract::Capability;
+    use whizbang_core::egress::{Classes, DataClass, Shape};
+    let model = named(None, "fake-ok");
+    let mut records = BTreeMap::new();
+    records.insert(model.clone(), host::record(&model).0);
+    let pki = Arc::new(whizbang_backends::net::testing::Pki::loopback());
+    let asking = Asking::at("https://127.0.0.1:9", pki, records);
+    let recording = Arc::new(Recording::default());
+    let mut through = asking.through(&model);
+    through.sender = recording.clone();
+    // A point, with no phrase: the request holds no words of a caller's.
+    let point = request(vec![Query::point(3.0, 2.0).unwrap()], 1);
+    let handle = SegmentHandle::new(Arc::new(through), Cancellation::new());
+    assert!(handle.segment(&point).is_err());
+    let kept = recording.0.lock().unwrap().clone();
+    assert_eq!(kept.len(), 1, "one request");
+    let classes: Vec<Option<DataClass>> = kept[0].iter().map(|piece| piece.class()).collect();
+    // The envelope and its texts are prompts, the picture a source image.
+    assert_eq!(classes[0], Some(DataClass::Prompts), "the envelope");
+    assert_eq!(classes.last(), Some(&Some(DataClass::SourceImages)));
+    let union = classes
+        .iter()
+        .fold(Classes::none(), |union, class| union.with(class.unwrap()));
+    assert_eq!(
+        union,
+        Classes::of(&[DataClass::SourceImages, DataClass::Prompts])
+    );
+    // What the kind states for the point's shape is exactly that.
+    let features = [whizbang_core::capability::feature::POINT.to_owned()];
+    let shape = Shape::of(Capability::Segment, &features);
+    assert!(!shape.prompt());
+    assert_eq!(
+        whizbang_backends::remote::sends(Capability::Segment, shape),
+        union
+    );
 }

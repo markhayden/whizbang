@@ -244,3 +244,87 @@ fn base64_is_read_strictly() {
         assert_eq!(unbase64(bad), None, "{bad}");
     }
 }
+
+// --- what the filler sends, by class (plan mU, task B0a) -----------------------------------
+
+/// The pieces the filler's serializer hands its sender for this request, through a
+/// recording sender: nothing leaves. The fault is the recording's, or the handle's.
+fn recorded(request: &FillRequest) -> (Fault, Vec<Vec<whizbang_core::egress::Piece>>) {
+    let recording = Arc::new(crate::service::testing::Recording::default());
+    let filler = Arc::new(Through {
+        eraser: eraser(9, LONG_SIDE),
+        sender: recording.clone(),
+    });
+    let fault = FillHandle::new(filler, Cancellation::new())
+        .fill(request)
+        .unwrap_err();
+    assert_eq!(fault.stage(), Stage::NotSent, "{fault:?}");
+    (fault, recording.kept())
+}
+
+#[test]
+fn sends_states_exactly_the_classes_the_request_pieces_carry() {
+    use whizbang_core::contract::Capability;
+    use whizbang_core::egress::{Classes, DataClass, Shape};
+    // The picture is pixels the call was given: an earlier run's output is handed to a
+    // filler as pixels like any other, and is a source image whatever made it.
+    let earlier_output = picture(64, 48);
+    let plane = (0..48)
+        .flat_map(|y| (0..64).map(move |x| if x < 32 && y < 8 { 255 } else { 0 }))
+        .collect();
+    let support = Support::from_plane(64, 48, plane).unwrap();
+    let request = FillRequest::new(earlier_output, support, None).unwrap();
+    let (_, kept) = recorded(&request);
+    assert_eq!(kept.len(), 1, "one request");
+    let pieces = &kept[0];
+    let classes: Vec<(bool, Option<DataClass>)> = pieces
+        .iter()
+        .map(|piece| (piece.is_picture(), piece.class()))
+        .collect();
+    // The words that lead into the picture, the picture, the words into the mask, the
+    // mask, the words after it.
+    assert_eq!(
+        classes,
+        [
+            (false, Some(DataClass::SourceImages)),
+            (true, Some(DataClass::SourceImages)),
+            (false, Some(DataClass::DerivedImages)),
+            (true, Some(DataClass::DerivedImages)),
+            (false, Some(DataClass::DerivedImages)),
+        ]
+    );
+    let union = pieces.iter().fold(Classes::none(), |union, piece| {
+        union.with(piece.class().unwrap())
+    });
+    let shape = Shape::of(Capability::Fill, &[]);
+    assert_eq!(super::wire::sends(Capability::Fill, shape), union);
+}
+
+#[test]
+fn a_fill_with_a_prompt_is_refused_unsent_and_fals_sends_never_states_prompts() {
+    use whizbang_core::capability::feature;
+    use whizbang_core::contract::Capability;
+    use whizbang_core::egress::{DataClass, Shape};
+    let eraser = eraser(9, LONG_SIDE);
+    assert!(!eraser.declaration.has(feature::PROMPT));
+    let asked = request(64, 48);
+    let prompted = FillRequest::new(
+        asked.image().clone(),
+        asked.support().clone(),
+        Some("a red door"),
+    )
+    .unwrap();
+    let (fault, kept) = recorded(&prompted);
+    assert!(kept.is_empty(), "nothing reached the sender");
+    assert_eq!(fault.kind(), FaultKind::Unsupported, "{fault:?}");
+    // Whatever the shape says, a prompt is not among what fal sends.
+    let prompt = [feature::PROMPT.to_owned()];
+    for shape in [
+        Shape::of(Capability::Fill, &prompt),
+        Shape::new().with_prompt(),
+        Shape::new().with_prompt().with_pictures(1).with_mask(),
+    ] {
+        let sends = super::wire::sends(Capability::Fill, shape);
+        assert!(!sends.holds(DataClass::Prompts), "{shape:?}");
+    }
+}

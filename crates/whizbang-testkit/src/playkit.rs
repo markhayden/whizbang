@@ -283,7 +283,9 @@ impl Kind for Making {
                 .map_err(KindRefused::Credential)?;
         }
         if let Some(address) = backend.address() {
-            declaration = declaration.sending_to(Recipient::new(address.origin().clone()));
+            declaration = declaration
+                .sending_to(Recipient::new(address.origin().clone()))
+                .declaring_sends(crate::capabilities::sends);
         }
         let kit = self.0.clone();
         Ok(match table.capability() {

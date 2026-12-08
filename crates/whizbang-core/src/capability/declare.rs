@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 use crate::contract::{Backends, Capability, Estimate, ModelIdentity, Unavailable, text};
 
 use super::{Price, Quote, Shown, away_under_an_identity};
-use crate::egress::Recipient;
+use crate::egress::{Classes, Recipient, Sends, Shape};
 
 /// The rule of a name, as a refusal says it.
 const NAME_RULE: &str = "a name is a lower-case letter, then lower-case letters, digits, _ or -, \
@@ -49,6 +49,9 @@ pub struct Declaration {
     features: BTreeSet<String>,
     price: Option<Price>,
     recipient: Option<Recipient>,
+    /// The kind's sending contract: the classes of what its requests carry, by shape
+    /// (plan mU, task B0a).
+    sends: Option<Sends>,
 }
 
 impl Declaration {
@@ -86,6 +89,7 @@ impl Declaration {
             features: declared,
             price: None,
             recipient: None,
+            sends: None,
         })
     }
 
@@ -94,6 +98,27 @@ impl Declaration {
     pub fn sending_to(mut self, recipient: Recipient) -> Declaration {
         self.recipient = Some(recipient);
         self
+    }
+
+    /// The same declaration, stating the classes of data its requests carry, by the
+    /// shape of a request: the kind's sending contract, declared beside its serializer
+    /// and classed as that serializer classes each piece (plan mU, task B0a). A backend
+    /// that names a recipient and states none is not offered ([`Roster::offer`]).
+    /// Stated again, the later contract is the contract.
+    pub fn declaring_sends(mut self, sends: fn(Capability, Shape) -> Classes) -> Declaration {
+        self.sends = Some(Sends::new(sends));
+        self
+    }
+
+    /// The classes of data a request of this shape for this capability carries to the
+    /// recipient, as the backend states them; none when it states no contract.
+    pub fn sends(&self, capability: Capability, shape: Shape) -> Option<Classes> {
+        self.sends.map(|sends| sends.classes(capability, shape))
+    }
+
+    /// Whether the backend states its sending contract.
+    pub fn states_sends(&self) -> bool {
+        self.sends.is_some()
     }
 
     /// The same declaration, of the model as it is installed: the installation's
@@ -240,6 +265,13 @@ pub enum RosterError {
         capability: Capability,
         name: String,
     },
+    /// The backend names a recipient and states no sending contract
+    /// ([`Declaration::declaring_sends`]): what it would send could not be held to the
+    /// policy before a call, so it is not offered.
+    NoSends {
+        capability: Capability,
+        name: String,
+    },
 }
 
 impl std::fmt::Display for RosterError {
@@ -260,6 +292,13 @@ impl std::fmt::Display for RosterError {
                 capability.name(),
                 Shown(name)
             ),
+            RosterError::NoSends { capability, name } => write!(
+                f,
+                "the {} backend {} names a recipient and states no classes of what it \
+                 sends, so it is not offered",
+                capability.name(),
+                Shown(name)
+            ),
         }
     }
 }
@@ -270,6 +309,7 @@ impl std::fmt::Debug for RosterError {
             RosterError::Name { capability, name } => ("Name", capability, name),
             RosterError::Twice { capability, name } => ("Twice", capability, name),
             RosterError::NotOffered { capability, name } => ("NotOffered", capability, name),
+            RosterError::NoSends { capability, name } => ("NoSends", capability, name),
         };
         f.debug_struct(kind)
             .field("capability", capability)
@@ -395,7 +435,8 @@ impl Roster {
 
     /// The same roster, also offering this backend for the capability, under a name a
     /// call can choose it by. A name keeps the rule of an action's name, and names one
-    /// backend of a capability.
+    /// backend of a capability. A backend that names a recipient states what it sends
+    /// ([`Declaration::declaring_sends`]), or is not offered.
     pub fn offer(
         mut self,
         capability: Capability,
@@ -404,6 +445,12 @@ impl Roster {
     ) -> Result<Roster, RosterError> {
         if text::action_name(name).is_err() {
             return Err(RosterError::Name {
+                capability,
+                name: name.to_owned(),
+            });
+        }
+        if declaration.recipient().is_some() && declaration.sends.is_none() {
+            return Err(RosterError::NoSends {
                 capability,
                 name: name.to_owned(),
             });

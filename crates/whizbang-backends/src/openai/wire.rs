@@ -24,7 +24,8 @@ use whizbang_core::capability::{
     Fault, FaultKind, JudgeRequest, Message, Opaque, Part, Picture, Role, StopReason, ToolCall,
     ToolResult, Turn, Usage,
 };
-use whizbang_core::egress::DataClass;
+use whizbang_core::contract::Capability;
+use whizbang_core::egress::{Classes, DataClass, Shape};
 
 use crate::service::body::{Body, NOT_SAID, OPAQUE, Written, list};
 
@@ -48,6 +49,23 @@ fn item_of(opaque: &Opaque) -> Option<Value> {
         .then(|| serde_json::from_str::<Value>(opaque.body()).ok())
         .flatten()
         .filter(Value::is_object)
+}
+
+/// What a request of this judge carries, by class, as [`request`] writes its pieces (plan
+/// mU, task B0a): the conversation and its protocol text, the details given in the
+/// opening turn among them, are prompts; the opening pictures are source images; a tool
+/// result's text and the pictures a tool returned are evidence. Nothing it writes is a
+/// derived image.
+pub(crate) fn sends(capability: Capability, shape: Shape) -> Classes {
+    let _ = capability;
+    let mut classes = Classes::of(&[DataClass::Prompts]);
+    if shape.pictures() > 0 {
+        classes = classes.with(DataClass::SourceImages);
+    }
+    if shape.tools() {
+        classes = classes.with(DataClass::Evidence);
+    }
+    classes
 }
 
 /// The body of the request, in pieces: `model`, `instructions` (when the request has a

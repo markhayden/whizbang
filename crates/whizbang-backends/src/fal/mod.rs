@@ -125,6 +125,7 @@ pub(crate) fn make(table: &Table<'_>, address: Option<&str>) -> Result<Made, Kin
     let declaration = Declaration::new(identity, &[])
         .map_err(|_| KindRefused::Table(NOT_DECLARED))?
         .sending_to(Recipient::new(address.origin().clone()))
+        .declaring_sends(wire::sends)
         .priced(price);
     Ok(Made::Fill(Arc::new(Eraser {
         declaration,
