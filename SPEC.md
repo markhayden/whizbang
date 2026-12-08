@@ -458,6 +458,11 @@ The architecture supports every cell. These ship first; the rest are on the carr
 Milestone 8 is done when each cell it is assigned here passes that capability's conformance
 suite.
 
+**The playground's interface.** Releases carry the interface of milestone 5 until milestone
+U's switch-over, which replaces it with the new one in one pull request (section 16). Until
+then the new interface is served only by a debug build, in place of the old one, never beside
+it and never by a release.
+
 **Platforms.**
 
 | Target | Minimum | Local models on |
@@ -1179,8 +1184,9 @@ and every kept item in section 7 has its replacement. They are never deleted. Th
 repo is retired at milestone 0.
 
 **Milestones.** Each is cumulative: everything earlier still passes. After milestone 6 they
-run in the order 6, 7, E, 8 (the owner's decision of 2026-11-24): milestone E starts when 7
-ends, and 8 starts when E ends.
+run in the order 6 → 7 → E and U → 8 (the owner's decisions of 2026-11-24 and 2026-12-07):
+milestones E and U start when 7 ends and run beside each other, and 8 starts when both have
+ended.
 
 | # | Milestone | Done when |
 |---|---|---|
@@ -1196,6 +1202,7 @@ ends, and 8 starts when E ends.
 | 6 | HTTP and remote hosting | User story 1 runs: the engine API with its negative tests, SAM 3 on a GPU host with parity inside the 1D tolerance, Bria through fal |
 | 7 | Bundles and replay | Invocation bundles and journal replay; saved-run comparisons, saved examples and guided chain replay in the playground |
 | E | Evidence and edit quality | Runs after milestone 7 and before milestone 8, not beside the numbered milestones (the owner's decision of 2026-11-24). Its evaluations decide what 8 builds: a further segmenter, and how local fill and judge are scored. Every unverified tool and recipe is taken up the ladder, squint's first and the most doubtful first, until each is admitted, experimental or dropped. Per-subject comparison climbs rung 3, and rung 4 on a fresh confirmation set; `regions`, `classes` and `outline` are each brought in as experimental tools and scored on rungs 1 and 2, on SAM 3 where that works and on their old segmenter as a catalogue entry where it does not, and those that pass go on; the submission format is redesigned so small models can follow it; job requirements carry colour, count and lettering in a new set version. Each change is admitted through its gate. A use case of `check` whose gate on fresh data is not run or not cleared in E ends E unverified, the default it was |
+| U | Playground redesign | Runs beside milestone E, after 7 and before 8 (the owner's decision of 2026-12-07); its spec is `docs/plans/mU-playground-redesign.md`. The new interface replaces `ui/` in one pull request, every kept playground item of section 7 passes its Chrome case on it, and every finding of E's walkthroughs of the playground (O1) is closed or moved to a named row of `docs/carry-over.md` |
 | 8 | More local models | Each cell section 5 assigns to this milestone passes conformance: fill and judge, each both local and self-hosted; plus any further segmenter the evaluations call for |
 
 Checkpoints 1A to 1D each end with a note. Milestones 2 and 3 need 1A and 1B; they need 1C and
