@@ -1,0 +1,115 @@
+// The words of the playground (plan mU, task B1b, item 3; spec section 5, "Copy"): every
+// term the page explains, with its tooltip, and the decisions about words. Written once from
+// docs/plans/mU-glossary.md (v2, 2026-12-07), which is kept as the design phase's record and
+// not edited; from now on this file is the only source of tooltip and label copy. A tooltip
+// shows the title and the text; the same words are used wherever the term appears.
+
+/** The groups of terms, in the order the glossary gives them. */
+export const SECTIONS = [
+  "Words for the app itself",
+  "Making the area to change",
+  "Painting",
+  "Checking",
+  "Measuring a seam",
+  "Money and where pictures go",
+  "Keeping and sharing runs",
+] as const;
+
+export type Section = (typeof SECTIONS)[number];
+
+export interface Term {
+  /** The term as the page shows it, lower case unless it is a name. */
+  term: string;
+  /** The tooltip: one or two sentences. */
+  text: string;
+  section: Section;
+}
+
+export const GLOSSARY: readonly Term[] = [
+  { term: "kit", section: "Words for the app itself", text: "A set of tasks and tools around one job: Rascal edits pictures, Squint checks them." },
+  { term: "task", section: "Words for the app itself", text: "One thing you ask for in plain words, like \"Remove at a place\". A task runs tools for you, through a recipe or a loop." },
+  { term: "tool", section: "Words for the app itself", text: "One small operation, like grow or fill. Tasks are made of tools; you can also run a tool on its own." },
+  { term: "recipe", section: "Words for the app itself", text: "The fixed list of steps a task runs, in order. Each run records every step, so you can see what it did and replay it." },
+  { term: "step", section: "Words for the app itself", text: "One tool inside a recipe. Each step's result is kept, so you can see it, and start again from it if a later step fails." },
+  { term: "run", section: "Words for the app itself", text: "One time a task or tool ran: its inputs, every step, what it cost and what it made, kept in History." },
+  { term: "family", section: "Words for the app itself", text: "Tools grouped by what goes in and what comes out, like Shaping masks (a mask in, a mask out). Tools of one family look and work the same." },
+  { term: "draft", section: "Words for the app itself", text: "A form you've filled in but not run. Nothing runs, and nothing is spent, until you press Run." },
+  { term: "example", section: "Words for the app itself", text: "A run's pictures and settings kept under a name. Opening one fills in the form as a draft." },
+  { term: "experimental / unverified", section: "Words for the app itself", text: "Marks on a task or tool. Unverified: ported and measured, but its quality gate isn't cleared. Experimental: new, and may change. Neither is described as proven." },
+  { term: "cancelled", section: "Words for the app itself", text: "A run that was stopped before it ended, by you or by Quit. It stays in History with what it spent." },
+  { term: "place", section: "Making the area to change", text: "The spot you mark on the picture: a box, a shape, a line or a stroke. A task turns it into a mask." },
+  { term: "mask", section: "Making the area to change", text: "Which pixels a fill may change. White is changed, black is left alone, and soft grey in between blends." },
+  { term: "grow", section: "Making the area to change", text: "Makes the marked area a little bigger, so the fill covers the object's edges and, when asked, the shadow under it." },
+  { term: "close", section: "Making the area to change", text: "Fills thin cracks and bites along the mask's edge, so the outline is solid." },
+  { term: "plug", section: "Making the area to change", text: "Fills small holes inside the mask, like gaps between a bike's spokes, so the fill doesn't leave islands." },
+  { term: "feather", section: "Making the area to change", text: "Softens the mask's edge outward, so the fill fades into the picture instead of stopping at a hard line." },
+  { term: "keep out", section: "Making the area to change", text: "Something the fill must not touch, like a face or a sign beside what you're removing. It is protected, with a small margin." },
+  { term: "found", section: "Making the area to change", text: "What a finder returned for your words or point: one mask per thing. Pick any number of them; the rest stay as faint outlines." },
+  { term: "class", section: "Making the area to change", text: "One of the fixed names a labeller knows, like \"swimming pool\" or \"chair\". It finds only those names." },
+  { term: "crop", section: "Making the area to change", text: "A window cut around the mask so a tool can work on it closely; what changed is put back into the whole picture." },
+  { term: "view", section: "Making the area to change", text: "A flat picture looking into a panorama in one direction, like a camera. The outline on the panorama shows where it looks." },
+  { term: "fill", section: "Painting", text: "A fill model paints over the masked area, inventing background that matches what's around it. Only the picture and the mask are sent to it." },
+  { term: "repainted", section: "Painting", text: "The share of the picture the fill was allowed to change. Small is usual; a large share means the mask covered more than the object." },
+  { term: "seam", section: "Painting", text: "Where the two ends of a 360° panorama meet. Healing it makes the wrap-around invisible." },
+  { term: "band", section: "Painting", text: "The strip either side of a seam that a heal may change: wide where the surface is smooth, thin where it's detailed." },
+  { term: "check", section: "Checking", text: "A judge compares an edit with the original and says whether it did what was asked, and nothing else." },
+  { term: "judge", section: "Checking", text: "The model that looks at the pictures and the evidence and gives the verdict: held, not sure or failed." },
+  { term: "use case", section: "Checking", text: "What kind of edit is being checked (a removal, a product shot, a seam…). It decides which questions the judge answers." },
+  { term: "evidence", section: "Checking", text: "Pictures and numbers the tools measure before the judge looks, like where the edit changed things. The judge cites them; you can open them." },
+  { term: "held / not sure / failed", section: "Checking", text: "Held: the judge is confident it's right. Not sure: it couldn't confirm. Failed: it found a problem." },
+  { term: "measured", section: "Checking", text: "Numbers and pictures only. A measure never says pass or fail; the sentence says what the numbers show." },
+  { term: "sure / fairly sure", section: "Checking", text: "How confident the judge is in one finding. A fairly sure finding on a question that matters can turn the whole check to \"not sure\"; the report shows which." },
+  { term: "not checked", section: "Checking", text: "The edit was made but the judge couldn't look at it, for example because its key was refused. It isn't a verdict; you can check the same picture again without painting again." },
+  { term: "attempt", section: "Checking", text: "One try at a task that checks itself: paint, then check. It tries again only while the check says the thing is still there." },
+  { term: "change map", section: "Checking", text: "A grey picture of where two lined-up pictures differ in structure: bright is different. It doesn't see a change of colour alone." },
+  { term: "continuity", section: "Measuring a seam", text: "How sharply the picture steps exactly at the seam line, compared with the row's usual step between neighbouring pixels. Around 1 is normal; big numbers mean a visible line." },
+  { term: "tone step", section: "Measuring a seam", text: "The difference in brightness between the two sides of the seam, row by row. 0 means they match. Colour and hue steps sit under it." },
+  { term: "edges", section: "Measuring a seam", text: "How much sharp detail there is inside the band compared with the rest of the row further out. Around 1 is normal; above 1, the band has edges the row doesn't." },
+  { term: "texture", section: "Measuring a seam", text: "How busy the healed middle of the band is compared with the picture just beside the band. Around 1 matches; below 1 is smoother than its surroundings, above 1 is busier." },
+  { term: "drift", section: "Measuring a seam", text: "How much the pixels changed from the before picture, in colour levels out of 255: in the healed middle, in the soft edge, and outside the band, where it should be 0." },
+  { term: "× its usual", section: "Measuring a seam", text: "Each measure's size divided by its own reference on this picture: the 95th percentile of its sizes, or its largest when that is 0. Every measure shares one scale and spikes stand out. 1× is the reference, not a verdict; the raw numbers keep their sign." },
+  { term: "spend", section: "Money and where pictures go", text: "What paid models have cost so far against your allowance. Every run says its cost before and after." },
+  { term: "up to", section: "Money and where pictures go", text: "The most a run can cost. It stops before spending more; the usual cost is shown beside it." },
+  { term: "where pictures go", section: "Money and where pictures go", text: "Which outside services may receive your pictures, and what of them. Nothing is sent to a service you haven't approved." },
+  { term: "approved", section: "Money and where pictures go", text: "A service you allowed to receive certain things: your pictures, pictures whizbang made, your words, the judge's evidence. You can revoke it." },
+  { term: "allowance", section: "Money and where pictures go", text: "The most this store may spend. A run starts only if its worst case fits in what's left." },
+  { term: "counted", section: "Money and where pictures go", text: "Everything against the allowance since it was set: what is charged plus what is held." },
+  { term: "charged / held / unresolved", section: "Money and where pictures go", text: "Charged: what settled calls cost, at the price their answer gave, or at their most when it gave none. Held: the rest of what is reserved: calls not settled yet, and runs a crashed process left, which stay held until the owner resets the allowance. Unresolved: calls that never answered, whether still waiting or already charged at their most, because what the service charged isn't known. It overlaps charged and held; it is not added to them." },
+  { term: "report", section: "Keeping and sharing runs", text: "One run on one page: what was asked, the pictures, every step, what it cost and where pictures went. Export it as a file to read or send." },
+  { term: "bundle", section: "Keeping and sharing runs", text: "A run, or a chain of runs, with its pictures in one file. Another store can import it and replay it. It never holds keys or paths." },
+  { term: "chain", section: "Keeping and sharing runs", text: "Runs picked in the order they ran, where a later one used an earlier one's output. Replayed one step at a time, each waiting for you." },
+  { term: "replay", section: "Keeping and sharing runs", text: "Running a finished run again and comparing. Offline answers every model call from what the run recorded: free. Live calls them again and may spend." },
+  { term: "reproduced", section: "Keeping and sharing runs", text: "A replay made the same outputs as the run it came from." },
+  { term: "compare", section: "Keeping and sharing runs", text: "Two runs of the same task side by side, with only what differs highlighted. It never says which is better." },
+];
+
+/** The term of this name, or none: a tooltip names a term that is here, or it is not shown. */
+export function termOf(name: string): Term | undefined {
+  return GLOSSARY.find((one) => one.term === name);
+}
+
+/**
+ * The badge words, each in capitals as the design draws them: DONE (tools), MEASURED
+ * (measures), HELD, NOT SURE and FAILED (checks), NOT CHECKED (a check that could not run),
+ * ERROR, STOPPED BEFORE SENDING, RUNNING and CANCELLED.
+ */
+export const BADGES = ["DONE", "MEASURED", "HELD", "NOT SURE", "FAILED", "NOT CHECKED", "ERROR", "STOPPED BEFORE SENDING", "RUNNING", "CANCELLED"] as const;
+
+/** The loop task's title (owner, 2026-12-07); the engine's title is renamed in the build (B0e). */
+export const LOOP_TITLE = "Remove and check";
+
+/** The name the page shows for a measure, by the name the code gives it. */
+export const MEASURE_NAMES: Readonly<Record<string, string>> = {
+  transition: "edges",
+  texture_match: "texture",
+  tone_step: "tone step",
+};
+
+/**
+ * The rules of the words, which the page keeps:
+ * - "whizbang" is always lower case, like the wordmark; a sentence is phrased so that it does
+ *   not start with it.
+ * - Measures never say pass or fail: their badge is MEASURED.
+ * - The tone step is shown as dL, with dchroma and dhue under it.
+ */
+export const PRODUCT_NAME = "whizbang";

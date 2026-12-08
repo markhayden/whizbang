@@ -1,0 +1,21 @@
+/* The skeleton's frame (plan mU, task B1b): a top bar with the wordmark and the host's state,
+   and a line that says what is wrong when the page cannot reach the host. B1c replaces it
+   with the shell of the design. */
+.skeleton__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-4);
+  height: 48px;
+  padding: 0 var(--spacing-4);
+  background: var(--color-panel);
+  border-bottom: 1px solid var(--color-line);
+}
+.skeleton__wordmark { font-family: "Roboto Slab", serif; font-weight: var(--font-weight-bold); font-size: var(--text-xl); }
+.skeleton__state { margin-left: auto; font-size: var(--text-sm); color: var(--color-muted); }
+.skeleton__refused {
+  margin: var(--spacing-6) var(--spacing-4);
+  padding: var(--spacing-3) var(--spacing-4);
+  border-radius: var(--radius-md);
+  background: var(--color-lacquer-soft);
+  color: var(--color-ink);
+}
