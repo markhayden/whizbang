@@ -977,7 +977,7 @@ the guard's browser cases replaced.
    `security.spec.ts: a fetch with the token from another origin is refused and the page cannot read the answer`,
    `security.spec.ts: a request to the host under another name that resolves to loopback is refused`.
 
-- [ ] Done when: `scripts/ui.sh check next` and `scripts/e2e.sh` pass locally and in CI;
+- [x] Done when: `scripts/ui.sh check next` and `scripts/e2e.sh` pass locally and in CI;
   every carried test passes (`ui-next/src/api/*.test.ts`, `token.test.ts`,
   `routes.test.ts`, `preparer.test.ts`, `markup.test.ts`, `format.test.ts`,
   `contrast.test.ts`, `tokens.test.ts`); the five Chrome cases of item 9 pass;
