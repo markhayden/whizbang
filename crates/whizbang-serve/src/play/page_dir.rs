@@ -14,7 +14,8 @@
 //! O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC`, so a FIFO or a device cannot hold the open. So no
 //! symbolic link is followed at any depth and no path is resolved from the root. The
 //! file's type and size are read from its handle (`fstat`): only a regular file of a listed
-//! extension, at most [`FILE_LIMIT`] bytes, is read, from that handle; anything else is
+//! extension, at most [`FILE_LIMIT`] bytes, with one name only (a hard link could name it
+//! from outside), is read, from that handle; anything else is
 //! not found. All of it through `rustix`'s safe calls: no `unsafe` is written.
 
 use std::fmt;
@@ -168,6 +169,11 @@ impl PageDir {
         .ok()?;
         let stat = fstat(&file).ok()?;
         if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile {
+            return None;
+        }
+        // A hard link may name the same file from outside the directory, and no path shows
+        // it: a file with more than one name is refused.
+        if stat.st_nlink > 1 {
             return None;
         }
         let size = u64::try_from(stat.st_size).ok()?;
