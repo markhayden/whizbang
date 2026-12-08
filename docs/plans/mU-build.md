@@ -1,8 +1,9 @@
 # Plan: milestone U, the build
 
-Draft 4, 2026-12-07, written from `main` at a334ac7c (the merge of #343, the spec of milestone
+Draft 5, 2026-12-07, written from `main` at a334ac7c (the merge of #343, the spec of milestone
 U), after outside review rounds 1 (one blocker, eleven majors, four minors), 2 (one
-blocker, seven majors, four minors) and 3 (three majors, four minors), all taken ("Review rounds", at the end). The spec is `docs/plans/mU-playground-redesign.md` (draft 6, design
+blocker, seven majors, four minors), 3 (three majors, four minors) and 4 (two majors, two
+minors), all taken ("Review rounds", at the end). The spec is `docs/plans/mU-playground-redesign.md` (draft 6, design
 frozen on 2026-12-07); it is binding, and where this plan and the spec differ the spec wins
 until this plan is amended through its review rounds. This plan turns the spec's phase B
 (slices B0 to B9 and S) into tasks a builder finishes in one pull request each, settles the
@@ -361,9 +362,10 @@ own files:
 - **Retirements**, `scripts/e2e-retired/<task>.tsv`, one file a task.
 - **The new tree's pages register themselves**: `ui-next/src/pages/*/route.ts`, gathered by
   `import.meta.glob` (B1c), so no task edits a shared list of routes. Each task owns its
-  page folders, its `ui-next/src/api/<name>.ts` and its spec files; the spec files named
-  below are each owned by one task (a later task adds a file of its own, as
-  `send-bundle.spec.ts`, never edits another's).
+  page folders, its `ui-next/src/api/<name>.ts` and its spec files; each spec file named
+  in this plan is made and owned by one task, and a later task always adds a file of its
+  own (as `send-bundle.spec.ts`, `not-connected.spec.ts`, `security-upload.spec.ts`),
+  never edits another's.
 - **`play_result.rs`.** B0c, B0e and B0f all change it, so they run in that order, not side
   by side; so do B0a, B0b and B0c, which share `play/routes.rs` and the fixture host.
 
@@ -465,9 +467,14 @@ choice (O1-64), and nothing passes the dispatch guard either way.
    segmenter
    (`remote/mod.rs`: its conversation envelope always `Prompts`, the picture
    `SourceImages`, even for a point or box query with no phrase), and the three judges
-   (`anthropic/wire.rs`, `google/wire.rs`, `openai/wire.rs`, through `service/body.rs`:
-   pictures `SourceImages`, crops and evidence pictures `DerivedImages`, the conversation
-   `Prompts`, tool results `Evidence`). The declaration carries it
+   (`anthropic/wire.rs`, `google/wire.rs`, `openai/wire.rs`, through `service/body.rs`),
+   classed by the part of the request each piece is, exactly as their serializers class it
+   today, which this task does not change: the opening pictures (`Part::Image`)
+   `SourceImages`; the conversation and protocol text, details given in the opening turn
+   among them, `Prompts`; a tool result's text **and its pictures** (crops a tool
+   returned) `Evidence` (`anthropic/wire.rs`, lines 184–202; `google/wire.rs`, lines
+   336–341; `openai/wire.rs`, lines 235–252; `Piece::prepared` keeps the class it is given,
+   `egress/prepared.rs`, lines 60–94). The declaration carries it
    (`capability/declare.rs`, a `sends` beside `recipient`); a kind that sends and declares
    no `sends` fails to register. A recipe's or a loop's classes for a backend are the union
    over the steps that will run (under its plan), so a nested judge's are its check's. A
@@ -483,15 +490,22 @@ choice (O1-64), and nothing passes the dispatch guard either way.
    `Missing` of the new kind. A local backend has no recipient and is not asked. A
    preparation for an offline replay asks nothing, since it sends nothing.
 4. **The host says so.** The prepare route's readiness per choice (`play/routes.rs`) gives
-   `kind: "not_approved"` with the sentence, the classes and a recipient key (B0b), so the
-   form offers "Approve…". The same `sends` feeds B0b's list.
+   `kind: "not_approved"` with the sentence, the classes and a recipient key, so the form
+   offers "Approve…". The key and the list it indexes are made here: `egress::recipients`
+   (new) lists, in a fixed order, each recipient the config names and each one a
+   configured backend declares, and the key is that recipient's place in the list, valid
+   for the config revision it was made from; B0b's routes use the same list. The same `sends` feeds B0b's list.
 
-- [ ] Done when, each run offline on the real serializers (no network; the bytes go to a
+- [ ] Done when `egress::recipients::the_key_names_one_recipient_in_full_for_one_config_revision`
+  passes, and, each run offline on the real serializers (no network; the bytes go to a
   recording sender): `fal::wire::sends_states_exactly_the_classes_the_request_pieces_carry`
   (a picture that was an earlier run's output is still `SourceImages`),
   `fal::a_fill_with_a_prompt_is_refused_unsent_and_fals_sends_never_states_prompts`, `remote::sends_states_prompts_for_a_point_only_query_as_its_envelope_does`,
   `anthropic::wire::`, `google::wire::` and
-  `openai::wire::sends_states_exactly_the_classes_of_a_judge_request_with_crops_and_tool_results`,
+  `openai::wire::sends_states_exactly_the_classes_of_a_judge_request_with_crops_and_tool_results`
+  (each judge's three asserted apart against the pieces its serializer emits: opening
+  pictures `SourceImages`; a tool result's returned crop `Evidence`; details in the
+  opening conversation `Prompts`),
   `capability::declare::a_sending_kind_without_sends_does_not_register`,
   `egress::sends::a_loops_nested_judge_needs_its_checks_classes`,
   `contract::prepare::a_keyed_backend_whose_recipient_is_not_approved_is_not_ready_naming_the_classes`,
@@ -502,7 +516,7 @@ choice (O1-64), and nothing passes the dispatch guard either way.
   pass; `docs/adr/0041/b0a.md` and `docs/guides/config.md` ("Who may receive data") say it.
 
 Rows: O1-64 (readiness, engine half). Frames: D4 not ready; D3.5b.
-Files likely touched: `crates/whizbang-core/src/egress/{mod,sends}.rs`,
+Files likely touched: `crates/whizbang-core/src/egress/{mod,sends,recipients}.rs`,
 `crates/whizbang-core/src/capability/declare.rs`,
 `crates/whizbang-backends/src/{fal/wire,remote/mod,anthropic/wire,google/wire,openai/wire,service/body}.rs`
 and their tests, `crates/whizbang-core/src/contract/{prepare,engine}.rs`, `crates/whizbang-serve/src/play/routes.rs`,
@@ -662,6 +676,15 @@ interface can rely on, and the new run records durably what it continued.
    `crates/whizbang-core/schemas/run-9.json`), and older records read as before. The record route answers it,
    with `gone: true` once that run is deleted. Nothing is read back from artifact
    identities.
+5a. **A check's job source, durable, in the same `run/9`.** Today the host consumes a
+   draft's `job_of` to read the job and builds a call without the link
+   (`whizbang/src/playing.rs`, lines 359–381; `play_form.rs`, lines 486–512), and the
+   record has no field for it. `run/9` also gains `job_of: {run}` or `{bundle, step}`, the
+   source the host validated (the run exists and ended, or the bundle holds that step,
+   and the job read from it is the call's), set at admission and part of the request's
+   fingerprint, as `continued` is. A `run/8` or older record has none, and B5b treats its
+   job as given. Once the source run is deleted the record route answers it with
+   `gone: true`; the check's own job, held in its call, is unchanged.
 6. **Invalidation, normalized.** A changed picture or input that a step before `from` used
    drops `continues`, `from`, every `from_*` input and the `until` the draft added (the
    person's own `until` stays); the draft is then an ordinary run of the whole recipe. A
@@ -683,7 +706,10 @@ interface can rely on, and the new run records durably what it continued.
   `play_resume::stop_continue_fail_continue_binds_the_skipped_steps_outputs_from_the_middle_runs_given`,
   `play_resume::stop_continue_cancel_continue_after_a_reopen_names_only_the_immediate_source`,
   `play_resume::a_continuation_whose_source_was_deleted_offers_no_continue`,
-  `record::run_9_reads_and_writes_continued_and_run_8_still_reads` pass;
+  `record::run_9_reads_and_writes_continued_and_job_of_and_run_8_still_reads`,
+  `play_resume::a_checks_job_of_is_recorded_and_part_of_its_fingerprint`,
+  `play_resume::two_removals_with_identical_outputs_after_a_reopen_the_check_names_the_one_it_was_sent_from`,
+  `play_resume::a_checks_job_source_deleted_reads_gone_and_its_job_unchanged` pass;
   `docs/adr/0041/b0c.md`, ADR 0005 ("run/9") and ADR 0033 amended.
 
 Rows: P5 (resume half). Frames: 03b, 04, D4 error with its action.
@@ -988,7 +1014,7 @@ page.
   `glossary.test.ts` (a tooltip whose term is not in the glossary fails),
   `gallery.test.ts: the production build holds no gallery`, each component's state test,
   and the Chrome cases `shell.spec.ts: the shell at 1280, 1440 and 1920 keeps its columns`,
-  `home.spec.ts: a request without the token shows Not connected and says to run play again`,
+  `not-connected.spec.ts: a request without the token shows Not connected and says to run play again`,
   `shell.spec.ts: the top bar says spent of the allowance from the host's books`,
   `gallery.spec.ts` (screenshots) pass; keyboard and contrast checks on every component.
 
@@ -999,7 +1025,7 @@ kit switcher), components/inputs and status (gallery states), components/picture
 states). O1-08, O1-78.
 Frames: C1.0, the top bar of every frame, D4 (all seven states).
 Files likely touched: `ui-next/src/{shell,components,gallery}/**`, `ui-next/src/pages/route-registry.ts`,
-`ui-next/e2e/{shell,home,gallery}.spec.ts`, `scripts/e2e-retired/b1c.tsv`.
+`ui-next/e2e/{shell,not-connected,gallery}.spec.ts`, `scripts/e2e-retired/b1c.tsv`.
 
 ## B2a. The task form (large)
 
@@ -1067,7 +1093,7 @@ drawn), D6.2.
   `inputs.spec.ts: box and stroke become the location the prepared call holds; click and drag become segment's query`,
   `inputs.spec.ts: a picture picked in search fills the task's field and its mask port lists the store`,
   `inputs.spec.ts: a field's library is Home's library`,
-  `security.spec.ts: an upload over the pixel limit is refused naming the limit` pass.
+  `security-upload.spec.ts: an upload over the pixel limit is refused naming the limit` pass.
 
 Rows retired (`b2b.tsv`): inputs · variadic, inputs · artifact port, security · upload over
 the limit; home · lists pictures (with B6's case) in whichever of B2b and B6 lands second.
@@ -1077,7 +1103,7 @@ last of B3 and B6 to land); B2b carries their preparation assertions. Unit group
 components/inputs; screens/workspace (binding picker, uploads, mask ports, list ports, from
 a step). O1-07, 12, 13 (form), 19, 47, 52, 53, 59 (form), 60, 71, 73, 76, 86.
 Files likely touched: `ui-next/src/pages/task/inputs/**`, `ui-next/src/api/data.ts`,
-`ui-next/e2e/{inputs,security}.spec.ts`, `scripts/e2e-retired/b2b.tsv`.
+`ui-next/e2e/{inputs,security-upload}.spec.ts`, `scripts/e2e-retired/b2b.tsv`.
 
 ## B3. The run page (large)
 
@@ -1236,8 +1262,9 @@ Rows: spec section 2, item 9 (D-03). Files likely touched: `crates/whizbang-serv
 JSON), shown in the popover's second tab (05b).
 
 1. **The sequence, from recorded links only.** The run's call, and before it each run it
-   is linked to by its record: `continued` (B0c), `replayed` (`run/7`), and a check's
-   `job_of`. An input given by identity alone is linked to an earlier run only when exactly
+   is linked to by its record: `continued` and a check's `job_of` (both `run/9`, B0c), and
+   `replayed` (`run/7`); a `run/8` record's check has no `job_of`, and its job is shown as
+   given. An input given by identity alone is linked to an earlier run only when exactly
    one ended run in the store made that identity at an output; when none or several did,
    the input is shown as given ("a file you give") and the form names it a placeholder; the
    page says "this input could come from more than one run" when several did. No guess,
@@ -1248,6 +1275,7 @@ JSON), shown in the popover's second tab (05b).
 
 - [ ] Done when: `play_calls::a_runs_sequence_follows_its_recorded_links_in_order`,
   `play_calls::an_identity_made_by_two_runs_is_a_placeholder_not_a_guess`,
+  `play_calls::a_check_from_one_of_two_identical_removals_follows_its_recorded_job_of_after_a_reopen`,
   `play_calls::each_form_holds_no_path_key_or_token`,
   `play_calls::the_cli_form_makes_the_same_call_in_a_shell`, screenshots of 05b (Ubuntu,
   1440), and the Chrome cases `command.spec.ts: a check sent from a removal carries its whole job`,
@@ -1442,7 +1470,7 @@ opened or closed, appendix C's five "—" rows closed with a line each (O1-20, 2
 | ADR 0041, the playground host | The line that includes `docs/adr/0041/` (B1a); one file a task for its routes: prepare's `not_approved` (B0a), the egress routes (B0b), `continues` (B0c), the data routes (H1), the projection and mask import (H2), `calls` (B5b); folded in at S | B1a, each task, S |
 | ADR 0043, the interface | The switch debug-only (B1a); fonts Inter, Bricolage Grotesque, Roboto Slab, Geist Mono with their manifest, hashes and licences, and the token export (B1b); the build row's hashed names and the asset list (S) | B1a, B1b, S |
 | ADR 0040, kits, tasks and tools | The loop's title (B0e); any word the glossary adds (B1b) | B0e, B1b |
-| ADR 0005, the run record | `run/9`: `continued` | B0c |
+| ADR 0005, the run record | `run/9`: `continued` and `job_of` | B0c |
 | ADR 0033, recipes; ADR 0049, replay | What a stopped run keeps (B0c); `until` alone plans its stretch, offline replay's handles (B0e) | B0c, B0e |
 | `docs/guides/config.md` | Not approved at preparation; approving from the playground | B0a, B0b |
 | `docs/guides/serve.md`, `engine-api.md` | Structured results | B5a |
@@ -1541,7 +1569,8 @@ arise later, each asked with its numbers and a recommendation:
   recipient's classes (and, when reviewed, upstreams) lines, or appending its table; an edit
   made by another program at the same time is refused or kept beside the config and named,
   never lost; a revoke never stops a run going.
-- **The run record becomes `run/9`** (what a run continued); older builds refuse it by
+- **The run record becomes `run/9`** (what a run continued, and the run a check took its
+  job from); older builds refuse it by
   version.
 - **The catalogue lists the classes a fixed-class model labels**, so labels names the ones
   it does not know before sending anything.
@@ -1666,3 +1695,20 @@ Each was checked against the code; all were right and all were taken in draft 4.
   B2a; retirements are checked against `scripts/e2e-retired/owners.tsv`, which carries this
   plan's reassignments; room in the Chrome tier is measured on each pull request instead of
   assumed, and the Rust allocation reads 15 s everywhere (H2 added 1 s).
+
+### Review round 4
+
+Outside review of draft 4 (a103fef7), 2026-12-07: no blocker, two majors, two minors. Each
+was checked against the code; all were right and all were taken in draft 5.
+
+- **1, judge evidence pictures.** B0a now classes each judge piece by the part of the
+  request it is, as the serializers already do and unchanged: opening pictures
+  `SourceImages`, a tool result's text and pictures `Evidence`, conversation and protocol
+  text `Prompts`; each tested apart against the emitted pieces.
+- **2, `job_of` not recorded.** B0c's `run/9` also records the validated job source
+  (`job_of`), set at admission and in the fingerprint; older records have none and their
+  job is shown as given; a deleted source reads `gone`; a reopen test with two identical
+  removals shows the check follows the one it was sent from, and B5b follows it.
+- **Minors.** The recipient key and list are made in B0a (`egress::recipients`) and used by
+  B0b; spec files are never shared: later tasks add their own (`not-connected.spec.ts`,
+  `security-upload.spec.ts`).
