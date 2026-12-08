@@ -1,6 +1,7 @@
 # 0040. Kits, tasks and tools: the words people see
 
-Status: accepted.
+Status: accepted; amended by plan mU, task B1b (2026-12-08): the words the playground's
+glossary adds ("The glossary's words").
 Date: 2026-11-20
 Spec: section 1 ("Kits", formerly "Top-level tools"), section 3 ("Primitives, recipes and
 loops"), section 8 ("Tool records"), section 15, section 16 (row 5); the playground's design
@@ -34,6 +35,22 @@ words stay where they are already the names of formats and code.
 - The command line keeps its shape: `whizbang rascal …` and `whizbang squint …` name kits.
 - File formats, crate names and code keep "primitive", "recipe" and "loop"; a description a
   person reads says "tool" and "task".
+
+## The glossary's words (amended 2026-12-08)
+
+The playground's glossary for milestone U (`docs/plans/mU-glossary.md`, now
+`ui-next/src/copy/glossary.ts`, the one source of the page's tooltips) keeps every word of
+the table above with its meaning: kit, task and tool, and a run kept in History. It adds
+words people see, each with its tooltip there:
+
+- **recipe** and **step**: the fixed list of steps a task runs, and one tool inside it. A
+  description a person reads may now say "recipe" for that list; "loop" stays internal.
+- **family**: tools grouped by what goes in and what comes out, as the playground groups
+  them.
+- **draft**, **example** and **attempt**: a form filled in and not run; a run's pictures and
+  settings kept under a name; one try at a task that checks itself.
+- **Remove and check**: the loop task's title (owner, 2026-12-07), in place of "Remove,
+  checked" in the table above; the engine's title changes in plan mU, task B0e.
 
 ## Consequences
 

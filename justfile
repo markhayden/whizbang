@@ -112,13 +112,16 @@ ui-build:
     scripts/ui.sh build
 
 # The interface's type check and unit tests, ui/dist/ against a fresh build, and the
-# host's list of the files it embeds against ui/dist/. The unit tests' seconds are counted
-# by `timing-fast`, which runs next, under its limit (scripts/ui.sh).
+# host's list of the files it embeds against ui/dist/; then the new interface's (ui-next/,
+# plan mU, task B1b): its type check, its tokens, its unit tests and its build. Both trees'
+# unit tests' seconds are counted by `timing-fast`, which runs next, under its limit, each
+# tree once (scripts/ui.sh).
 ui-check:
     scripts/ui.sh check
 
-# The Chrome tier: the fixture host built, then Playwright's cases in ui/e2e/ against it
-# in the Google Chrome installed here, held to 240 seconds of test time (scripts/e2e.sh).
+# The Chrome tier: the fixture host built, then Playwright's cases in ui/e2e/ that are not
+# retired, and the new interface's in ui-next/e2e/, against it in the Google Chrome
+# installed here, both held together to 240 seconds of test time (scripts/e2e.sh).
 # Heavy. CI runs it in two shards on each runner, the jobs `e2e (<runner>, shard <k>)`,
 # each given WHIZBANG_E2E_SHARD=<k>/2 and held to 120 seconds, half of the 240; here it runs
 # every case, held to the 240.

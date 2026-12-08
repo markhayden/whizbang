@@ -322,6 +322,21 @@ fn refuses_a_symlink_at_any_depth_inside_or_leaving_the_directory() {
 
 #[cfg(unix)]
 #[test]
+fn a_file_with_more_than_one_hard_link_is_refused() {
+    let (scratch, site, outside) = folders("page-dir-hard-links");
+    // A hard link names the same file as a name outside the directory: no path shows it, so
+    // the file's own link count is what refuses it, inside and leaving alike.
+    std::fs::hard_link(outside.join("secret.js"), site.join("leaving.js")).unwrap();
+    std::fs::hard_link(site.join("app.js"), site.join("twice.js")).unwrap();
+    let paged = Paged::start(Arc::new(scratch), Some(PageDir::open(&site).unwrap()));
+    for path in ["/leaving.js", "/twice.js", "/app.js"] {
+        paged.get(path).not_found(path);
+    }
+    assert_eq!(paged.get("/sub/deep.css").status, 200);
+}
+
+#[cfg(unix)]
+#[test]
 fn a_directory_swapped_for_a_symlink_between_requests_is_never_followed() {
     let (scratch, site, outside) = folders("page-dir-swap");
     // Once armed, the next read of `sub/deep.css` is held after its path was split and

@@ -1040,7 +1040,9 @@ GitHub redirects; the old name must never be reused.
   both parts run on every pull request and in every `just check`.
 - Chrome tier's limit (`scripts/e2e.sh`): 240 s of test time for the whole tier, by the
   owner's decision of 2026-11-22 (until then 180 s). In CI it runs in two shards on each
-  runner, `e2e (<runner>, shard <k>)`, each held to 120 s, half of the 240.
+  runner, `e2e (<runner>, shard <k>)`, each held to 120 s, half of the 240. Until milestone
+  U's switch-over the tier runs the old interface's cases that are not retired and the new
+  interface's (`ui-next/e2e/`), both summed under the one limit (plan mU, task B1b).
 - In CI the script tests (`scripts/tests/`) run in two shards on each runner,
   `scripts (<runner>, shard <k>)`, so that no job passes the 10 minutes: in one job the
   hosted macOS runner took 11 to 12.5 minutes in November 2026. `just test-scripts` still

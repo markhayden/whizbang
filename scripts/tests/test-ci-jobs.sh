@@ -157,7 +157,9 @@ NODE_STEP='      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c
         with:
           node-version: 26.13.1
           cache: npm
-          cache-dependency-path: ui/package-lock.json'
+          cache-dependency-path: |
+            ui/package-lock.json
+            ui-next/package-lock.json'
 
 check_workflow() { # <workflow>
   local file=$1 check scripts release e2e sweeps secrets ci name
@@ -227,7 +229,7 @@ check_workflow() { # <workflow>
   # lock file, in check, scripts and e2e (ui-check, the script test of ui/, the Chrome tier).
   for name in check scripts e2e; do
     [ "$(node "$(job "$file" "$name")")" = "$NODE_STEP" ] ||
-      { echo "CI: $name must set up Node with actions/setup-node pinned to its commit, at the pin, with npm's cache keyed by ui/package-lock.json"; return 1; }
+      { echo "CI: $name must set up Node with actions/setup-node pinned to its commit, at the pin, with npm's cache keyed by ui/package-lock.json and ui-next/package-lock.json"; return 1; }
   done
   [ "$(grep -c -F 'uses: actions/setup-node@' "$file")" = 3 ] ||
     { echo "CI: Node is set up in check, scripts and e2e, and nowhere else"; return 1; }
@@ -511,7 +513,7 @@ changed check_workflow "$workflow" 's/^        uses: actions\/upload-artifact@cf
 # Node at another version, unpinned, without the lock file's cache, or missing from a job.
 changed check_workflow "$workflow" 's/^          node-version: 26.13.1$/          node-version: 26/' "must set up Node with actions/setup-node pinned"
 changed check_workflow "$workflow" 's/^      - uses: actions\/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1$/      - uses: actions\/setup-node@v7/' "must set up Node with actions/setup-node pinned"
-changed check_workflow "$workflow" '/^          cache-dependency-path: ui\/package-lock.json$/d' "must set up Node with actions/setup-node pinned"
+changed check_workflow "$workflow" '/^            ui-next\/package-lock.json$/d' "must set up Node with actions/setup-node pinned"
 awk '/^      - uses: actions\/setup-node@/ { n++; if (n == 2) { skip = 5 } } skip > 0 { skip--; next } { print }' "$workflow" >"$tmp/no-node"
 expect_fail "scripts without Node" "scripts must set up Node" check_workflow "$tmp/no-node"
 

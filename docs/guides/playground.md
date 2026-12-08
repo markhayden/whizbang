@@ -20,7 +20,8 @@ it:
   with the test kit's fakes for every model, named here as `play::…`, `play_result::…`,
   `play_models::…`, `play_compare::…`, `play_examples::…`, `play_library::…` and
   `play_guard::…`; and the interface's own unit tests. Nothing is sent anywhere.
-- **The Chrome tier** (`just e2e`): cases in `ui/e2e/`, run in Google Chrome against the
+- **The Chrome tier** (`just e2e`): cases in `ui/e2e/` (and, until milestone U's
+  switch-over, the new interface's in `ui-next/e2e/` after them), run in Google Chrome against the
   fixture host, the host and the interface as they ship with a fake segmenter, a scripted
   fill and a scripted judge in place of real models, held to 240 seconds of test time in
   all. CI runs it in two shards on each runner, `e2e (<runner>, shard <k>)`, each held to 120

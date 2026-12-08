@@ -222,8 +222,11 @@ ui_copy
 : >"$tmp/uirepo/ui/public/fonts/extra.woff2"
 expect_fail "a font file with no row" "must name each file of ui/public/fonts/ once" render_ui
 ui_copy
+edit_list 's/^font	geist	5.3.0	OFL-1.1	/font	geist	5.3.0	GPL-3.0	/'
+expect_fail "a font under neither OFL-1.1 nor a licence deny.toml allows" "a font is under OFL-1.1 or a licence deny.toml allows" render_ui
+ui_copy
 edit_list 's/^font	geist	5.3.0	OFL-1.1	/font	geist	5.3.0	Apache-2.0	/'
-expect_fail "a font not under OFL-1.1" "a font is under OFL-1.1 only" render_ui
+expect_fail "a font under a licence its text is not of" "ui/licences/geist.txt is not a text of Apache-2.0" render_ui
 ui_copy
 echo "Words of no licence." >"$tmp/uirepo/ui/licences/preact.txt"
 expect_fail "a text that is not of its licence" "ui/licences/preact.txt is not a text of MIT" render_ui
@@ -246,5 +249,27 @@ ui_copy
 edit_list 's/	npm @fontsource\/geist-sans@5.3.0	/		/'
 expect_fail "a font with no source" "a licence, a text and a source: font geist" render_ui
 [ ! -e "$tmp/x.md" ] || fail "a refused interface writes no file"
+
+# The new interface beside it (plan mU, task B1b), held to its own list the same way, and
+# written into no archive.
+next_copy() {
+  ui_copy
+  mkdir -p "$tmp/uirepo/ui-next/public"
+  cp ui-next/package.json ui-next/package-lock.json "$tmp/uirepo/ui-next/"
+  cp -R ui-next/licences "$tmp/uirepo/ui-next/"
+  cp -R ui-next/public/fonts "$tmp/uirepo/ui-next/public/"
+}
+next_copy
+expect_pass "both interfaces as they are" render_ui
+grep -F '| font inter |' "$tmp/ui.md" >/dev/null && fail "the new interface's rows are written into no archive"
+next_copy
+printf 'x' >>"$tmp/uirepo/ui-next/public/fonts/inter-400.woff2"
+expect_fail "a font file of the new interface that is not the one published" "ui-next/public/fonts/inter-400.woff2 is not the file ui-next/licences/fonts.sha256 names" render_ui
+next_copy
+: >"$tmp/uirepo/ui-next/public/fonts/extra.woff2"
+expect_fail "a font file of the new interface with no row" "must name each file of ui-next/public/fonts/ once" render_ui
+next_copy
+jq '.dependencies.extra = "1.0.0"' ui-next/package.json >"$tmp/uirepo/ui-next/package.json"
+expect_fail "a dependency of the new interface with no row" "must hold one row for each dependency of ui-next/package.json" render_ui
 
 finished

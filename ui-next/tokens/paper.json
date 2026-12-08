@@ -1,0 +1,366 @@
+{
+  "tokens": [
+    {
+      "name": "--color-panel",
+      "type": "color",
+      "value": "#FFFFFF",
+      "description": "Panels, menus, cards. Light."
+    },
+    {
+      "name": "--color-canvas",
+      "type": "color",
+      "value": "#F3F4F6",
+      "description": "App background behind panels. Light."
+    },
+    {
+      "name": "--color-ink",
+      "type": "color",
+      "value": "#0E1014",
+      "description": "Primary text. Light."
+    },
+    {
+      "name": "--color-muted",
+      "type": "color",
+      "value": "#6A707A",
+      "description": "Secondary text. Light."
+    },
+    {
+      "name": "--color-line",
+      "type": "color",
+      "value": "#E2E5E9",
+      "description": "Hairline dividers and panel edges. Light."
+    },
+    {
+      "name": "--color-lacquer",
+      "type": "color",
+      "value": "#E5212F",
+      "description": "Brand red: danger, missing key, destructive. Light."
+    },
+    {
+      "name": "--color-pass",
+      "type": "color",
+      "value": "#12A150",
+      "description": "Verdict pass, ready. Light."
+    },
+    {
+      "name": "--color-raised",
+      "type": "color",
+      "value": "#F9FAFB",
+      "description": "Field and well background. Light."
+    },
+    {
+      "name": "--color-hover",
+      "type": "color",
+      "value": "#EEF0F3",
+      "description": "Row hover and quiet selection. Light."
+    },
+    {
+      "name": "--color-line-strong",
+      "type": "color",
+      "value": "#CBD0D6",
+      "description": "Field borders. Light."
+    },
+    {
+      "name": "--color-ink-2",
+      "type": "color",
+      "value": "#363B44",
+      "description": "Body text one step down. Light."
+    },
+    {
+      "name": "--color-faint",
+      "type": "color",
+      "value": "#A2A8B1",
+      "description": "Placeholders, disabled. Light."
+    },
+    {
+      "name": "--color-brass",
+      "type": "color",
+      "value": "#FFB800",
+      "description": "The one accent: selection, focus, primary action. Bright gold. Light."
+    },
+    {
+      "name": "--color-brass-soft",
+      "type": "color",
+      "value": "#FFF3CC",
+      "description": "Selected row and tag fill. Light."
+    },
+    {
+      "name": "--color-brass-ink",
+      "type": "color",
+      "value": "#1F1600",
+      "description": "Text on brass. Light."
+    },
+    {
+      "name": "--color-lacquer-soft",
+      "type": "color",
+      "value": "#FFE5E7",
+      "description": "Danger fill. Light."
+    },
+    {
+      "name": "--color-copper",
+      "type": "color",
+      "value": "#FF6A13",
+      "description": "Rascal kit colour: bright orange. Light."
+    },
+    {
+      "name": "--color-volt",
+      "type": "color",
+      "value": "#00A9E0",
+      "description": "Squint kit colour: electric cyan; live progress. Light."
+    },
+    {
+      "name": "--color-unsure",
+      "type": "color",
+      "value": "#7B5CFF",
+      "description": "Verdict unsure. Light."
+    },
+    {
+      "name": "--color-canvas-dark",
+      "type": "color",
+      "value": "#0A0B0D"
+    },
+    {
+      "name": "--color-panel-dark",
+      "type": "color",
+      "value": "#131518"
+    },
+    {
+      "name": "--color-raised-dark",
+      "type": "color",
+      "value": "#1A1D21"
+    },
+    {
+      "name": "--color-hover-dark",
+      "type": "color",
+      "value": "#22252A"
+    },
+    {
+      "name": "--color-line-dark",
+      "type": "color",
+      "value": "#2A2E34"
+    },
+    {
+      "name": "--color-line-strong-dark",
+      "type": "color",
+      "value": "#3B4048"
+    },
+    {
+      "name": "--color-ink-dark",
+      "type": "color",
+      "value": "#F5F7F9"
+    },
+    {
+      "name": "--color-ink-2-dark",
+      "type": "color",
+      "value": "#C8CDD5"
+    },
+    {
+      "name": "--color-muted-dark",
+      "type": "color",
+      "value": "#8B929C"
+    },
+    {
+      "name": "--color-faint-dark",
+      "type": "color",
+      "value": "#5B616A"
+    },
+    {
+      "name": "--color-brass-dark",
+      "type": "color",
+      "value": "#FFC51F"
+    },
+    {
+      "name": "--color-brass-soft-dark",
+      "type": "color",
+      "value": "#382B00"
+    },
+    {
+      "name": "--color-brass-ink-dark",
+      "type": "color",
+      "value": "#1A1200"
+    },
+    {
+      "name": "--color-lacquer-dark",
+      "type": "color",
+      "value": "#FF4552"
+    },
+    {
+      "name": "--color-lacquer-soft-dark",
+      "type": "color",
+      "value": "#3A1216"
+    },
+    {
+      "name": "--color-copper-dark",
+      "type": "color",
+      "value": "#FF8636"
+    },
+    {
+      "name": "--color-volt-dark",
+      "type": "color",
+      "value": "#33D1FF"
+    },
+    {
+      "name": "--color-pass-dark",
+      "type": "color",
+      "value": "#34D77E"
+    },
+    {
+      "name": "--color-unsure-dark",
+      "type": "color",
+      "value": "#9F8CFF"
+    },
+    {
+      "name": "--font-sans",
+      "type": "fontFamily",
+      "value": "\"Inter\"",
+      "description": "UI text. Owner confirmed Inter on 2026-12-03 (components already used it)."
+    },
+    {
+      "name": "--font-mono",
+      "type": "fontFamily",
+      "value": "\"Geist Mono\""
+    },
+    {
+      "name": "--font-display",
+      "type": "fontFamily",
+      "value": "\"Bricolage Grotesque\"",
+      "description": "Display only: Home title, kit names. Sans with character; weight 800, tight tracking."
+    },
+    {
+      "name": "--text-xs",
+      "type": "fontSize",
+      "value": "11px",
+      "description": "Mono labels, hints."
+    },
+    {
+      "name": "--text-sm",
+      "type": "fontSize",
+      "value": "12px"
+    },
+    {
+      "name": "--text-md",
+      "type": "fontSize",
+      "value": "13px",
+      "description": "Body and controls."
+    },
+    {
+      "name": "--text-lg",
+      "type": "fontSize",
+      "value": "15px"
+    },
+    {
+      "name": "--text-xl",
+      "type": "fontSize",
+      "value": "18px"
+    },
+    {
+      "name": "--text-2xl",
+      "type": "fontSize",
+      "value": "24px"
+    },
+    {
+      "name": "--text-3xl",
+      "type": "fontSize",
+      "value": "34px"
+    },
+    {
+      "name": "--font-weight-regular",
+      "type": "fontWeight",
+      "value": "400"
+    },
+    {
+      "name": "--font-weight-medium",
+      "type": "fontWeight",
+      "value": "500"
+    },
+    {
+      "name": "--font-weight-bold",
+      "type": "fontWeight",
+      "value": "700"
+    },
+    {
+      "name": "--tracking-tight",
+      "type": "letterSpacing",
+      "value": "-0.02em"
+    },
+    {
+      "name": "--tracking-caps",
+      "type": "letterSpacing",
+      "value": "0.06em"
+    },
+    {
+      "name": "--leading-ui",
+      "type": "lineHeight",
+      "value": "18px"
+    },
+    {
+      "name": "--opacity-muted",
+      "type": "opacity",
+      "value": "60%"
+    },
+    {
+      "name": "--breakpoint-desktop",
+      "type": "breakpoint",
+      "value": "1440px"
+    },
+    {
+      "name": "--spacing-1",
+      "type": "spacing",
+      "value": "4px"
+    },
+    {
+      "name": "--spacing-2",
+      "type": "spacing",
+      "value": "8px"
+    },
+    {
+      "name": "--spacing-3",
+      "type": "spacing",
+      "value": "12px"
+    },
+    {
+      "name": "--spacing-4",
+      "type": "spacing",
+      "value": "16px"
+    },
+    {
+      "name": "--spacing-6",
+      "type": "spacing",
+      "value": "24px"
+    },
+    {
+      "name": "--spacing-8",
+      "type": "spacing",
+      "value": "32px"
+    },
+    {
+      "name": "--spacing-1-5",
+      "type": "spacing",
+      "value": "6px"
+    },
+    {
+      "name": "--radius-sm",
+      "type": "radius",
+      "value": "4px",
+      "description": "Inputs, tags, small controls."
+    },
+    {
+      "name": "--radius-md",
+      "type": "radius",
+      "value": "6px",
+      "description": "Panels, buttons, menus."
+    },
+    {
+      "name": "--radius-xs",
+      "type": "radius",
+      "value": "2px",
+      "description": "Thumbnails in rows."
+    },
+    {
+      "name": "--radius-lg",
+      "type": "radius",
+      "value": "10px",
+      "description": "Logo tile, large cards."
+    }
+  ]
+}

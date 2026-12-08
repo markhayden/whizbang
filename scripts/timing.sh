@@ -22,13 +22,17 @@
 # --junit FILE prints the table for a saved result file and runs nothing; it exists for
 # scripts/tests/test-timing.sh.
 #
-# The playground interface's unit tests (ui/) are counted too, under the same limit (plan
-# m5, "Fast-tier cost"): `just ui-check`, which `just check` runs just before the part
-# fast, leaves
-# their seconds in target/ui/unit-seconds and their results in target/ui/unit-junit.xml.
-# When it did, each suite is a row of the table, their seconds join the total, and the two
-# files are removed, so a later run without `ui-check` does not count them again. --ui DIR
-# reads the two files from DIR instead (scripts/tests/test-timing.sh).
+# The playground interfaces' unit tests are counted too, under the same limit (plan m5,
+# "Fast-tier cost"; plan mU, "How new tests stay inside the budgets"): `just ui-check`, which
+# `just check` runs just before the part fast, leaves each tree's seconds and results in
+# target/ui/ (the old tree) and target/ui-next/ (the new one), unit-seconds and
+# unit-junit.xml, and names the trees it ran in target/ui-check-ran (`ui`, `next`). Each tree
+# the marker names is counted exactly once: its suites are rows of the table, its seconds
+# join the total, and its two files and the marker are removed, so a later run without
+# `ui-check` does not count them again. It fails when the marker names a tree whose files
+# are missing or unreadable, or a tree it does not know, and when a tree's files are there
+# that the marker does not name (left by a run that was never counted). --ui DIR reads the
+# marker and the two folders from DIR instead of target/ (scripts/tests/test-timing.sh).
 #
 # --part fast|sweeps runs one of two parts of the fast tests, each under the same limit;
 # without it every fast test runs in one run, by hand (`just timing`) or by
@@ -79,7 +83,7 @@ case "$part" in
 esac
 # The interface's seconds are read from target/ui on a real run, and with a saved result
 # file only from the folder --ui names; never in the part sweeps.
-[ -n "$junit" ] || [ -n "$ui" ] || ui=target/ui
+[ -n "$junit" ] || [ -n "$ui" ] || ui=target
 [ "$part" != sweeps ] || ui=""
 # A plain number of seconds: digits, with an optional fraction. Anything else (NaN, 1e3,
 # 1.5.2) would be compared as text and could pass by accident.
@@ -131,25 +135,50 @@ awk '
   /<testcase /  { tests[suite] += 1; secs[suite] += attr("time") }
   END { for (i = 1; i <= n; i++) printf "%-44s %6d %9.3f\n", order[i], tests[order[i]], secs[order[i]] }
 ' "$junit"
-# The interface's unit tests, when `just ui-check` ran them: their rows, and their seconds
-# added to the total.
-if [ -n "$ui" ] && [ -r "$ui/unit-seconds" ] && [ -r "$ui/unit-junit.xml" ]; then
-  ui_seconds=$(sed -n '1p' "$ui/unit-seconds")
-  is_seconds "$ui_seconds" || { echo "timing: the seconds in $ui/unit-seconds are not a number: $ui_seconds" >&2; exit 1; }
-  awk '
-    function attr(name,    m) {
-      if (match($0, " " name "=\"[^\"]*\"")) {
-        m = substr($0, RSTART, RLENGTH)
-        sub(/^[^"]*"/, "", m); sub(/"$/, "", m)
-        return m
+# The interfaces' unit tests, each tree `just ui-check` ran, counted once: their rows, and
+# their seconds added to the total.
+if [ -n "$ui" ]; then
+  marker="$ui/ui-check-ran"
+  named=""
+  if [ -e "$marker" ]; then
+    [ -r "$marker" ] || { echo "timing: $marker cannot be read" >&2; exit 1; }
+    named=$(cat "$marker")
+    for tree in $named; do
+      case "$tree" in ui | next) ;; *) echo "timing: $marker names a tree that is not ui or next: $tree" >&2; exit 1 ;; esac
+    done
+  fi
+  for tree in ui next; do
+    if [ "$tree" = next ]; then dir="$ui/ui-next"; else dir="$ui/ui"; fi
+    ran=0
+    for one in $named; do [ "$one" != "$tree" ] || ran=1; done
+    if [ "$ran" = 0 ]; then
+      if [ -e "$dir/unit-seconds" ] || [ -e "$dir/unit-junit.xml" ]; then
+        echo "timing: $dir holds unit test results that $marker does not name: left by a run that was not counted; run just ui-check again" >&2
+        exit 1
+      fi
+      continue
+    fi
+    [ -r "$dir/unit-seconds" ] && [ -r "$dir/unit-junit.xml" ] ||
+      { echo "timing: $marker names $tree, and its results in $dir are missing or unreadable" >&2; exit 1; }
+    ui_seconds=$(sed -n '1p' "$dir/unit-seconds")
+    is_seconds "$ui_seconds" || { echo "timing: the seconds in $dir/unit-seconds are not a number: $ui_seconds" >&2; exit 1; }
+    if [ "$tree" = next ]; then label="ui-next"; else label="ui"; fi
+    awk -v label="$label" '
+      function attr(name,    m) {
+        if (match($0, " " name "=\"[^\"]*\"")) {
+          m = substr($0, RSTART, RLENGTH)
+          sub(/^[^"]*"/, "", m); sub(/"$/, "", m)
+          return m
+        }
+        return ""
       }
-      return ""
-    }
-    /<testsuite / { printf "%-44s %6d %9.3f\n", "ui: " attr("name"), attr("tests"), attr("time") }
-  ' "$ui/unit-junit.xml"
-  echo "ui unit tests ${ui_seconds}s, as the clock saw the whole run of them"
-  total=$(awk -v a="$total" -v b="$ui_seconds" 'BEGIN { printf "%.3f", a + b }')
-  rm -f "$ui/unit-seconds" "$ui/unit-junit.xml"
+      /<testsuite / { printf "%-44s %6d %9.3f\n", label ": " attr("name"), attr("tests"), attr("time") }
+    ' "$dir/unit-junit.xml"
+    echo "${label} unit tests ${ui_seconds}s, as the clock saw the whole run of them"
+    total=$(awk -v a="$total" -v b="$ui_seconds" 'BEGIN { printf "%.3f", a + b }')
+    rm -f "$dir/unit-seconds" "$dir/unit-junit.xml"
+  done
+  rm -f "$marker"
 fi
 echo "tests run: ${what}"
 echo "test time ${total}s, limit ${limit}s: ${why} (compilation not counted)"

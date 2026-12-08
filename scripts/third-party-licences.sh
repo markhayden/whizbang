@@ -39,10 +39,13 @@
 # archive is made with no Node and no npm. The script fails when that list and those files
 # disagree: a dependency without a row, or at another version than ui/package-lock.json
 # pins; a row for a package that is not a dependency; a package under a licence that
-# deny.toml does not allow; a font file without a row, or a font not under OFL-1.1; a font
-# outlined into a file of ui/public/brand/ (the wordmark) under a licence deny.toml does not
-# allow, or naming a file that is not there; a text
-# that is missing, empty, or not of its licence. The texts hold no address of a person.
+# deny.toml does not allow; a font file without a row, or a font under neither OFL-1.1 nor a
+# licence deny.toml allows; a font outlined into a file of ui/public/brand/ (the wordmark)
+# under a licence deny.toml does not allow, or naming a file that is not there; a text that
+# is missing, empty, or not of its licence. The texts hold no address of a person. The new
+# interface beside it until milestone U's switch-over, ui-next/ (plan mU, task B1b), is held
+# to its own ui-next/licences/list.tsv the same way, and ships nothing, so none of its rows
+# is written.
 #
 # The Rust standard library is in the binary too, and in no lock file. Its two licence
 # texts are taken from the toolchain that builds the binary (`share/doc/rust/licenses` of
@@ -251,72 +254,89 @@ if [ -s "$tmp/without" ]; then
   exit 1
 fi
 
-# The interface's packages and fonts: the rows of ui/licences/list.tsv, held to the files.
+# The interfaces' packages and fonts: the rows of each tree's licences/list.tsv, held to its
+# files. The old tree, ui/, ships and its rows are written below; the new one, ui-next/, is
+# held to its list the same way until it replaces ui/ (plan mU, task B1b), and ships nothing.
 fence='~~~~'
 # Apart by another mark than a tab, as the crates' list is: `read` takes several tabs for one.
-ui_rows() { grep -v -e '^#' -e '^[[:space:]]*$' ui/licences/list.tsv | tr '\t' '\037'; }
-[ -f ui/licences/list.tsv ] || die "ui/licences/list.tsv is missing"
+rows_of() { grep -v -e '^#' -e '^[[:space:]]*$' "$1/licences/list.tsv" | tr '\t' '\037'; }
+ui_rows() { rows_of ui; }
 allowed=$(awk '/^allow = \[/ { on = 1; next } on && /^\]/ { exit } on' deny.toml | sed -n 's/^ *"\([^"]*\)".*$/\1/p')
 [ -n "$allowed" ] || die "deny.toml allows no licence"
-jq -r '.dependencies | keys[]' ui/package.json | sort >"$tmp/ui-deps"
-ui_rows | awk -F '\037' '$1 == "package" { print $2 }' | sort >"$tmp/ui-packages"
-cmp -s "$tmp/ui-deps" "$tmp/ui-packages" ||
-  { diff "$tmp/ui-deps" "$tmp/ui-packages" | sed 's/^/    /' >&2 || true; die "ui/licences/list.tsv must hold one row for each dependency of ui/package.json, and no other package (< dependencies, > rows)"; }
-: >"$tmp/ui-fonts"
-while IFS=$'\037' read -r kind name version licence text source files; do
-  [ -n "$kind" ] && [ -n "$name" ] && [ -n "$version" ] && [ -n "$licence" ] && [ -n "$text" ] && [ -n "$source" ] ||
-    die "a row of ui/licences/list.tsv is not a kind, a name, a version, a licence, a text and a source: $kind $name"
-  [ -s "ui/licences/$text" ] || die "the text of $name, ui/licences/$text, is missing or empty"
-  if grep -e "^$fence" "ui/licences/$text" >/dev/null; then die "ui/licences/$text holds a line that starts with $fence"; fi
-  case "$kind" in
-    package)
-      pinned=$(jq -r --arg at "node_modules/$name" '.packages[$at].version // ""' ui/package-lock.json)
-      [ "$pinned" = "$version" ] || die "ui/licences/list.tsv says $name $version, and ui/package-lock.json pins ${pinned:-nothing}"
-      # A package under several licences at once (`A AND B`, marked's MIT and the BSD
-      # licence of the Markdown it is drawn from) has the text of each in its file.
-      parts=${licence// AND /$'\n'}
-      while IFS= read -r part; do
-        printf '%s\n' "$allowed" | grep -x -F -e "$part" >/dev/null ||
-          die "the package $name is under $part, which deny.toml does not allow"
-        phrase=$(marker "$part") || die "the package $name is under $part, whose text this script cannot tell"
-        tr -s '[:space:]' ' ' <"ui/licences/$text" | grep -i -F -e "$phrase" >/dev/null ||
-          die "ui/licences/$text is not a text of $part"
-      done <<<"$parts"
-      ;;
-    font)
-      [ "$licence" = OFL-1.1 ] || die "the font $name is under $licence; a font is under OFL-1.1 only"
-      phrase="SIL Open Font License"
-      [ -n "$files" ] || die "the font $name names no file"
-      for file in $files; do printf '%s\n' "$file" >>"$tmp/ui-fonts"; done
-      ;;
-    outlined)
-      # A font whose letters are drawn as outlines into a file of ui/public/brand/ (the
-      # wordmark): no font file ships, so its licence is any deny.toml allows.
-      printf '%s\n' "$allowed" | grep -x -F -e "$licence" >/dev/null ||
-        die "the outlined font $name is under $licence, which deny.toml does not allow"
-      phrase=$(marker "$licence") || die "the outlined font $name is under $licence, whose text this script cannot tell"
-      [ -n "$files" ] || die "the outlined font $name names no file"
-      for file in $files; do
-        [ -f "ui/public/brand/$file" ] || die "the outlined font $name names ui/public/brand/$file, which is missing"
-      done
-      ;;
-    *) die "a row of ui/licences/list.tsv is of no kind this script knows: $kind" ;;
-  esac
-  tr -s '[:space:]' ' ' <"ui/licences/$text" | grep -i -F -e "$phrase" >/dev/null ||
-    die "ui/licences/$text is not a text of $licence"
-done < <(ui_rows)
-(cd ui/public/fonts && find . -type f | sed 's|^\./||' | sort) >"$tmp/ui-font-files"
-sort "$tmp/ui-fonts" >"$tmp/ui-fonts.sorted"
-cmp -s "$tmp/ui-font-files" "$tmp/ui-fonts.sorted" ||
-  { diff "$tmp/ui-font-files" "$tmp/ui-fonts.sorted" | sed 's/^/    /' >&2 || true; die "ui/licences/list.tsv must name each file of ui/public/fonts/ once (< files, > named)"; }
-# Each font file is the one its source published: its SHA-256 is in ui/licences/fonts.sha256.
-[ -f ui/licences/fonts.sha256 ] || die "ui/licences/fonts.sha256 is missing"
-awk '{ print $2 }' ui/licences/fonts.sha256 | sort >"$tmp/ui-hashed"
-cmp -s "$tmp/ui-font-files" "$tmp/ui-hashed" ||
-  { diff "$tmp/ui-font-files" "$tmp/ui-hashed" | sed 's/^/    /' >&2 || true; die "ui/licences/fonts.sha256 must hold each file of ui/public/fonts/ once (< files, > hashed)"; }
-while read -r sum file; do
-  [ "$(sha256 "ui/public/fonts/$file")" = "$sum" ] || die "ui/public/fonts/$file is not the file ui/licences/fonts.sha256 names"
-done <ui/licences/fonts.sha256
+# check_tree <folder>: the tree's licences/list.tsv against its package.json, its lock file,
+# its fonts and their hashes, and each text against its licence.
+check_tree() {
+  local tree=$1 kind name version licence text source files pinned parts part phrase file sum
+  [ -f "$tree/licences/list.tsv" ] || die "$tree/licences/list.tsv is missing"
+  jq -r '.dependencies | keys[]' "$tree/package.json" | sort >"$tmp/ui-deps"
+  rows_of "$tree" | awk -F '\037' '$1 == "package" { print $2 }' | sort >"$tmp/ui-packages"
+  cmp -s "$tmp/ui-deps" "$tmp/ui-packages" ||
+    { diff "$tmp/ui-deps" "$tmp/ui-packages" | sed 's/^/    /' >&2 || true; die "$tree/licences/list.tsv must hold one row for each dependency of $tree/package.json, and no other package (< dependencies, > rows)"; }
+  : >"$tmp/ui-fonts"
+  while IFS=$'\037' read -r kind name version licence text source files; do
+    [ -n "$kind" ] && [ -n "$name" ] && [ -n "$version" ] && [ -n "$licence" ] && [ -n "$text" ] && [ -n "$source" ] ||
+      die "a row of $tree/licences/list.tsv is not a kind, a name, a version, a licence, a text and a source: $kind $name"
+    [ -s "$tree/licences/$text" ] || die "the text of $name, $tree/licences/$text, is missing or empty"
+    if grep -e "^$fence" "$tree/licences/$text" >/dev/null; then die "$tree/licences/$text holds a line that starts with $fence"; fi
+    case "$kind" in
+      package)
+        pinned=$(jq -r --arg at "node_modules/$name" '.packages[$at].version // ""' "$tree/package-lock.json")
+        [ "$pinned" = "$version" ] || die "$tree/licences/list.tsv says $name $version, and $tree/package-lock.json pins ${pinned:-nothing}"
+        # A package under several licences at once (`A AND B`, marked's MIT and the BSD
+        # licence of the Markdown it is drawn from) has the text of each in its file.
+        parts=${licence// AND /$'\n'}
+        while IFS= read -r part; do
+          printf '%s\n' "$allowed" | grep -x -F -e "$part" >/dev/null ||
+            die "the package $name is under $part, which deny.toml does not allow"
+          phrase=$(marker "$part") || die "the package $name is under $part, whose text this script cannot tell"
+          tr -s '[:space:]' ' ' <"$tree/licences/$text" | grep -i -F -e "$phrase" >/dev/null ||
+            die "$tree/licences/$text is not a text of $part"
+        done <<<"$parts"
+        ;;
+      font)
+        # A font is under the SIL Open Font License, or a licence deny.toml allows (Roboto
+        # Slab's Apache-2.0, plan mU, task B1b).
+        if [ "$licence" = OFL-1.1 ]; then
+          phrase="SIL Open Font License"
+        else
+          printf '%s\n' "$allowed" | grep -x -F -e "$licence" >/dev/null ||
+            die "the font $name is under $licence; a font is under OFL-1.1 or a licence deny.toml allows"
+          phrase=$(marker "$licence") || die "the font $name is under $licence, whose text this script cannot tell"
+        fi
+        [ -n "$files" ] || die "the font $name names no file"
+        for file in $files; do printf '%s\n' "$file" >>"$tmp/ui-fonts"; done
+        ;;
+      outlined)
+        # A font whose letters are drawn as outlines into a file of public/brand/ (the
+        # wordmark): no font file ships, so its licence is any deny.toml allows.
+        printf '%s\n' "$allowed" | grep -x -F -e "$licence" >/dev/null ||
+          die "the outlined font $name is under $licence, which deny.toml does not allow"
+        phrase=$(marker "$licence") || die "the outlined font $name is under $licence, whose text this script cannot tell"
+        [ -n "$files" ] || die "the outlined font $name names no file"
+        for file in $files; do
+          [ -f "$tree/public/brand/$file" ] || die "the outlined font $name names $tree/public/brand/$file, which is missing"
+        done
+        ;;
+      *) die "a row of $tree/licences/list.tsv is of no kind this script knows: $kind" ;;
+    esac
+    tr -s '[:space:]' ' ' <"$tree/licences/$text" | grep -i -F -e "$phrase" >/dev/null ||
+      die "$tree/licences/$text is not a text of $licence"
+  done < <(rows_of "$tree")
+  (cd "$tree/public/fonts" && find . -type f | sed 's|^\./||' | sort) >"$tmp/ui-font-files"
+  sort "$tmp/ui-fonts" >"$tmp/ui-fonts.sorted"
+  cmp -s "$tmp/ui-font-files" "$tmp/ui-fonts.sorted" ||
+    { diff "$tmp/ui-font-files" "$tmp/ui-fonts.sorted" | sed 's/^/    /' >&2 || true; die "$tree/licences/list.tsv must name each file of $tree/public/fonts/ once (< files, > named)"; }
+  # Each font file is the one its source published: its SHA-256 is in licences/fonts.sha256.
+  [ -f "$tree/licences/fonts.sha256" ] || die "$tree/licences/fonts.sha256 is missing"
+  awk '{ print $2 }' "$tree/licences/fonts.sha256" | sort >"$tmp/ui-hashed"
+  cmp -s "$tmp/ui-font-files" "$tmp/ui-hashed" ||
+    { diff "$tmp/ui-font-files" "$tmp/ui-hashed" | sed 's/^/    /' >&2 || true; die "$tree/licences/fonts.sha256 must hold each file of $tree/public/fonts/ once (< files, > hashed)"; }
+  while read -r sum file; do
+    [ "$(sha256 "$tree/public/fonts/$file")" = "$sum" ] || die "$tree/public/fonts/$file is not the file $tree/licences/fonts.sha256 names"
+  done <"$tree/licences/fonts.sha256"
+}
+check_tree ui
+[ ! -d ui-next ] || check_tree ui-next
 
 # The standard library's own two licence texts, from the toolchain that builds the binary:
 # nothing is downloaded. A toolchain without them fails the script.

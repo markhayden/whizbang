@@ -55,6 +55,8 @@ all = { level = "warn", priority = -1 }
 unwrap_used = "warn"
 expect_used = "warn"
 
+# [profile.release] must keep debug-assertions off: the page-dir switch exists only under cfg(debug_assertions) (plan mU, task B1a).
+
 # Squint's alignment estimator takes tens of millions of samples a call: built unoptimised it
 # takes seconds a pair, which the fast tests cannot spend (plan m2c, task A2, "Keeping tests
 # lean"). Its crate is built optimised in every profile; the checks of debug builds stay on.
