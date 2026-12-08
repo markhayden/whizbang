@@ -249,6 +249,12 @@ impl Kind for Making {
         KIND
     }
 
+    /// The origin of its table's url, as [`Kind::make`] declares it.
+    fn recipient(&self, table: &Table<'_>) -> Option<Recipient> {
+        let address = table.backend().address()?;
+        Some(Recipient::new(address.origin().clone()))
+    }
+
     fn make(&self, table: &Table<'_>) -> Result<Made, KindRefused> {
         let backend = table.backend();
         let model = ModelIdentity::new(KIND, backend.model().unwrap_or(table.name()), "1");
@@ -283,7 +289,9 @@ impl Kind for Making {
                 .map_err(KindRefused::Credential)?;
         }
         if let Some(address) = backend.address() {
-            declaration = declaration.sending_to(Recipient::new(address.origin().clone()));
+            declaration = declaration
+                .sending_to(Recipient::new(address.origin().clone()))
+                .declaring_sends(crate::capabilities::sends);
         }
         let kit = self.0.clone();
         Ok(match table.capability() {

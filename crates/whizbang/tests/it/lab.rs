@@ -619,6 +619,7 @@ impl Kind for Counting {
         let declaration = Declaration::new(model, &[])
             .unwrap()
             .sending_to(Recipient::new(address.origin().clone()))
+            .declaring_sends(whizbang_testkit::capabilities::sends)
             .priced(Price::at_most(FILL_PRICE as f64).unwrap());
         Ok(Made::Fill(Arc::new(CountingFiller {
             inner: FakeFiller::new(Paint::Inverse).declared_as(declaration),
@@ -1497,7 +1498,8 @@ impl Kind for Unpriced {
         let address = table.backend().address().expect("a url");
         let declaration = Declaration::new(model, &[])
             .unwrap()
-            .sending_to(Recipient::new(address.origin().clone()));
+            .sending_to(Recipient::new(address.origin().clone()))
+            .declaring_sends(whizbang_testkit::capabilities::sends);
         let filler = FakeFiller::new(Paint::Inverse).declared_as(declaration);
         Ok(Made::Fill(Arc::new(filler)))
     }

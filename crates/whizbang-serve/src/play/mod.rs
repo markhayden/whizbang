@@ -188,6 +188,14 @@ pub trait Play: Send + Sync {
     fn key_variable(&self, _capability: &str, _backend: &str) -> Option<String> {
         None
     }
+    /// The key of this recipient in the list of the config as it reads now
+    /// (`whizbang_core::egress::Recipients`; plan mU, task B0a): what a preparation names
+    /// a recipient that is not approved by, so the page can offer to approve it, and
+    /// what the approve and revoke routes take back. None when the config names no such
+    /// recipient and declares no backend that sends to it, or cannot be read.
+    fn recipient_key(&self, _recipient: &whizbang_core::egress::Recipient) -> Option<String> {
+        None
+    }
     /// The run the store's admission under this request id names, when it holds one:
     /// a repeat the host has forgotten (it restarted) is answered with that run, before
     /// a place is taken or the call is made again (ADR 0007).

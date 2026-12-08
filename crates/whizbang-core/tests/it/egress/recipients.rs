@@ -73,7 +73,8 @@ fn sends(each: &[(&str, Vec<Piece>)]) -> Arc<Sends> {
     Arc::new(Sends {
         declaration: Declaration::new(model, &[])
             .unwrap()
-            .sending_to(recipient()),
+            .sending_to(recipient())
+            .declaring_sends(whizbang_testkit::capabilities::sends),
         each: each
             .iter()
             .map(|(to, pieces)| ((*to).to_owned(), pieces.clone()))
@@ -464,4 +465,141 @@ fn the_policy_says_why_a_recipient_may_not_receive_and_nothing_when_it_may() {
     assert_eq!(NotApproved::Classes.why(), CLASSES);
     assert_eq!(NotApproved::Account.why(), ACCOUNT_DIFFERS);
     assert_eq!(NotApproved::Upstreams.why(), UPSTREAMS_DIFFER);
+}
+
+// --- the list and its keys (plan mU, task B0a) ---------------------------------------------
+
+#[test]
+fn the_key_names_one_recipient_in_full_for_one_config_revision() {
+    use whizbang_core::egress::{RecipientKey, Recipients};
+    use whizbang_core::identity::Digest;
+
+    // Two accounts at one origin, and the second again with one more upstream: three
+    // recipients, each named by the config or declared by a backend.
+    let first = recipient();
+    let other = Recipient::new(origin(API)).with_account(account("acct_other_5512"));
+    let further = other
+        .clone()
+        .forwarding_to(vec![origin(UPSTREAM), origin(ELSEWHERE)])
+        .unwrap();
+    let config = Digest::of_bytes(b"one revision");
+    let named = [first.clone(), other.clone()];
+    let declared = [other.clone(), further.clone()];
+    let list = Recipients::of(config, &named, &declared);
+    // Named first, in the config's order, then declared; one listed once.
+    let listed: Vec<&Recipient> = list.iter().collect();
+    assert_eq!(listed, [&first, &other, &further]);
+    // Each key names its recipient whole: origin, account and upstreams.
+    for recipient in [&first, &other, &further] {
+        let key = list.key_of(recipient).unwrap();
+        assert_eq!(key.revision(), list.revision());
+        let text = key.to_string();
+        assert_eq!(RecipientKey::parse(&text), Some(key));
+        let found = list.find(&text).unwrap();
+        assert_eq!(found, recipient);
+        assert_eq!(found.account(), recipient.account());
+        assert_eq!(found.upstreams(), recipient.upstreams());
+    }
+    let keys: Vec<String> = [&first, &other, &further]
+        .iter()
+        .map(|recipient| list.key_of(recipient).unwrap().to_string())
+        .collect();
+    assert_eq!(keys[0], format!("0@{}", list.revision()));
+    assert_ne!(keys[0], keys[1], "two accounts at one origin");
+    assert_ne!(keys[1], keys[2], "one more upstream");
+    // A recipient the list does not hold has no key.
+    let elsewhere = Recipient::new(origin(ELSEWHERE));
+    assert_eq!(list.key_of(&elsewhere), None);
+    // The same recipients under another revision: no key of the first names anything.
+    let changed = Recipients::of(Digest::of_bytes(b"another"), &named, &declared);
+    for key in &keys {
+        assert_eq!(changed.find(key), None, "{key}");
+    }
+    // Nor does a place past the list, or a text that is no key.
+    let revision = list.revision();
+    for text in [
+        format!("3@{revision}"),
+        format!("01@{revision}"),
+        format!("1@{revision}x"),
+        "1".to_owned(),
+        format!("-1@{revision}"),
+    ] {
+        assert_eq!(list.find(&text), None, "{text}");
+    }
+}
+
+/// A kind that makes what the test kit's fake makes, and cannot say whom it would send to
+/// before it is ready.
+struct Blind(whizbang_testkit::kinds::FakeKind);
+
+impl whizbang_core::config::Kind for Blind {
+    fn name(&self) -> &str {
+        "blind"
+    }
+
+    fn make(
+        &self,
+        table: &whizbang_core::config::Table<'_>,
+    ) -> Result<whizbang_core::contract::Made, whizbang_core::config::KindRefused> {
+        whizbang_core::config::Kind::make(&self.0, table)
+    }
+}
+
+#[test]
+fn a_key_never_names_another_recipient_when_the_env_file_changes_what_is_ready() {
+    use whizbang_core::config::{Config, EnvFile, Kinds, Offers};
+    use whizbang_testkit::kinds::FakeKind;
+
+    // Two fillers, each keyed: `a` of a kind that says its recipient only once it is
+    // ready, `b` of one that says it from its table. The config is the same throughout;
+    // only the env file changes.
+    let text = "[backends.fill]\ndefault = \"b\"\n\n\
+                [backends.fill.a]\nkind = \"blind\"\nurl = \"https://a.example.org/v1\"\n\
+                key_env = \"A_KEY\"\n\n\
+                [backends.fill.b]\nkind = \"fake\"\nurl = \"https://b.example.org/v1\"\n\
+                key_env = \"B_KEY\"\n\n\
+                [backends.fill.c]\nkind = \"fake\"\nurl = \"https://c.example.org/v1\"\n\
+                key_env = \"C_KEY\"\n";
+    let mut kinds = Kinds::new();
+    kinds.register(Arc::new(FakeKind::new("fake"))).unwrap();
+    kinds
+        .register(Arc::new(Blind(FakeKind::new("blind"))))
+        .unwrap();
+    let listed = |env: &str| {
+        let env = EnvFile::parse(env.as_bytes()).unwrap();
+        let config = Config::parse(text.as_bytes(), &env.secrets()).unwrap();
+        let credentials = env.credentials(&config).unwrap();
+        let offers = Offers::of(&config, &credentials, &kinds).unwrap();
+        (config.digest(), offers.listed(&config))
+    };
+    let made_up = made_up_key("-env");
+    let b = Recipient::at("https://b.example.org", &Secrets::none()).unwrap();
+    let c = Recipient::at("https://c.example.org", &Secrets::none()).unwrap();
+    // Only `b` keyed: `c`, not ready for want of its key, is listed all the same, by
+    // what its kind reads of its table; `a`'s kind cannot say, so it is not.
+    let (digest, before) = listed(&format!("B_KEY={made_up}\n"));
+    assert_eq!(before.iter().collect::<Vec<_>>(), [&b, &c]);
+    // Every key: `a` keyed too adds its recipient first, under the same config digest.
+    let (same, after) = listed(&format!(
+        "A_KEY={made_up}\nB_KEY={made_up}\nC_KEY={made_up}\n"
+    ));
+    assert_eq!(digest, same, "the env file is not in the config's digest");
+    let a = Recipient::at("https://a.example.org", &Secrets::none()).unwrap();
+    assert_eq!(after.iter().collect::<Vec<_>>(), [&a, &b, &c]);
+    assert_ne!(before.revision(), after.revision());
+    // A key of the first list names nothing in the second, or the same recipient:
+    // never another.
+    for recipient in [&b, &c] {
+        let key = before.key_of(recipient).unwrap().to_string();
+        let found = after.find(&key);
+        assert!(
+            found.is_none() || found == Some(recipient),
+            "{key}: {found:?}"
+        );
+        assert_eq!(found, None, "{key}");
+    }
+    // The same env file again makes the same list, and its keys still hold.
+    let (_, again) = listed(&format!("B_KEY={made_up}\n"));
+    let key = before.key_of(&c).unwrap().to_string();
+    assert_eq!(again.find(&key), Some(&c));
 }

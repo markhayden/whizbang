@@ -245,6 +245,18 @@ classes = []
 | `classes` | What it may receive, of `source_images`, `derived_images`, `prompts` and `evidence`. Always given; `[]` is nothing |
 | `probe` | Whether it may be asked if it is reachable. Not unless this says `true` |
 
+This is asked before a run, too. Each backend that sends states which classes a request
+of its kind carries: fal its picture (`source_images`) and its mask (`derived_images`),
+never a prompt; a remote segmenter its picture and its envelope (`prompts`), even for a
+point or a box; a judge its conversation (`prompts`), its opening pictures
+(`source_images`) and what its tools returned (`evidence`). When a call's backend is
+installed and keyed but its recipient is not named here, or not for every class the call
+would send it, preparing the call says it is not ready, of the kind `not_approved`, with
+the classes it is not approved for ("… is not approved to receive derived_images"), and
+the playground offers to approve the recipient. A local backend sends nothing and is not
+asked. A recipient is its origin, its account and its upstreams together: the same origin
+under another account, or with one more upstream, is another recipient.
+
 ## Where models are kept
 
 ```toml

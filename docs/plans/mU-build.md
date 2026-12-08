@@ -498,7 +498,7 @@ choice (O1-64), and nothing passes the dispatch guard either way.
    configured backend declares, and the key is that recipient's place in the list, valid
    for the config revision it was made from; B0b's routes use the same list. The same `sends` feeds B0b's list.
 
-- [ ] Done when `egress::recipients::the_key_names_one_recipient_in_full_for_one_config_revision`
+- [x] Done when `egress::recipients::the_key_names_one_recipient_in_full_for_one_config_revision`
   passes, and, each run offline on the real serializers (no network; the bytes go to a
   recording sender): `fal::wire::sends_states_exactly_the_classes_the_request_pieces_carry`
   (a picture that was an earlier run's output is still `SourceImages`),

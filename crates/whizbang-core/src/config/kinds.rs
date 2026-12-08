@@ -10,7 +10,7 @@
 use std::sync::Arc;
 
 use crate::contract::{Capability, Made, Secrets, text};
-use crate::egress::{Credential, NotAllowed};
+use crate::egress::{Credential, NotAllowed, Recipient};
 
 use super::{Backend, Handed, KeyValue};
 
@@ -156,6 +156,18 @@ pub trait Kind: Send + Sync {
     fn credential(&self, table: &Table<'_>) -> Result<Option<Credential>, KindRefused> {
         let _ = table;
         Ok(None)
+    }
+
+    /// Who a backend this kind made of this table would send to, read from the table
+    /// alone, whatever its credentials (plan mU, task B0a): asked of a backend that is
+    /// not ready for want of a variable the env file does not set, so the recipients a
+    /// config's backends declare are listed whether or not each is keyed. It is the
+    /// recipient [`Kind::make`] would declare. None by default, which a kind that
+    /// cannot tell without its credentials answers; such a backend's recipient is
+    /// listed once it is ready.
+    fn recipient(&self, table: &Table<'_>) -> Option<Recipient> {
+        let _ = table;
+        None
     }
 }
 

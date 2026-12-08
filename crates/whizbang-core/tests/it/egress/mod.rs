@@ -11,5 +11,6 @@ mod pixels;
 mod prepare;
 mod recipients;
 mod remote;
+mod sends;
 mod support;
 mod ways_out;

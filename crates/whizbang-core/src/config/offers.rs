@@ -18,7 +18,7 @@ use crate::contract::{
 };
 
 use super::{CAPABILITIES, Config, Credentials, KindRefused, Kinds, Table};
-use crate::egress::{Credential, NotAllowed, Recipient};
+use crate::egress::{Credential, NotAllowed, Recipient, Recipients};
 
 /// Why a backend a config offers cannot answer. Each is fixed words. Nothing of a value
 /// is in one, and no variable's name: a key pasted where a name belongs cannot be told
@@ -35,6 +35,10 @@ pub enum NotReady {
     /// The backend's kind made a backend of another capability than the one its
     /// table is under.
     OtherCapability,
+    /// The backend's kind made a backend that names a recipient and states no classes
+    /// of what it sends (plan mU, task B0a): it is not offered, as a roster offers
+    /// none such ([`RosterError::NoSends`]).
+    NoSends,
 }
 
 impl std::fmt::Display for NotReady {
@@ -49,6 +53,10 @@ impl std::fmt::Display for NotReady {
             NotReady::OtherCapability => {
                 f.write_str("its kind made a backend of another capability")
             }
+            NotReady::NoSends => f.write_str(
+                "its kind made a backend that names a recipient and states no classes of \
+                 what it sends",
+            ),
         }
     }
 }
@@ -125,6 +133,9 @@ pub struct Offers {
     /// inventories that offer the same are equal: what is installed is not what a
     /// config offers.
     installed: Option<InstalledRoster>,
+    /// Who each backend not ready for want of a variable would send to, as its kind
+    /// reads it of its table, by the capability's name and the backend's.
+    unkeyed: BTreeMap<(&'static str, String), Recipient>,
 }
 
 impl PartialEq for Offers {
@@ -190,6 +201,7 @@ impl Offers {
             made: BTreeMap::new(),
             credentials: Vec::new(),
             installed: None,
+            unkeyed: BTreeMap::new(),
         };
         for capability in CAPABILITIES {
             for (name, backend) in config.backends(capability) {
@@ -209,7 +221,15 @@ impl Offers {
                     secrets,
                 };
                 let made = match (missing, kinds.get(backend.kind())) {
-                    (Some(setting), _) => Err(NotReady::Missing { setting }),
+                    (Some(setting), kind) => {
+                        let read = kind.and_then(|kind| kind.recipient(&table));
+                        if let Some(recipient) = read {
+                            offers
+                                .unkeyed
+                                .insert((capability.name(), name.to_owned()), recipient);
+                        }
+                        Err(NotReady::Missing { setting })
+                    }
                     (None, None) => Err(NotReady::UnknownKind),
                     (None, Some(kind)) => kind
                         .make(&table)
@@ -226,6 +246,10 @@ impl Offers {
                         }),
                 };
                 let made = made.and_then(|(made, carried)| {
+                    let declared = made.declaration();
+                    if declared.recipient().is_some() && !declared.states_sends() {
+                        return Err(NotReady::NoSends);
+                    }
                     let Some(credential) = carried else {
                         return Ok(made);
                     };
@@ -268,6 +292,34 @@ impl Offers {
             }
         }
         Ok(offers)
+    }
+
+    /// Who each backend the config offers sends to, in a fixed order, by the
+    /// capability's name and then the backend's (plan mU, task B0a): what a ready one
+    /// declares, and for one not ready for want of a variable, the recipient its kind
+    /// reads of its table ([`Kind::recipient`](super::Kind::recipient)), when it can.
+    /// A local backend names none.
+    pub fn recipients(&self) -> Vec<Recipient> {
+        let mut all: BTreeMap<(&'static str, &str), &Recipient> = BTreeMap::new();
+        for ((capability, name), made) in &self.made {
+            if let Some(recipient) = made.declaration().recipient() {
+                all.insert((capability, name.as_str()), recipient);
+            }
+        }
+        for ((capability, name), recipient) in &self.unkeyed {
+            all.insert((capability, name.as_str()), recipient);
+        }
+        all.into_values().cloned().collect()
+    }
+
+    /// The recipients of this config, each with its key ([`Recipients`]): those its
+    /// `egress` table names, in the order of their names, then those its backends send
+    /// to ([`Offers::recipients`]). These offers are of `config`.
+    pub fn listed(&self, config: &Config) -> Recipients {
+        let named = config
+            .recipients()
+            .map(|(_, approval)| approval.recipient());
+        Recipients::of(config.digest(), named, &self.recipients())
     }
 
     /// The credential each ready backend's kind made for it ([`Kind::credential`](super::Kind::credential)),

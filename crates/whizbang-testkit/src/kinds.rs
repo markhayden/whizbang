@@ -127,6 +127,12 @@ impl Kind for FakeKind {
         &self.name
     }
 
+    /// The origin of its table's url, as [`Kind::make`] declares it.
+    fn recipient(&self, table: &Table<'_>) -> Option<Recipient> {
+        let address = table.backend().address()?;
+        Some(Recipient::new(address.origin().clone()))
+    }
+
     fn make(&self, table: &Table<'_>) -> Result<Made, KindRefused> {
         let backend = table.backend();
         let (mut version, mut features) = ("1", "");
@@ -158,7 +164,9 @@ impl Kind for FakeKind {
         let key = carried(table.key(), FAKE_KEY_HEADER)?;
         let token = carried(table.token(), FAKE_TOKEN_HEADER)?;
         if let Some(address) = backend.address() {
-            declaration = declaration.sending_to(Recipient::new(address.origin().clone()));
+            declaration = declaration
+                .sending_to(Recipient::new(address.origin().clone()))
+                .declaring_sends(crate::capabilities::sends);
         }
         self.held().push(Shown {
             capability: table.capability(),

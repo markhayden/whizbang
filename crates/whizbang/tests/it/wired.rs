@@ -143,7 +143,9 @@ impl config::Kind for Shared {
                     .forwarding_to(vec![upstream])
                     .map_err(|_| KindRefused::Table("a fake backend cannot forward there"))?;
             }
-            declaration = declaration.sending_to(recipient);
+            declaration = declaration
+                .sending_to(recipient)
+                .declaring_sends(whizbang_testkit::capabilities::sends);
         }
         let mut charge = None;
         for (key, setting) in table.backend().settings() {

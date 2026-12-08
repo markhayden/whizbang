@@ -41,6 +41,11 @@ use super::made_up_key;
 
 const API: &str = "https://api.example.com";
 
+/// The `egress` table that approves the API for what a filler sends: its picture and
+/// its mask (plan mU, task B0a: preparation asks the policy).
+const FILLS_APPROVED: &str = "[egress.recipients.api]\norigin = \"https://api.example.com\"\n\
+                              classes = [\"source_images\", \"derived_images\"]\n";
+
 type Body = Box<dyn Fn(&PreparedCall, &Context) -> Result<Produced, Failure> + Send + Sync>;
 
 /// An action whose run is whatever the test says.
@@ -112,7 +117,8 @@ impl config::Kind for Posts {
         let model = table.backend().model().unwrap_or("m");
         let mut declaration = Declaration::new(ModelIdentity::new("posts", model, "1"), &[])
             .map_err(|_| KindRefused::Table("a posting backend cannot declare that model"))?
-            .sending_to(Recipient::new(address.origin().clone()));
+            .sending_to(Recipient::new(address.origin().clone()))
+            .declaring_sends(whizbang_testkit::capabilities::sends);
         for (key, setting) in table.backend().settings() {
             let ("at_most_micros", Setting::Integer(micros)) = (key, setting) else {
                 return Err(KindRefused::Table("a posting backend takes at_most_micros"));
@@ -750,8 +756,10 @@ fn a_variable_taken_out_of_the_env_file_after_a_call_was_prepared_refuses_the_ca
     // env file changes for a call is whether its backend is ready, and that is
     // asked again at admission, of the files as they are then.
     let key = made_up_key("-gone");
-    let config =
-        format!("[backends.fill]\nkind = \"fake\"\nkey_env = \"FILL_KEY\"\nurl = \"{API}/v1\"\n");
+    let config = format!(
+        "[backends.fill]\nkind = \"fake\"\nkey_env = \"FILL_KEY\"\nurl = \"{API}/v1\"\n\n\
+         {FILLS_APPROVED}"
+    );
     let world = World::new(&config, Some(&format!("FILL_KEY={key}\n")));
     let executor = world.executor(vec![asks()]);
     let call = Call::new("asks");
@@ -1486,8 +1494,9 @@ fn a_backend_of_a_config_that_names_a_recipient_and_declares_an_identity_is_not_
     assert!(inventory.asked().is_empty());
     // A backend that names a recipient and declares any other version is answered as
     // declared, over an inventory too, and the inventory is not asked.
+    // Its recipient approved for what a filler sends, it is ready.
     world.config(&format!(
-        "[backends.fill]\nkind = \"fake\"\nurl = \"{API}/v1\"\n"
+        "[backends.fill]\nkind = \"fake\"\nurl = \"{API}/v1\"\n\n{FILLS_APPROVED}"
     ));
     let prepared = executor.prepare(&Call::new("asks")).unwrap();
     assert_eq!(prepared.readiness(), &Readiness::Ready);

@@ -259,6 +259,11 @@ impl Account {
         })
     }
 
+    /// The account whole: for the egress module's own digests alone, never shown.
+    pub(super) fn whole(&self) -> &str {
+        &self.name
+    }
+
     /// The account as it is shown: its first four characters, and `...` when there are
     /// more.
     pub fn shown(&self) -> String {

@@ -177,7 +177,8 @@ fn the_check_looks_at_a_requests_own_fields_and_finds_a_folder_kept_out_in_any_c
     let identity = ModelIdentity::new("fields", "m", "1");
     let declaration = Declaration::new(identity, &[])
         .unwrap()
-        .sending_to(recipient());
+        .sending_to(recipient())
+        .declaring_sends(whizbang_testkit::capabilities::sends);
     let check = || {
         SendCheck::new()
             .keeping_out(std::path::Path::new("/Work/Store"))

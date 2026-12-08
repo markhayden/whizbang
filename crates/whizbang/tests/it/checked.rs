@@ -335,6 +335,7 @@ impl Kit {
                 .unwrap()
                 .priced(price)
                 .sending_to(Recipient::new(origin))
+                .declaring_sends(whizbang_testkit::capabilities::sends)
         };
         let priced =
             |name: &str, features: &[&str], micros: u64| named(name, name, features, micros);
@@ -463,7 +464,7 @@ impl Kit {
 /// classes its requests send.
 pub fn backend(capability: &str) -> String {
     let classes = match capability {
-        "segment" => "\"prompts\"",
+        "segment" => "\"prompts\", \"source_images\"",
         "fill" => "\"source_images\", \"derived_images\"",
         _ => "\"prompts\", \"source_images\", \"derived_images\", \"evidence\"",
     };

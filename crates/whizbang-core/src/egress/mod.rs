@@ -24,6 +24,8 @@ mod pixels;
 mod policy;
 mod prepared;
 mod recipient;
+pub mod recipients;
+pub mod sends;
 mod ways;
 
 pub use chains::{CheckedDownloader, CheckedProber, DOWNLOAD_ORIGINS_LIMIT};
@@ -41,6 +43,8 @@ pub use recipient::{
     ACCOUNT_LIMIT, ADDRESS_MAX_BYTES, Account, Address, Credential, Origin, Recipient,
     UPSTREAM_LIMIT,
 };
+pub use recipients::{Key as RecipientKey, Recipients};
+pub use sends::{Sends, Shape};
 pub use ways::{
     DownloadRequest, Downloaded, Downloader, FIELDS_LIMIT, Outgoing, PIECES_LIMIT,
     PROBE_BODY_MAX_BYTES, Piece, ProbeRequest, Probed, Prober, REPLY_MAX_BYTES, Reply, Sender,
