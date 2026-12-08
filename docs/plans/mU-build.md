@@ -1,9 +1,9 @@
 # Plan: milestone U, the build
 
-Draft 5, 2026-12-07, written from `main` at a334ac7c (the merge of #343, the spec of milestone
+Draft 6, 2026-12-07, written from `main` at a334ac7c (the merge of #343, the spec of milestone
 U), after outside review rounds 1 (one blocker, eleven majors, four minors), 2 (one
-blocker, seven majors, four minors), 3 (three majors, four minors) and 4 (two majors, two
-minors), all taken ("Review rounds", at the end). The spec is `docs/plans/mU-playground-redesign.md` (draft 6, design
+blocker, seven majors, four minors), 3 (three majors, four minors), 4 (two majors, two
+minors) and 5 (one major), all taken ("Review rounds", at the end). The spec is `docs/plans/mU-playground-redesign.md` (draft 6, design
 frozen on 2026-12-07); it is binding, and where this plan and the spec differ the spec wins
 until this plan is amended through its review rounds. This plan turns the spec's phase B
 (slices B0 to B9 and S) into tasks a builder finishes in one pull request each, settles the
@@ -679,12 +679,15 @@ interface can rely on, and the new run records durably what it continued.
 5a. **A check's job source, durable, in the same `run/9`.** Today the host consumes a
    draft's `job_of` to read the job and builds a call without the link
    (`whizbang/src/playing.rs`, lines 359–381; `play_form.rs`, lines 486–512), and the
-   record has no field for it. `run/9` also gains `job_of: {run}` or `{bundle, step}`, the
-   source the host validated (the run exists and ended, or the bundle holds that step,
-   and the job read from it is the call's), set at admission and part of the request's
-   fingerprint, as `continued` is. A `run/8` or older record has none, and B5b treats its
-   job as given. Once the source run is deleted the record route answers it with
-   `gone: true`; the check's own job, held in its call, is unchanged.
+   record has no field for it. `run/9` also gains `job_of`, one of the three sources the
+   host reads a job from today (`play_result::JobOf`, `play_result.rs`, line 261): `{run}`,
+   `{example}` (a saved example's draft, `play_saved.rs`, line 645) or `{bundle, step}`;
+   the source the host validated (the run exists and ended, the store holds that example,
+   or the bundle holds that step, and the job read from it is the call's), set at
+   admission and part of the request's fingerprint, as `continued` is. A `run/8` or older
+   record has none, and B5b treats its job as given. Once the source (run, example or
+   bundle) is deleted the record route answers it with `gone: true`; the check's own job,
+   held in its call, is unchanged.
 6. **Invalidation, normalized.** A changed picture or input that a step before `from` used
    drops `continues`, `from`, every `from_*` input and the `until` the draft added (the
    person's own `until` stays); the draft is then an ordinary run of the whole recipe. A
@@ -709,7 +712,9 @@ interface can rely on, and the new run records durably what it continued.
   `record::run_9_reads_and_writes_continued_and_job_of_and_run_8_still_reads`,
   `play_resume::a_checks_job_of_is_recorded_and_part_of_its_fingerprint`,
   `play_resume::two_removals_with_identical_outputs_after_a_reopen_the_check_names_the_one_it_was_sent_from`,
-  `play_resume::a_checks_job_source_deleted_reads_gone_and_its_job_unchanged` pass;
+  `play_resume::a_checks_job_source_deleted_reads_gone_and_its_job_unchanged`,
+  `play_resume::a_saved_check_reopened_and_run_after_its_original_run_is_deleted_records_job_of_its_example`,
+  `play_resume::a_checks_job_is_kept_after_the_example_it_came_from_is_deleted` pass;
   `docs/adr/0041/b0c.md`, ADR 0005 ("run/9") and ADR 0033 amended.
 
 Rows: P5 (resume half). Frames: 03b, 04, D4 error with its action.
@@ -1264,7 +1269,8 @@ JSON), shown in the popover's second tab (05b).
 1. **The sequence, from recorded links only.** The run's call, and before it each run it
    is linked to by its record: `continued` and a check's `job_of` (both `run/9`, B0c), and
    `replayed` (`run/7`); a `run/8` record's check has no `job_of`, and its job is shown as
-   given. An input given by identity alone is linked to an earlier run only when exactly
+   given. A check whose `job_of` is an example has no preceding run in its sequence: none is
+   invented, and the sequence starts at the check with the example's job given in full. An input given by identity alone is linked to an earlier run only when exactly
    one ended run in the store made that identity at an output; when none or several did,
    the input is shown as given ("a file you give") and the form names it a placeholder; the
    page says "this input could come from more than one run" when several did. No guess,
@@ -1276,6 +1282,7 @@ JSON), shown in the popover's second tab (05b).
 - [ ] Done when: `play_calls::a_runs_sequence_follows_its_recorded_links_in_order`,
   `play_calls::an_identity_made_by_two_runs_is_a_placeholder_not_a_guess`,
   `play_calls::a_check_from_one_of_two_identical_removals_follows_its_recorded_job_of_after_a_reopen`,
+  `play_calls::a_check_from_an_example_starts_its_sequence_at_the_check_with_the_job_given`,
   `play_calls::each_form_holds_no_path_key_or_token`,
   `play_calls::the_cli_form_makes_the_same_call_in_a_shell`, screenshots of 05b (Ubuntu,
   1440), and the Chrome cases `command.spec.ts: a check sent from a removal carries its whole job`,
@@ -1712,3 +1719,15 @@ was checked against the code; all were right and all were taken in draft 5.
 - **Minors.** The recipient key and list are made in B0a (`egress::recipients`) and used by
   B0b; spec files are never shared: later tasks add their own (`not-connected.spec.ts`,
   `security-upload.spec.ts`).
+
+### Review round 5
+
+Outside review of draft 5 (f80dceab), 2026-12-07: no blocker, one major, no minor; checked
+against the code and taken in draft 6.
+
+- **1, a third job source.** `play_result::JobOf` has `Example` beside a run and a bundle's
+  step, sent by a saved example's draft (`play_saved.rs`, line 645) even after the
+  example's original run is deleted. B0c's `run/9` `job_of` now takes `{example}` too, in
+  admission's check and the fingerprint; B5b starts such a check's sequence at the check,
+  with the example's job given and no invented run; tests cover running a saved check
+  after its original run is deleted and the check's job kept after the example is deleted.
