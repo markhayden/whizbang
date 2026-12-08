@@ -3,7 +3,9 @@
 Status: accepted; amended by plan mU, task B1a (2026-12-08): the page read from one
 directory, in a debug build alone ("How it ships"); and by plan mU, task B1b (2026-12-08):
 the new tree beside the old one, its fonts, its token export, its hashed names and its
-tests ("The new tree").
+tests ("The new tree"); and by plan mU, task B1c-1 (2026-12-08): the colours at an alpha, the
+pages that register themselves, the gallery's build test and the screenshot cases ("The
+shell and the gallery").
 Date: 2026-11-21
 Spec: section 3 ("The playground"), section 10 ("Two HTTP surfaces"), section 12 (`ui/`),
 section 13 (the fast tier's UI type checks and unit tests, the slow tier's Chrome end to
@@ -135,6 +137,21 @@ unit groups they replace are retired by `scripts/e2e-retired/b1b.tsv`, but the p
 which task B2a retires; so are four old Chrome cases (the guard's three and the page's
 origins), while the token's case waits for Home (B6). `scripts/e2e-retired/owners.tsv` says
 which task may retire each old case and unit group.
+
+**The shell and the gallery** (plan mU, task B1c-1). The colours the frames draw as a token at
+an alpha of its own (a badge's wash, a card's hairline edge) are listed in
+`ui-next/tokens/derived.json`, each a token of the export and two hexadecimal digits of alpha;
+`ui-next/scripts/tokens.mjs` writes them in both themes beside the export's, the tokens test
+holds each to its token, and the contrast test lays each over the ground it sits on. A page
+registers itself: each `ui-next/src/pages/<page>/route.ts` exports its entry (the routes it
+takes, its link, its view in one column or three), gathered by `import.meta.glob`, so no task
+edits a shared list. The gallery (`#/components`) is loaded only when `__GALLERY__` is set,
+in the gallery build; `scripts/ui.sh check next` builds the production tree before its unit
+tests and names it to them (`WHIZBANG_UI_NEXT_DIST`), and a test fails when that build holds
+the gallery's route, module or words. The shell's Chrome cases read the gallery build's page
+of three columns (`#/components/shell`); the screenshot cases (`ui-next/e2e/gallery*.spec.ts`)
+run on Linux alone, where their baselines are made, and their baselines are committed with
+the change they show.
 
 ## Consequences
 

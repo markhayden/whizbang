@@ -328,19 +328,21 @@ seam its section names, and the owner is told the count.
 | B0a | Preparation reads the dispatch policy, with the classes a call sends | M | B1a |
 | B1b | `ui-next/` skeleton: Vite, tokens, glossary, carried modules, wrappers, CI, the security cases | L | B1a |
 | B0b | The egress approve and revoke route, with a serialized config writer | L | B0a |
-| B1c | The shell and the gallery of every v1.0 component | L | B1b |
+| B1c-1 | The shell, its D4 states, and the gallery with their components and its build test | L | B1b |
+| B1c-2 | The gallery: the v1.0 board's sections 2–5 and 7 | L | B1c-1 |
+| B1c-3 | The gallery: section 8's components kept by reference (the v0.3 board, D1.1b, D1.2, D1.3, D2.1, 05a/05b) | L | B1c-1 |
 | B0c | Resume from a stop, a failure or a cancel (D-02), with its provenance in the record | L | B0b |
 | B5a | D-03: structured tool results on MCP and the engine API | M | B0d |
 | B0e | Engine wording and the seam: the rename, the attempt line, the loop's offline replay, a run needs only what it runs | M | B0c |
 | B0f | What the answers quote: labels' unknown names, select's and tighten's counts, mask areas, the two edge maps, download bytes | M | B0e |
 | H1 | The artifact data routes: BandProfile, Series, Plan, the mask's three planes | M | B0f |
 | H2 | Pictures with their projection, and a mask imported onto a stored picture | M | H1 |
-| B2a | The task form: fields, a picture by upload, readiness, cost, drafts | L | B1c, B0a |
-| B6 | Home, kit pages and search | L | B1c |
-| B8 | Models and where pictures go | L | B1c, B2a, B0b, B0f |
-| B2b | Picking inputs: places, the library, bindings, lists, 360°, carry's crop | L | B2a, H1, H2 |
-| B3 | The run page: live states, stop, reconnect, resume, Use it › In whizbang; the first full runs | L | B2b, B0c |
-| B4a | Results I: the viewer, the mask view, places, masks, finding, painting | L | B3, H1 |
+| B2a | The task form: fields, a picture by upload, readiness, cost, drafts | L | B1c-2, B0a |
+| B6 | Home, kit pages and search | L | B1c-2 |
+| B8 | Models and where pictures go | L | B1c-2, B2a, B0b, B0f |
+| B2b | Picking inputs: places, the library, bindings, lists, 360°, carry's crop | L | B2a, H1, H2, B1c-3 |
+| B3 | The run page: live states, stop, reconnect, resume, Use it › In whizbang; the first full runs | L | B2b, B0c, B1c-3 |
+| B4a | Results I: the viewer, the mask view, places, masks, finding, painting | L | B3, H1, B1c-3 |
 | B5b | D-05 and "Use it › In your app" | M | B3, B5a |
 | B4b | Results II: measuring, seam bands, geometry and views, checking, the loop | L | B4a, B0e |
 | B7 | History and Report, with export | L | B4b |
@@ -995,6 +997,10 @@ Files likely touched: `ui-next/**`, `scripts/{ui,e2e,timing,third-party-licences
 `.gitignore`, `.github/workflows/ci.yml`, ADRs 0040 and 0043.
 
 ## B1c. The shell and the gallery (large)
+
+**Split (2026-12-08):** at the seam of the Components page: B1c-1 the shell, its D4 states
+and their gallery (measured +2,553 / −86 lines; the whole task about 6,000), B1c-2 the v1.0
+board's sections 2–5 and 7, B1c-3 its section 8, kept by reference.
 
 **Goal.** The page frame every screen sits in, and every v1.0 component in every state on
 the gallery page (`#/components`, in the gallery build only), laid out as the Components
