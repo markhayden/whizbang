@@ -3,7 +3,6 @@
 # the old title (a case's, or a unit group's `describe`), the replacement's file and its
 # title. scripts/e2e.sh leaves these cases out of the old tree's run and scripts/ui.sh these
 # groups out of its unit tests; scripts/tests/test-e2e.sh holds every line to owners.tsv.
-ui/e2e/home.spec.ts	the page loads with the token, removes it from the address and shows Home	ui-next/e2e/home.spec.ts	the page loads with the token, removes it from the address and shows the shell
 ui/e2e/home.spec.ts	the page loads nothing from any origin but its host	ui-next/e2e/home.spec.ts	the page loads nothing from any origin but its host
 ui/e2e/security.spec.ts	a fetch of the api without the token from another origin is refused	ui-next/e2e/security.spec.ts	a fetch of the api without the token from another origin is refused
 ui/e2e/security.spec.ts	a fetch with the token from another origin is refused and the page cannot read the answer	ui-next/e2e/security.spec.ts	a fetch with the token from another origin is refused and the page cannot read the answer

@@ -130,9 +130,11 @@ of the 240 (until now 90, half of the 180): the macOS shard 1 had come to 88.9 s
 | Chrome tier | `scripts/e2e.sh` runs the old tree's cases that no file of `scripts/e2e-retired/` retires, then the new tree's (`ui-next/e2e/`), whose two Playwright projects each start a fixture host with `--page-dir` on their build; the two trees' test time is summed and held to the tier's 240 seconds, 120 a shard. `scripts/e2e.sh --old-all` runs the old tree's every case alone, before a release candidate and before the switch-over; `scripts/ui.sh check ui --all` does the same for the old unit groups a retirement file leaves out |
 
 The carried modules (the API client, the launch token, the hash routes, the form preparer
-and the number formats) are copies of the old tree's, cleaned, with their tests; the old
-tests they replace are retired by `scripts/e2e-retired/b1b.tsv`, and `scripts/e2e-retired/owners.tsv`
-says which task may retire each old case and unit group.
+and the number formats) are copies of the old tree's, cleaned, with their tests. The old
+unit groups they replace are retired by `scripts/e2e-retired/b1b.tsv`, but the preparer's,
+which task B2a retires; so are four old Chrome cases (the guard's three and the page's
+origins), while the token's case waits for Home (B6). `scripts/e2e-retired/owners.tsv` says
+which task may retire each old case and unit group.
 
 ## Consequences
 

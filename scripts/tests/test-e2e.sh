@@ -135,7 +135,7 @@ for file in scripts/e2e-retired/*.tsv; do
   [ "$file" != "$owners" ] || continue
   out=$(held "$file") || fail "$out"
 done
-[ "$(rows scripts/e2e-retired/b1b.tsv | cut -f 1 | grep -c '^ui/e2e/')" = 5 ] || fail "b1b.tsv retires the five cases of the guard and the token"
+[ "$(rows scripts/e2e-retired/b1b.tsv | cut -f 1 | grep -c '^ui/e2e/')" = 4 ] || fail "b1b.tsv retires four cases: the guard's three and the page's origins; the token case waits for Home (B6)"
 # A line that is wrong in each way is found.
 mkdir -p "$tmp/retired"
 bad() { printf '%s\n' "$2" >"$tmp/retired/$1.tsv"; out=$(held "$tmp/retired/$1.tsv") && fail "a bad line passed: $2"; printf '%s\n' "$out"; }

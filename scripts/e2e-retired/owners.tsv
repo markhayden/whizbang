@@ -7,7 +7,8 @@
 # both replacements. scripts/tests/test-e2e.sh holds each task's file to this one and this
 # one to the old tree: every old case and every old unit group in it exactly once.
 # Rows the plan's paragraphs do not name keep appendix B's slices: navigation's send menu and
-# sent-from banner (B1, B6), pictures' history and model rows (B1, gallery states).
+# sent-from banner (B1, B6), pictures' history and model rows (B1, gallery states). The
+# token case that shows Home spans B1b (the token) and B6 (Home).
 case	ui/e2e/canvas.spec.ts	a tall picture and a wide one each keep their shape on the canvas at fit	b4a
 case	ui/e2e/chain.spec.ts	a chain of a removal and its check replays one ordinary run a step, binds the new output and shows its changed identity	b9a
 case	ui/e2e/chain.spec.ts	stop leaves the chain and a reopened tab finds its runs	b9a
@@ -23,7 +24,7 @@ case	ui/e2e/history.spec.ts	filters by kit, result and words narrow the list and
 case	ui/e2e/history.spec.ts	a finished run's evidence (steps, findings, places, pictures) is the same after a restart	b7
 case	ui/e2e/home.spec.ts	a third kit of fake actions shows on home, in the switcher and in search	b6
 case	ui/e2e/home.spec.ts	home lists the pictures of a store filled from the command line	b2b,b6
-case	ui/e2e/home.spec.ts	the page loads with the token, removes it from the address and shows Home	b1b
+case	ui/e2e/home.spec.ts	the page loads with the token, removes it from the address and shows Home	b1b,b6
 case	ui/e2e/home.spec.ts	a request from the page without the token is refused and the page says to run whizbang play again	b1c
 case	ui/e2e/home.spec.ts	the page loads nothing from any origin but its host	b1b
 case	ui/e2e/inputs.spec.ts	a variadic port takes, orders and removes pictures within its count	b2b

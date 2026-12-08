@@ -91,5 +91,6 @@ describe("tokens", () => {
     expect(COLOUR.test("color: inherit; background: transparent; fill: var(--color-ink);")).toBe(false);
     expect(COLOUR.test("stroke-width: 2px; border-color: var(--color-line);")).toBe(false);
     expect(COLOUR.test("#app { height: 100%; }")).toBe(false);
+    expect(COLOUR.test("mask={`url(#canvas-mask-${index})`}")).toBe(false);
   });
 });
