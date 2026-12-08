@@ -1,6 +1,7 @@
 # 0043. The playground's interface: Preact and Vite, built and committed
 
-Status: accepted.
+Status: accepted; amended by plan mU, task B1a (2026-12-08): the page read from one
+directory, in a debug build alone ("How it ships").
 Date: 2026-11-21
 Spec: section 3 ("The playground"), section 10 ("Two HTTP surfaces"), section 12 (`ui/`),
 section 13 (the fast tier's UI type checks and unit tests, the slow tier's Chrome end to
@@ -56,6 +57,30 @@ archive's `THIRD-PARTY-LICENSES.md` and holds to `ui/package.json`, `ui/package-
 and the font files; each font file's source (the npm package and version it was taken
 from) is in the list, and its SHA-256 in `ui/licences/fonts.sha256`, which the script
 checks.
+
+**The page from a directory, in a debug build alone** (plan mU, task B1a, "The page-dir
+switch, and its absence from release builds"). Until milestone U's switch-over, the new
+interface (`ui-next/`) is not embedded; it is served by the host itself, same origin, so
+the guard and the token's handoff are the ones that ship. `whizbang play --page-dir <DIR>`
+and the fixture host's `--page-dir` serve the page from one directory, named by its
+absolute path, in place of the embedded list. The option, its code
+(`crates/whizbang-serve/src/play/page_dir.rs`) and its one dependency, `rustix` (the owner's
+choice of 2026-12-07: safe `openat`, `fstat` and open flags, so `unsafe_code` stays
+forbidden), exist only in a build with the cargo feature `page-dir` and with
+`debug_assertions`: the feature is off by default, the tests and `scripts/e2e.sh` turn it
+on, and `scripts/release-build.sh` names no feature. The directory is opened once as a
+handle; each request's path is refused before anything is opened when a part is empty,
+`.` or `..` or it holds `\`, a NUL or `%`, and is then opened part by part from that
+handle with `O_NOFOLLOW` (the last part also `O_NONBLOCK`), so no symbolic link is followed
+at any depth; only a regular file of a listed extension, at most 16 MiB, is read, from its
+handle. The answer carries the embedded page's headers. The binary that ships is held to
+the switch's absence by `scripts/release-absent.sh` (its help does not name the option,
+the option is refused as an unexpected argument, and its host refuses another site's
+Origin and a call without the token), in `just smoke`, in `scripts/package.sh` before an
+archive is written, and in the local leg of a release before anything is spent; and by
+`scripts/check-features.sh`, which refuses a shipped binary built with `page-dir` or
+linking `rustix`. The dev loop is `vite build --watch` into `ui-next/dist` beside a debug
+`whizbang play --page-dir <absolute path of ui-next/dist>`.
 
 **The token.** The page reads the launch token from `#k=`, keeps it in the tab's session
 storage and takes it out of the address bar at once; it does the same for a `#k=` that a
