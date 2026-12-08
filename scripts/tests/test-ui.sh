@@ -40,9 +40,12 @@ grep -q -F "ui/dist/ is what the sources build" "$tmp/out" || { cat "$tmp/out"; 
 [ "$(cat "$copy/target/ui-check-ran")" = ui ] || fail "the marker names the tree it ran"
 # The old unit groups the retirement files name are left out, and --all runs them.
 grep -q -F "leaving out the old unit groups that scripts/e2e-retired/ retires" "$tmp/out" || { cat "$tmp/out"; fail "says it leaves retired groups out"; }
-grep -q -F 'src/format.test.ts (6 tests | 6 skipped)' "$tmp/out" || { cat "$tmp/out"; fail "a retired group's tests are left out"; }
+# Read from the results, not the console, which a runner may colour.
+grep -E '<testsuite name="src/format\.test\.ts"[^>]* skipped="6"' "$copy/target/ui/unit-junit.xml" >/dev/null ||
+  { cat "$copy/target/ui/unit-junit.xml"; fail "a retired group's tests are left out"; }
 expect_pass "every old unit group" check --all
-! grep -q -F "leaving out" "$tmp/out" && ! grep -q -E 'skipped' "$tmp/out" || { cat "$tmp/out"; fail "--all leaves nothing out"; }
+! grep -q -F "leaving out" "$tmp/out" && ! grep -E 'skipped="[1-9]' "$copy/target/ui/unit-junit.xml" >/dev/null ||
+  { cat "$tmp/out"; fail "--all leaves nothing out"; }
 
 # A type error: a number where a string is wanted.
 printf '\nexport const wrong: string = 1;\n' >>"$copy/ui/src/format.ts"
