@@ -340,7 +340,7 @@ seam its section names, and the owner is told the count.
 | B1c-1 | The shell, its D4 states, and the gallery with their components and its build test | L | B1b |
 | B1c-2 | The gallery: the v1.0 board's sections 2–5 and 7 | L | B1c-1 |
 | B1c-3 | The gallery: section 8's components kept by reference (the v0.3 board, D1.1b, D1.2, D1.3, D2.1, 05a/05b) | L | B1c-1 |
-| T1 | The macOS part `fast` back under budget: overlapping `play_resume` tests merged, steady slow modules moved to the part `sweeps`, a warning past 250 s | S | B0c |
+| T1 | The macOS part `fast` back under budget: overlapping `play_resume` and B5a's `serve` tests merged, steady slow modules moved to the part `sweeps`, a warning past 250 s | S | B0c, B5a |
 | B0c | Resume from a stop, a failure or a cancel (D-02), with its provenance in the record | L | B0b |
 | B5a | D-03: structured tool results on MCP and the engine API | M | B0d |
 | B0e | Engine wording and the seam: the rename, the attempt line, the loop's offline replay, a run needs only what it runs | M | B0c |
@@ -1289,9 +1289,9 @@ result ADR 0054 states, beside today's text.
 
 - [x] Done when: `serve::mcp_a_tool_result_carries_structured_content_by_result_1`,
   `serve::mcp_each_tool_lists_an_output_schema_from_its_descriptor`,
-  `serve_http::a_runs_result_is_result_1_with_outputs_measurements_and_verdict`,
-  `serve::no_structured_result_holds_a_path_or_key`,
-  `serve::a_client_reading_text_reads_what_it_read_before` pass; `docs/guides/serve.md`
+  `serve_http::a_runs_result_is_result_1_with_outputs_measurements_and_verdict`
+  pass (task T1 folded `serve::no_structured_result_holds_a_path_or_key` and
+  `serve::a_client_reading_text_reads_what_it_read_before` into the first); `docs/guides/serve.md`
   and `docs/guides/engine-api.md` show one result each.
 
 Rows: spec section 2, item 9 (D-03). Files likely touched: `crates/whizbang-serve/src/{tools,server}.rs`,

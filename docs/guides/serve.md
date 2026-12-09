@@ -54,8 +54,7 @@ address to fetch it at: the agent shares the store, and reads it by its identity
 ```
 
 The text block stays byte for byte as it was
-(`serve::a_client_reading_text_reads_what_it_read_before`,
-`serve::mcp_a_tool_result_carries_structured_content_by_result_1`, fast tier).
+(`serve::mcp_a_tool_result_carries_structured_content_by_result_1`, fast tier).
 
 With `[cache]` in the config, a check asked again unchanged is answered from the run that
 answered it first ([the config file](config.md)). The decisions behind the server are in

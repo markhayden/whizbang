@@ -655,8 +655,8 @@ fn an_upload_is_named_by_a_call_and_its_result_is_downloaded() {
 
 /// A run's structured result (ADR 0054; plan mU, task B5a): a fill's outputs, each with
 /// the path that serves it, what it measured, and its cost under the config's name for its
-/// backend; a check's verdict, with its reasons and findings. The same object is the run's
-/// `result` at `GET /v1/runs/<run id>`.
+/// backend. The same object is the run's `result` at `GET /v1/runs/<run id>`; a check's
+/// there names its recipe's action.
 #[test]
 fn a_runs_result_is_result_1_with_outputs_measurements_and_verdict() {
     let engined = Engined::start("sh-result-1", |_| {});
@@ -707,8 +707,10 @@ fn a_runs_result_is_result_1_with_outputs_measurements_and_verdict() {
     // The run route gives the same object.
     let polled = client.api("GET", &format!("/v1/runs/{run}"));
     assert_eq!(&polled.json()["result"], structured);
-    // A check the judge fails: its verdict, its reasons and what it found.
-    engined.kit().set("fail").unwrap();
+    // A check: the run route knows no call, and names the action the run's record names,
+    // the use case's recipe, which is a tool of its own too. Its verdict, reasons and
+    // findings are held over stdio
+    // (`serve::mcp_a_tool_result_carries_structured_content_by_result_1`).
     let images = json!([{"id": image, "role": "candidate"}]);
     let checked = client.call(
         json!(2),
@@ -716,21 +718,9 @@ fn a_runs_result_is_result_1_with_outputs_measurements_and_verdict() {
         json!({"use_case": "reality-checks", "images": images, "details": "none"}),
         None,
     );
-    let result = checked.result();
-    let verdict = &result["structuredContent"]["verdict"];
-    assert_eq!(verdict["decision"], "fail", "{}", checked.text());
-    assert!(
-        !verdict["reasons"].as_array().unwrap().is_empty(),
-        "{verdict}"
-    );
-    assert_eq!(verdict["findings"]["counts"][0]["disposition"], "violation");
-    // The run route knows no call: it names the action the run's record names, the use
-    // case's recipe, which is a tool of its own too; the rest is the same.
     let run = checked.header("whizbang-run").unwrap();
-    let mut polled = client.api("GET", &format!("/v1/runs/{run}")).json()["result"].clone();
-    assert_eq!(polled["action"], "reality-checks");
-    polled["action"] = json!("check");
-    assert_eq!(polled, result["structuredContent"]);
+    let polled = client.api("GET", &format!("/v1/runs/{run}")).json()["result"].clone();
+    assert_eq!(polled["action"], "reality-checks", "{}", checked.text());
 }
 
 /// The hourly collection (plan m6, task D1, item 5), on a clock of the test's: at its

@@ -1660,9 +1660,76 @@ fn mcp_a_tool_result_carries_structured_content_by_result_1() {
         "{findings}"
     );
     assert_eq!(findings["places"][0]["box"].as_array().unwrap().len(), 4);
+    // A run that found what it was given invalid (a point outside the picture), and a paid
+    // fill that failed, its backend keyed by the env file: the error's words are the
+    // text's, and it hands back nothing.
+    let outside = json!({"image": picture, "kind": "point", "query": "900,900"});
+    let invalid = called(&mut client, 4, "segment", outside);
+    assert_eq!(
+        invalid["structuredContent"]["outcome"], "invalid",
+        "{invalid}"
+    );
+    world.kit.set("fail-at-fill").unwrap();
+    let failed = called(
+        &mut client,
+        5,
+        "fill",
+        json!({"image": picture, "mask": mask}),
+    );
+    let structured = &failed["structuredContent"];
+    assert_eq!(structured["outcome"], "error", "{failed}");
+    assert_eq!(structured["outputs"], json!([]));
+    let message = structured["error"]["message"].as_str().unwrap();
+    assert!(
+        failed["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains(message),
+        "{failed}"
+    );
     assert!(client.close().is_empty());
-    // And none of the three holds a path or a key.
-    world.holds_no_path_or_key(&[segmented, filled, checked]);
+    // A client under 2024-11-05, on the same world: one text block of the same shape, and
+    // no structured result. That its words are unchanged is held by this file's
+    // older tests of the text.
+    world.kit.set("reset").unwrap();
+    let mut older = world.client("2024-11-05");
+    let point = json!({"image": picture, "kind": "point", "query": "8,8", "max_instances": 1});
+    let read = called(&mut older, 1, "segment", point);
+    assert!(older.close().is_empty());
+    for (result, keys) in [
+        (&segmented, &["content", "isError", "structuredContent"][..]),
+        (&read, &["content", "isError"][..]),
+    ] {
+        assert_eq!(result["content"].as_array().unwrap().len(), 1, "{result}");
+        assert_eq!(result["content"][0]["type"], "text");
+        let mut held: Vec<&str> = result
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        held.sort_unstable();
+        assert_eq!(held, keys);
+    }
+    let run = RunId::parse(&run_of(&read)).unwrap();
+    let said = whizbang_serve::Door::said(
+        world.door.as_ref(),
+        "segment",
+        &run,
+        &ended(&world.executor, &run),
+    );
+    let lines: Vec<String> = said.text.split('\n').map(whizbang_serve::escaped).collect();
+    let text = read["content"][0]["text"].as_str().unwrap();
+    assert_eq!(text, lines.join("\n"));
+    let mut shape = text.lines();
+    assert_eq!(
+        shape.next(),
+        Some(format!("run {} completed", run.as_str()).as_str())
+    );
+    assert!(shape.next().unwrap().starts_with("mask sha256:"), "{text}");
+    assert_eq!(shape.next(), None, "{text}");
+    // And none of the five holds a path or a key.
+    world.holds_no_path_or_key(&[segmented, filled, checked, invalid, failed]);
 }
 
 #[test]
@@ -1736,64 +1803,27 @@ fn mcp_each_tool_lists_an_output_schema_from_its_descriptor() {
     assert!(older.close().is_empty());
 }
 
-#[test]
-fn no_structured_result_holds_a_path_or_key() {
-    let world = Kitted::new("serve-no-path");
-    let picture = world.picture(30);
-    let mut client = world.client("2025-06-18");
-    let point = json!({"image": picture, "kind": "point", "query": "8,8", "max_instances": 1});
-    // A run that completed, one that found what it was given invalid (a point outside the
-    // picture), and a paid fill that failed, its backend keyed by the env file. A run a
-    // judge checked is held to the same in the test above.
-    let mut results = vec![called(&mut client, 1, "segment", point)];
-    let text = results[0]["content"][0]["text"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let mask = text
-        .lines()
-        .find_map(|line| line.strip_prefix("mask "))
-        .unwrap();
-    let outside = json!({"image": picture, "kind": "point", "query": "900,900"});
-    results.push(called(&mut client, 2, "segment", outside));
-    world.kit.set("fail-at-fill").unwrap();
-    results.push(called(
-        &mut client,
-        3,
-        "fill",
-        json!({"image": picture, "mask": mask}),
-    ));
-    assert!(client.close().is_empty());
-    let outcomes: Vec<&str> = (results.iter())
-        .map(|result| result["structuredContent"]["outcome"].as_str().unwrap())
-        .collect();
-    assert_eq!(outcomes, ["completed", "invalid", "error"]);
-    // The error's words are the text's, and it hands back nothing.
-    let failed = &results[2];
-    let structured = &failed["structuredContent"];
-    assert_eq!(structured["outputs"], json!([]));
-    let message = structured["error"]["message"].as_str().unwrap();
-    assert!(
-        failed["content"][0]["text"]
-            .as_str()
-            .unwrap()
-            .contains(message),
-        "{failed}"
-    );
-    world.holds_no_path_or_key(&results);
-}
-
 impl Kitted {
     /// Holds the structured result of each of these results to no path and no key: not the
     /// store's, the scratch folder's, the config's or the env file's, nor the key or its
     /// variable's name.
     fn holds_no_path_or_key(&self, results: &[Json]) {
         let world = self;
-        let places = [
+        // The home folder and the platform's models directory, anywhere in a string.
+        let home = std::env::var_os("HOME");
+        let models = whizbang::wiring::platform_models_dir(
+            cfg!(target_os = "macos"),
+            home.as_deref(),
+            std::env::var_os("XDG_DATA_HOME").as_deref(),
+        );
+        let mut places = vec![
             world.dir.path().to_string_lossy().into_owned(),
             world.root.to_string_lossy().into_owned(),
             std::env::temp_dir().to_string_lossy().into_owned(),
         ];
+        places.extend(home.map(|home| home.to_string_lossy().into_owned()));
+        places.extend(models.map(|dir| dir.to_string_lossy().into_owned()));
+        places.retain(|place| place.len() > 1);
         for result in results {
             let structured = &result["structuredContent"];
             assert_eq!(structured["format"], "result/1", "{result}");
@@ -1831,51 +1861,4 @@ fn strings<'a>(value: &'a Json, into: &mut Vec<&'a str>) {
         }),
         _ => {}
     }
-}
-
-#[test]
-fn a_client_reading_text_reads_what_it_read_before() {
-    let world = Kitted::new("serve-text");
-    let picture = world.picture(60);
-    let point = json!({"image": picture, "kind": "point", "query": "8,8", "max_instances": 1});
-    let mut texts = Vec::new();
-    for (at, revision) in ["2025-06-18", "2024-11-05"].into_iter().enumerate() {
-        let mut client = world.client(revision);
-        let result = called(&mut client, at as i64 + 1, "segment", point.clone());
-        assert!(client.close().is_empty());
-        // One text block, as before; the structured result only under 2025-06-18.
-        assert_eq!(result["content"].as_array().unwrap().len(), 1, "{result}");
-        assert_eq!(result["content"][0]["type"], "text");
-        let mut keys: Vec<&str> = result
-            .as_object()
-            .unwrap()
-            .keys()
-            .map(String::as_str)
-            .collect();
-        keys.sort_unstable();
-        match revision {
-            "2025-06-18" => assert_eq!(keys, ["content", "isError", "structuredContent"]),
-            _ => assert_eq!(keys, ["content", "isError"]),
-        }
-        // The text is what the door says of the run, its lines escaped, as before.
-        let run = RunId::parse(&run_of(&result)).unwrap();
-        let said = whizbang_serve::Door::said(
-            world.door.as_ref(),
-            "segment",
-            &run,
-            &ended(&world.executor, &run),
-        );
-        let lines: Vec<String> = said.text.split('\n').map(whizbang_serve::escaped).collect();
-        let text = result["content"][0]["text"].as_str().unwrap();
-        assert_eq!(text, lines.join("\n"));
-        let mut shape = text.lines();
-        assert_eq!(
-            shape.next(),
-            Some(format!("run {} completed", run.as_str()).as_str())
-        );
-        assert!(shape.next().unwrap().starts_with("mask sha256:"), "{text}");
-        assert_eq!(shape.next(), None, "{text}");
-        texts.push(text.replace(run.as_str(), "<run>"));
-    }
-    assert!(texts.windows(2).all(|two| two[0] == two[1]), "{texts:?}");
 }
