@@ -307,10 +307,15 @@ export function KeptSections() {
             <Tabs label="Result" current="result" tabs={[{ id: "result", label: "Result" }, { id: "steps", label: "Steps" }, { id: "attempts", label: "Attempts", count: 3 }]} />
             <div class="gallery__row">
               <IconButton label="Download" framed>
-                ↓
+                <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                  <path d="M7 2 V9 M4 6.5 L7 9.5 L10 6.5 M2.5 12 H11.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
               </IconButton>
               <IconButton label="Copy" framed>
-                ⧉
+                <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                  <rect x="4.5" y="4.5" width="7.5" height="7.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4" />
+                  <path d="M2 9.5 V3 A1 1 0 0 1 3 2 H9.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+                </svg>
               </IconButton>
               <IconButton label="Close">✕</IconButton>
               <IconButton label="More">⋯</IconButton>
