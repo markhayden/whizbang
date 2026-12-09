@@ -35,6 +35,12 @@ left after the boxes. **Output:** one mask on the masks' binding, whose source i
 instance and location they name, and whose origin names `select`, its version, the
 boxes, the use case and every mask.
 
+**What it measures** (plan mU, task B0f): `masks_given`, the masks the call gave;
+`masks_kept`, those it took into the union (each holding `at`, or every one); and `core_px`,
+the selection's pixels after the boxes. They are the run's measurements and its report
+`select.json`, in the form every tool's report states them, which the playground's record
+reads; its progress line says how many were kept of how many given.
+
 **The rule.** A pixel is in the core when any mask's core holds it, unless its centre is
 inside a box: at or right of the left edge and left of the right one, at or under the top
 edge and above the bottom one.
@@ -151,4 +157,5 @@ this one does.
 
 **History.** Plan 2A, task R2: ported from rascal's `select.rs` at the pinned commit, with a
 mask for each instance and boxes in pixels. Plan 1D, task Q1: `at`. Plan m3, task D1: this
-record. Plan mE, task L2: one mask at a time.
+record. Plan mE, task L2: one mask at a time. Plan mU, task B0f: its measurements and its
+report `select.json`; a replay of a run made before reports that diagnostic as a difference.

@@ -61,6 +61,11 @@ pixels on its longer side is enlarged by a whole factor. It is a diagnostic, not
 judge is shown it and `details` hands it to no one. The playground shows it under **Evidence**
 (`docs/guides/playground.md`).
 
+**The two edge maps.** Beside it, each run keeps each image's edge map alone, in grey against
+its own 99th percentile and enlarged as the picture is: `edge_similarity-frame-edges.png`
+and `edge_similarity-against-edges.png` (plan mU, task B0f). They are diagnostics too, not
+outputs (carry-over, O1-24).
+
 **The method.** Squint's (`crates/squint-tools/src/builtin/compare.rs`, unchanged in its
 arithmetic and order): both images brought to the first's grid at a working size of at most
 768 pixels on the longer side, their Rec. 601 luminance blurred by a 3 by 3 box; each pixel's
@@ -214,3 +219,6 @@ alone is still the default of `--details first`.
   numbers are unchanged, and so is its version, which keys the decision cache: a decision
   kept before stays valid. A replay of a run made before reports one difference, the new
   diagnostic `diagnostics/edge_similarity-evidence.png`, which the original has nothing of.
+- 2026-12-09, plan mU task B0f: keeps each image's edge map alone, as two more diagnostics.
+  Its numbers and its version are unchanged; a replay of a run made before reports the two
+  new diagnostics as differences.

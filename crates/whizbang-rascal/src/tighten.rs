@@ -30,7 +30,7 @@ use std::sync::Arc;
 use whizbang_core::artifact::{ArtifactType, Location, Mask, Origin, Shape, Source, Step, UseCase};
 use whizbang_core::contract::{
     Action, ActionDescriptor, Argument, Context, Failure, InputPort, Kind, OutputPort, PortRef,
-    PreparedCall, Produced, RegistrationError, Registry, Value, ValueType,
+    PreparedCall, Produced, RegistrationError, Registry, ResultKind, Value, ValueType,
 };
 use whizbang_core::identity::Point;
 
@@ -42,6 +42,24 @@ pub const NAME: &str = "tighten";
 
 /// The action's version, which a mask it made records in its origin.
 pub const VERSION: &str = "1.0.0";
+
+/// The report every run that made its mask writes (plan mU, task B0f, item 2): what
+/// [`report`] measures, in the form every tool's report states it.
+pub const REPORT: &str = "tighten.json";
+
+/// What [`REPORT`] holds, and what the run hands back as its measurements: the pixels of
+/// the stroke as drawn, at its radius; the pixels of the tightened mask's core; and how
+/// many samples of the path were read, and how many of them tightened.
+pub fn report(stroke_area_px: u64, mask_area_px: u64, made: &Tightened) -> serde_json::Value {
+    serde_json::json!({
+        "measurements": [
+            {"name": "stroke_area_px", "value": stroke_area_px, "unit": "px"},
+            {"name": "mask_area_px", "value": mask_area_px, "unit": "px"},
+            {"name": "samples", "value": made.extents.len(), "unit": "samples"},
+            {"name": "samples_tightened", "value": made.tightened(), "unit": "samples"},
+        ],
+    })
+}
 
 /// The constant sets a call may name.
 pub const SETS: [&str; 1] = [TIGHTEN_V1.0];
@@ -659,6 +677,7 @@ impl Tighten {
                 )
                 .on(PortRef::input("image")),
             )
+            .results(ResultKind::Measurements)
             .concurrent(true);
         match draft.build() {
             Ok(descriptor) => Tighten { descriptor },
@@ -805,7 +824,18 @@ impl Action for Tighten {
             operation::set(&made.core),
             made.radius
         ));
+        // The stroke as drawn, at its own radius, against the mask it tightened to.
+        let drawn =
+            crate::rasterize::location_core(location.shape(), picture.width(), picture.height());
+        let stroke_area_px = drawn.as_deref().map_or(0, operation::set);
+        let measured = report(stroke_area_px, operation::set(&made.core), &made);
+        (context
+            .diagnostics()
+            .write(REPORT, measured.to_string().as_bytes()))
+        .map_err(|why| Failure::error("diagnostic", &why))?;
         let mask = mask_of(&location, made.core, step)?;
-        Ok(Produced::nothing().with("mask", mask))
+        Ok(Produced::nothing()
+            .with("mask", mask)
+            .with_measurements(measured))
     }
 }
