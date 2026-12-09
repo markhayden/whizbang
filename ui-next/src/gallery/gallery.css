@@ -1,0 +1,20 @@
+/* The gallery (plan mU, task B1c, item 3), laid out as the Components page. */
+.gallery { display: flex; flex-direction: column; gap: 40px; padding: 40px 56px 64px; }
+.gallery__head { display: flex; align-items: flex-end; justify-content: space-between; padding-bottom: 24px; border-bottom: 1px solid var(--color-line); }
+.gallery__title { margin: 0 0 8px; color: var(--color-ink); font: 800 var(--text-3xl)/40px var(--font-display); letter-spacing: var(--tracking-tight); }
+.gallery__lead { width: 820px; margin: 0; color: var(--color-ink-2); font-size: var(--text-lg); line-height: 22px; }
+.gallery__version { color: var(--color-muted); font: var(--text-sm)/16px var(--font-mono); }
+.gallery__section { display: flex; flex-direction: column; gap: 14px; }
+.gallery__caption { margin: 0; color: var(--color-muted); font: var(--font-weight-regular) var(--text-xs)/14px var(--font-mono); letter-spacing: var(--tracking-caps); }
+.gallery__row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.gallery__row--top { align-items: flex-start; flex-wrap: nowrap; }
+.gallery__stack { display: flex; flex-direction: column; gap: 14px; }
+.gallery__frame { border-radius: var(--radius-md); box-shadow: 0 0 0 1px var(--color-line); overflow: clip; }
+.gallery__frame--page { overflow: visible; }
+.gallery__label { display: inline-flex; align-items: center; gap: 6px; color: var(--color-ink); font-size: var(--text-sm); font-weight: 600; }
+.gallery__label--tall { min-height: 160px; align-items: flex-start; margin-left: 120px; }
+.gallery__panel { display: flex; flex-direction: column; gap: 12px; padding: 24px; }
+.gallery__panel-title { margin: 0; color: var(--color-ink); font: 800 var(--text-2xl)/30px var(--font-display); letter-spacing: var(--tracking-tight); }
+.gallery__panel-line { margin: 0; color: var(--color-ink-2); font-size: var(--text-md); }
+.gallery__canvas { height: 100%; }
+.gallery__rail-title { color: var(--color-ink-2); }

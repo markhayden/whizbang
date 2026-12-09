@@ -1,21 +1,20 @@
-/* The skeleton's frame (plan mU, task B1b): a top bar with the wordmark and the host's state,
-   and a line that says what is wrong when the page cannot reach the host. B1c replaces it
-   with the shell of the design. */
-.skeleton__bar {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-4);
-  height: 48px;
-  padding: 0 var(--spacing-4);
-  background: var(--color-panel);
-  border-bottom: 1px solid var(--color-line);
-}
-.skeleton__wordmark { font-family: "Roboto Slab", serif; font-weight: var(--font-weight-bold); font-size: var(--text-xl); }
-.skeleton__state { margin-left: auto; font-size: var(--text-sm); color: var(--color-muted); }
-.skeleton__refused {
-  margin: var(--spacing-6) var(--spacing-4);
-  padding: var(--spacing-3) var(--spacing-4);
-  border-radius: var(--radius-md);
-  background: var(--color-lacquer-soft);
-  color: var(--color-ink);
-}
+/* The shell (plan mU, task B1c, item 1): the top bar over the page, in one column or three;
+   1280 px at the least, under which the page scrolls sideways (spec decision 10). */
+.shell { display: flex; flex-direction: column; min-width: 1280px; height: 100%; }
+.shell__body { display: flex; flex: 1 1 auto; min-height: 0; }
+.shell--offline .shell__body { opacity: var(--opacity-muted); }
+.shell__page { flex: 1 1 auto; min-width: 0; overflow: auto; }
+
+.columns { display: flex; flex: 1 1 auto; min-width: 0; }
+.columns__main { flex: 1 1 0; min-width: 0; overflow: auto; background: var(--color-canvas); }
+.columns__panel, .columns__rail { position: relative; flex-shrink: 0; box-sizing: border-box; background: var(--color-panel); }
+.columns__panel--left, .columns__rail--left { border-right: 1px solid var(--color-line); }
+.columns__panel--right, .columns__rail--right { border-left: 1px solid var(--color-line); }
+.columns__content { height: 100%; overflow: auto; }
+.columns__edge { position: absolute; top: 0; bottom: 0; width: 7px; cursor: col-resize; }
+.columns__edge--left { right: -4px; }
+.columns__edge--right { left: -4px; }
+.columns__edge:hover, .columns__edge:focus-visible { background: var(--color-brass); background-clip: content-box; padding: 0 2px; box-sizing: border-box; }
+.columns__open { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; height: 100%; padding: 14px 0 16px; border: 0; background: transparent; color: var(--color-ink-2); font: 600 var(--text-sm)/16px var(--font-sans); cursor: pointer; }
+.columns__rail--left .columns__open > * { writing-mode: vertical-rl; rotate: 180deg; }
+.columns__rail--right .columns__open > * { writing-mode: vertical-rl; }

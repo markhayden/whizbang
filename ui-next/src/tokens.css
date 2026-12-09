@@ -1,5 +1,6 @@
-/* Written by scripts/tokens.mjs from tokens/paper.json, the tokens of the design file: do
-   not edit; change the export and run it again. Dark under :root, light kept below. */
+/* Written by scripts/tokens.mjs from tokens/paper.json, the tokens of the design file, and
+   tokens/derived.json, its colours at an alpha: do not edit; change them and run it again.
+   Dark under :root, light kept below. */
 :root {
   color-scheme: dark;
   --color-panel: #131518;
@@ -21,6 +22,11 @@
   --color-copper: #FF8636;
   --color-volt: #33D1FF;
   --color-unsure: #9F8CFF;
+  --color-pass-wash: #34D77E29;
+  --color-volt-wash: #33D1FF24;
+  --color-unsure-wash: #9F8CFF29;
+  --color-edge: #F5F7F90F;
+  --color-brass-edge: #FFC51F59;
   --font-sans: "Inter";
   --font-mono: "Geist Mono";
   --font-display: "Bricolage Grotesque";
@@ -73,4 +79,9 @@
   --color-copper: #FF6A13;
   --color-volt: #00A9E0;
   --color-unsure: #7B5CFF;
+  --color-pass-wash: #12A15029;
+  --color-volt-wash: #00A9E024;
+  --color-unsure-wash: #7B5CFF29;
+  --color-edge: #0E10140F;
+  --color-brass-edge: #FFB80059;
 }

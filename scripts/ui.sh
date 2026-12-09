@@ -35,9 +35,10 @@
 # - crates/whizbang-serve/src/play/assets.rs does not list exactly the files of ui/dist/.
 #
 # `check next`: the type check; src/tokens.css against what ui-next/scripts/tokens.mjs
-# writes from ui-next/tokens/paper.json; the unit tests, which fail past 20 seconds (the
-# plan's allocation for the new tree's unit tests together); and the production build into
-# a scratch folder.
+# writes from ui-next/tokens/paper.json; the production build into a scratch folder; and the
+# unit tests, which fail past 20 seconds (the plan's allocation for the new tree's unit tests
+# together) and are told that folder (WHIZBANG_UI_NEXT_DIST), so a test can hold the
+# production build to holding no gallery (plan mU, task B1c, item 3).
 #
 # Each tree's unit tests leave their seconds, the whole run of them as the clock saw it, and
 # their results in target/ui/ or target/ui-next/ (unit-seconds, unit-junit.xml), and the
@@ -186,10 +187,11 @@ check_next() {
   (cd ui-next && node_modules/.bin/tsc --noEmit) || die "the type check of ui-next/ failed"
   (cd ui-next && node scripts/tokens.mjs --check) ||
     die "ui-next/src/tokens.css is not what ui-next/scripts/tokens.mjs writes from ui-next/tokens/paper.json: run node scripts/tokens.mjs in ui-next/ and commit the result"
+  (cd ui-next && node_modules/.bin/vite build --logLevel warn --outDir "$tmp/next-dist" --emptyOutDir) || die "the build of ui-next/ failed"
   mkdir -p target/ui-next
   local started seconds
   started=$(now)
-  (cd ui-next && "$OLDPWD/scripts/thread-guard.sh" node_modules/.bin/vitest run --reporter=default --reporter=junit --outputFile.junit=../target/ui-next/unit-junit.xml) ||
+  (cd ui-next && WHIZBANG_UI_NEXT_DIST="$tmp/next-dist" "$OLDPWD/scripts/thread-guard.sh" node_modules/.bin/vitest run --reporter=default --reporter=junit --outputFile.junit=../target/ui-next/unit-junit.xml) ||
     die "a unit test of ui-next/ failed"
   seconds=$(awk -v a="$started" -v b="$(now)" 'BEGIN { printf "%.3f\n", (b - a) / 1000 }')
   printf '%s\n' "$seconds" >target/ui-next/unit-seconds
@@ -197,8 +199,7 @@ check_next() {
   if awk -v t="$seconds" -v l="$next_limit" 'BEGIN { exit !(t + 0 > l + 0) }'; then
     die "the unit tests of ui-next/ took ${seconds}s, over their ${next_limit}s (plan mU, Test time by task): review coverage first"
   fi
-  (cd ui-next && node_modules/.bin/vite build --logLevel warn --outDir "$tmp/next-dist" --emptyOutDir) || die "the build of ui-next/ failed"
-  echo "ui: the type check, the tokens and the unit tests of ui-next/ pass, and it builds"
+  echo "ui: the type check and the tokens of ui-next/ pass, it builds, and its unit tests pass"
 }
 
 for tree in $trees; do

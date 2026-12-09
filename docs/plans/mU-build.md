@@ -245,7 +245,7 @@ shard. A change to any of them is the owner's ("Open questions").
   1)`, `e2e (macos-15, shard 2)` and the two Ubuntu shards; past 220 s of the run, or 110 of
   a shard, it reviews coverage first (cases that share a setup merged, one store per file)
   and asks the owner only with the numbers.
-- **Viewports.** Every case runs at 1440 × 900, but the layout cases B1c names at 1280 and
+- **Viewports.** Every case runs at 1440 × 900, but the layout cases B1c-1 names at 1280 and
   1920. Screenshots: fonts bundled, animations off, one viewport a case.
 
 **Test time by task.** New seconds each task may add, measured on the hosted macOS runner
@@ -266,7 +266,9 @@ old case plus 20 %. A task over its line reviews coverage before it merges.
 | H2 | 1 | — | — | — |
 | B5a | 1 | — | — | — |
 | B1b | — | 3 | 0 (replacements only) | — |
-| B1c | — | 3 | 4 (layout at three widths) | 6 |
+| B1c-1 | — | 1.5 | 4 (layout at three widths) | 2 |
+| B1c-2 | — | 1 | 0 | 2 |
+| B1c-3 | — | 0.5 | 0 | 2 |
 | B2a | — | 2 | 2 (form cases) | 3 |
 | B2b | — | 2 | 2 | 3 |
 | B3 | — | 2 | 6 (continue ×2, egress stop) | 3 |
@@ -328,19 +330,21 @@ seam its section names, and the owner is told the count.
 | B0a | Preparation reads the dispatch policy, with the classes a call sends | M | B1a |
 | B1b | `ui-next/` skeleton: Vite, tokens, glossary, carried modules, wrappers, CI, the security cases | L | B1a |
 | B0b | The egress approve and revoke route, with a serialized config writer | L | B0a |
-| B1c | The shell and the gallery of every v1.0 component | L | B1b |
+| B1c-1 | The shell, its D4 states, and the gallery with their components and its build test | L | B1b |
+| B1c-2 | The gallery: the v1.0 board's sections 2–5 and 7 | L | B1c-1 |
+| B1c-3 | The gallery: section 8's components kept by reference (the v0.3 board, D1.1b, D1.2, D1.3, D2.1, 05a/05b) | L | B1c-1 |
 | B0c | Resume from a stop, a failure or a cancel (D-02), with its provenance in the record | L | B0b |
 | B5a | D-03: structured tool results on MCP and the engine API | M | B0d |
 | B0e | Engine wording and the seam: the rename, the attempt line, the loop's offline replay, a run needs only what it runs | M | B0c |
 | B0f | What the answers quote: labels' unknown names, select's and tighten's counts, mask areas, the two edge maps, download bytes | M | B0e |
 | H1 | The artifact data routes: BandProfile, Series, Plan, the mask's three planes | M | B0f |
 | H2 | Pictures with their projection, and a mask imported onto a stored picture | M | H1 |
-| B2a | The task form: fields, a picture by upload, readiness, cost, drafts | L | B1c, B0a |
-| B6 | Home, kit pages and search | L | B1c |
-| B8 | Models and where pictures go | L | B1c, B2a, B0b, B0f |
-| B2b | Picking inputs: places, the library, bindings, lists, 360°, carry's crop | L | B2a, H1, H2 |
-| B3 | The run page: live states, stop, reconnect, resume, Use it › In whizbang; the first full runs | L | B2b, B0c |
-| B4a | Results I: the viewer, the mask view, places, masks, finding, painting | L | B3, H1 |
+| B2a | The task form: fields, a picture by upload, readiness, cost, drafts | L | B1c-2, B0a |
+| B6 | Home, kit pages and search | L | B1c-2 |
+| B8 | Models and where pictures go | L | B1c-2, B2a, B0b, B0f |
+| B2b | Picking inputs: places, the library, bindings, lists, 360°, carry's crop | L | B2a, H1, H2, B1c-3 |
+| B3 | The run page: live states, stop, reconnect, resume, Use it › In whizbang; the first full runs | L | B2b, B0c, B1c-3 |
+| B4a | Results I: the viewer, the mask view, places, masks, finding, painting | L | B3, H1, B1c-3 |
 | B5b | D-05 and "Use it › In your app" | M | B3, B5a |
 | B4b | Results II: measuring, seam bands, geometry and views, checking, the loop | L | B4a, B0e |
 | B7 | History and Report, with export | L | B4b |
@@ -358,10 +362,10 @@ own files:
 - **ADRs.** A task that adds routes writes its rows into a file of its own under
   `docs/adr/0041/` (`0041/<task>.md`), which ADR 0041's table includes by a line B1a adds
   ("Routes added by milestone U"); S folds them into the ADR. ADR 0043 is changed by B1a,
-  then B1b, then S, never two at once.
+  then B1b, then B1c-1, then S, never two at once.
 - **Retirements**, `scripts/e2e-retired/<task>.tsv`, one file a task.
 - **The new tree's pages register themselves**: `ui-next/src/pages/*/route.ts`, gathered by
-  `import.meta.glob` (B1c), so no task edits a shared list of routes. Each task owns its
+  `import.meta.glob` (B1c-1), so no task edits a shared list of routes. Each task owns its
   page folders, its `ui-next/src/api/<name>.ts` and its spec files; each spec file named
   in this plan is made and owned by one task, and a later task always adds a file of its
   own (as `send-bundle.spec.ts`, `not-connected.spec.ts`, `security-upload.spec.ts`),
@@ -374,7 +378,8 @@ tasks whose files it does not touch.
 
 1. **B1a** and **B0d** (the switch's Rust and scripts; documents only).
 2. **B0a** and **B1b** (core and the prepare route; `ui-next/` and the UI wrappers).
-3. **B0b** and **B1c** (config, egress routes and the fixture host; `ui-next/` only).
+3. **B0b** and **B1c-1** (config, egress routes and the fixture host; `ui-next/` only); then
+   **B1c-2** and **B1c-3**, beside the waves after it (`ui-next/src/components/` and the gallery).
 4. **B0c** and **B5a** (runner, record and result; the MCP and engine API servers). B5a
    could start after B0d; it waits for this wave so that it never shares a wave with
    B0a's or B0b's changes to `whizbang/src/`.
@@ -996,6 +1001,10 @@ Files likely touched: `ui-next/**`, `scripts/{ui,e2e,timing,third-party-licences
 
 ## B1c. The shell and the gallery (large)
 
+**Split (2026-12-08):** at the seam of the Components page: B1c-1 the shell, its D4 states
+and their gallery (measured +2,553 / −86 lines; the whole task about 6,000), B1c-2 the v1.0
+board's sections 2–5 and 7, B1c-3 its section 8, kept by reference.
+
 **Goal.** The page frame every screen sits in, and every v1.0 component in every state on
 the gallery page (`#/components`, in the gallery build only), laid out as the Components
 page.
@@ -1028,6 +1037,16 @@ after a paid run retires in B3, which runs one.) Unit groups: shell · the keys;
 shell (all but Quit); navigation · kitTone; components/navigation (top bar, breadcrumb,
 kit switcher), components/inputs and status (gallery states), components/pictures (gallery
 states). O1-08, O1-78.
+Of these, B1c-1 retired (`b1c.tsv`) home · request without the token, shell · the keys and
+navigation · kitTone. The rest of `owners.tsv`'s `b1c` rows go thus, each in a file of its own
+task (`b1c-2.tsv`, `b1c-3.tsv`), which renames its rows' owner from `b1c` in `owners.tsv`
+and adds its name to `scripts/tests/test-e2e.sh`'s list of tasks: B1c-2 retires status ·
+Tag, StatusBar, VerdictCard, ProgressBar/SpendMeter/AllowanceBar/CostTable and PlanBlock, and
+pictures · HistoryRow and ModelRow; B1c-3 retires status · StepList and navigation ·
+Breadcrumb, KitSwitcher and TopBar/Wordmark/BrandArt. A row `owners.tsv` gives to `b1c` and a
+later task retires in the later one, naming both replacements: app · the shell in B9b,
+inputs in B2b, pictures · Canvas and Compare in B4a, navigation · SendToMenu and
+SentFromBanner in B6.
 Frames: C1.0, the top bar of every frame, D4 (all seven states).
 Files likely touched: `ui-next/src/{shell,components,gallery}/**`, `ui-next/src/pages/route-registry.ts`,
 `ui-next/e2e/{shell,not-connected,gallery}.spec.ts`, `scripts/e2e-retired/b1c.tsv`.
@@ -1500,7 +1519,7 @@ opened or closed, appendix C's five "—" rows closed with a line each (O1-20, 2
 - Every state of `main` between tasks passes `just check` and `just e2e`; the old tree
   ships until S and keeps working.
 - **Rollback checkpoints.** Tags by the orchestrator on the merge that completes each slice:
-  `mU-b0` (B0a–B0f, H1 and H2), `mU-b1` (B1c), `mU-b2` (B2b), `mU-b3`, `mU-b4` (B4b), `mU-b5`
+  `mU-b0` (B0a–B0f, H1 and H2), `mU-b1` (B1c-3, with B1c-1 and B1c-2 landed), `mU-b2` (B2b), `mU-b3`, `mU-b4` (B4b), `mU-b5`
   (B5b), `mU-b6`, `mU-b7`, `mU-b8`, `mU-b9` (B9a and B9b), and `mU` on S. A pushed tag is
   never moved.
 - **If a task shows a decision here is wrong,** this file is changed first, in its own pull

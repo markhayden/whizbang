@@ -12,6 +12,8 @@ interface Token {
 }
 
 const exported = JSON.parse(file("tokens/paper.json")) as { tokens: Token[] };
+/** The colours the frames draw as a token at an alpha of their own (plan mU, task B1c). */
+const derived = JSON.parse(file("tokens/derived.json")) as { derived: Array<{ name: string; from: string; alpha: string }> };
 const tokens = source("tokens.css");
 
 /**
@@ -53,10 +55,20 @@ describe("tokens", () => {
     expect(dark.get("--font-sans")).toBe('"Inter"');
   });
 
-  it("holds no colour of its own: every colour of tokens.css is one of the export", () => {
+  it("holds no colour of its own: every colour of tokens.css is one of the export, or one of them at a derived alpha", () => {
     const values = new Set(colours.map((token) => token.value));
-    for (const set of [dark, light]) {
-      for (const [name, value] of set) if (name.startsWith("--color-")) expect(values.has(value), `${name}: ${value}`).toBe(true);
+    const atAlpha = new Map(derived.derived.map((token) => [token.name, token]));
+    expect(atAlpha.size).toBe(5);
+    for (const [set, suffix] of [
+      [dark, "-dark"],
+      [light, ""],
+    ] as const) {
+      for (const [name, value] of set) {
+        if (!name.startsWith("--color-")) continue;
+        const one = atAlpha.get(name);
+        if (!one) expect(values.has(value), `${name}: ${value}`).toBe(true);
+        else expect(value, name).toBe(`${exported.tokens.find((token) => token.name === `${one.from}${suffix}`)?.value}${one.alpha}`);
+      }
     }
     expect([...light.keys()].filter((name) => name.startsWith("--color-")).sort()).toEqual([...dark.keys()].filter((name) => name.startsWith("--color-")).sort());
   });
@@ -68,7 +80,7 @@ describe("tokens", () => {
   });
 
   it("fails on a colour written anywhere but the tokens", () => {
-    expect(Object.keys(SOURCES).length).toBeGreaterThan(5);
+    expect(Object.keys(SOURCES).length).toBeGreaterThan(25);
     const offending: string[] = [];
     for (const [path, text] of Object.entries(SOURCES)) {
       text.split("\n").forEach((line, index) => {

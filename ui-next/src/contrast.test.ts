@@ -1,7 +1,7 @@
 // Each text and ground of the design, in both themes, held to 4.5 to 1 for text under 18 px
 // (WCAG 2.2, 1.4.3). Carried from ui/src/contrast.test.ts (plan mU, task B1b), on the
-// design file's tokens alone: the old tree's own derived tokens (washes, tints, scrims) are
-// not tokens of the design, so they are not here. Text of a disabled control is exempt, as
+// design file's tokens and the colours derived from them at an alpha (tokens/derived.json,
+// task B1c): a ground written `wash/under` is the wash laid over the opaque ground under it. Text of a disabled control is exempt, as
 // WCAG exempts it, and so is `--color-faint`, which is used for nothing else.
 import { describe, expect, it } from "vitest";
 import { block, source, sources } from "./test/files";
@@ -64,6 +64,13 @@ const PAIRS: Array<[string, string, string]> = [
   ["volt", "raised", "live progress in a field"],
   ["copper", "panel", "Rascal's colour"],
   ["unsure", "panel", "not sure"],
+  ["pass", "pass-wash/panel", "a green badge: done, held, approved"],
+  ["volt", "volt-wash/panel", "MEASURED"],
+  ["unsure", "unsure-wash/panel", "NOT SURE"],
+  ["brass", "brass-soft", "NOT CHECKED"],
+  ["muted", "hover/panel", "CANCELLED, DRAFT"],
+  ["lacquer", "lacquer-soft/panel", "FAILED, ERROR"],
+  ["panel", "ink-2", "an open info mark"],
 ];
 
 /**
@@ -83,15 +90,25 @@ const LIGHT_SHORTFALLS: string[] = [
   "volt on raised (live progress in a field): 2.59",
   "copper on panel (Rascal's colour): 2.87",
   "unsure on panel (not sure): 4.36",
+  "pass on pass-wash/panel (a green badge: done, held, approved): 2.81",
+  "volt on volt-wash/panel (MEASURED): 2.35",
+  "unsure on unsure-wash/panel (NOT SURE): 3.55",
+  "brass on brass-soft (NOT CHECKED): 1.56",
+  "muted on hover/panel (CANCELLED, DRAFT): 4.37",
+  "lacquer on lacquer-soft/panel (FAILED, ERROR): 3.84",
 ];
 
 function shortfalls(theme: Map<string, string>): string[] {
   const found: string[] = [];
   for (const [text, ground, where] of PAIRS) {
-    const value = (name: string) => {
+    const token = (name: string) => {
       const hex = theme.get(`--color-${name}`);
       if (!hex) throw new Error(`no token --color-${name}`);
       return parse(hex);
+    };
+    const value = (name: string) => {
+      const [top, under] = name.split("/") as [string, string | undefined];
+      return under ? over(token(top), token(under)) : token(top);
     };
     const r = ratio(value(text), value(ground));
     if (r < 4.5) found.push(`${text} on ${ground} (${where}): ${r.toFixed(2)}`);
@@ -114,7 +131,7 @@ describe("contrast", () => {
     const covered = new Set(PAIRS.map(([text]) => text));
     const missing = [...used].filter((name) => !covered.has(name) && !EXEMPT.has(name)).sort();
     expect(missing).toEqual([]);
-    expect(used.size).toBeGreaterThan(0);
+    expect(used.size).toBeGreaterThan(10);
   });
 
   it("reads text colours and not border colours", () => {
@@ -125,6 +142,7 @@ describe("contrast", () => {
     expect(ratio(parse("#000000"), parse("#FFFFFF"))).toBeCloseTo(21, 5);
     expect(ratio(parse("#777777"), parse("#FFFFFF"))).toBeCloseTo(4.48, 2);
     expect(over(parse("#FFFFFF80"), parse("#000000"))[0]).toBeCloseTo(128, 0);
+    expect(over(parse("#34D77E29"), parse("#131518"))[3]).toBe(1);
   });
 
   it("holds every pair of the dark theme, the one the page shows, to 4.5 to 1", () => {
