@@ -40,7 +40,8 @@ fn state_word(state: &RunState, stopping: bool) -> &'static str {
 }
 
 /// A run's state as the run routes say it: its id and state, and once it has ended its
-/// outcome, its outputs' identities, and its record when the store holds one.
+/// outcome, its outputs' identities, and its record and structured result (ADR 0054)
+/// when the store holds them.
 fn said(shared: &Shared, run: &RunId, state: &RunState) -> Json {
     let mut said = json!({
         "run": run.as_str(),
@@ -57,6 +58,9 @@ fn said(shared: &Shared, run: &RunId, state: &RunState) -> Json {
         said["outputs"] = Json::Array(outputs);
         if let Some(record) = shared.hosted.record(run) {
             said["record"] = record;
+        }
+        if let Some(result) = shared.hosted.result(run, outcome) {
+            said["result"] = result;
         }
     }
     said

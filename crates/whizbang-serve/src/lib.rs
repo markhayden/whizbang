@@ -23,5 +23,8 @@ mod server;
 mod threads;
 pub mod tools;
 
-pub use server::{CALLS_LIMIT, Door, Limits, PROTOCOL_VERSIONS, Said, Tool, escaped, serve};
+pub use server::{
+    CALLS_LIMIT, Door, Limits, PROTOCOL_VERSIONS, STRUCTURED_REVISION, Said, Tool, escaped, listed,
+    serve, tool_result,
+};
 pub use threads::READERS_LIMIT;

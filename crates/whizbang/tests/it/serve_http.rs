@@ -653,6 +653,86 @@ fn an_upload_is_named_by_a_call_and_its_result_is_downloaded() {
     assert_eq!(engined.client.api("GET", &none).status, 404);
 }
 
+/// A run's structured result (ADR 0054; plan mU, task B5a): a fill's outputs, each with
+/// the path that serves it, what it measured, and its cost under the config's name for its
+/// backend; a check's verdict, with its reasons and findings. The same object is the run's
+/// `result` at `GET /v1/runs/<run id>`.
+#[test]
+fn a_runs_result_is_result_1_with_outputs_measurements_and_verdict() {
+    let engined = Engined::start("sh-result-1", |_| {});
+    let client = &engined.client;
+    let image = engined.picture(16, 16);
+    let grey = image::GrayImage::from_fn(16, 16, |x, _| image::Luma([if x < 8 { 255 } else { 0 }]));
+    let mut sent = Vec::new();
+    grey.write_to(
+        &mut std::io::Cursor::new(&mut sent),
+        image::ImageFormat::Png,
+    )
+    .unwrap();
+    let uploaded = client.upload(&sent, &format!("?mask_of={image}"));
+    let mask = uploaded.json()["mask"].as_str().unwrap().to_owned();
+    let filled = client.call(json!(1), "fill", fill_arguments(&image, &mask, None), None);
+    let result = filled.result();
+    assert_eq!(result["isError"], false, "{}", filled.text());
+    let structured = &result["structuredContent"];
+    let run = filled.header("whizbang-run").unwrap();
+    assert_eq!(structured["format"], "result/1");
+    assert_eq!(structured["run"], run.as_str());
+    assert_eq!(
+        (&structured["action"], &structured["outcome"]),
+        (&json!("fill"), &json!("completed"))
+    );
+    assert_eq!(structured["error"], Json::Null);
+    let outputs = structured["outputs"].as_array().unwrap();
+    let ports: Vec<&str> = outputs
+        .iter()
+        .map(|o| o["port"].as_str().unwrap())
+        .collect();
+    assert_eq!(ports, ["image", "mask"]);
+    for output in outputs {
+        let id = output["id"].as_str().unwrap();
+        assert_eq!(output["fetch"], format!("/v1/artifacts/{id}"));
+        let fetched = client.api("GET", output["fetch"].as_str().unwrap());
+        assert_eq!(fetched.status, 200, "{}", fetched.text());
+    }
+    let measured = structured["measurements"].as_array().unwrap();
+    let share = measured
+        .iter()
+        .find(|one| one["name"] == "painted_share")
+        .unwrap();
+    assert_eq!(structured["painted_share"], share["value"]);
+    assert_eq!(structured["cost"]["total"], 0.04);
+    assert_eq!(structured["cost"]["lines"][0]["backend"], "cloud-fill");
+    assert_eq!(structured["verdict"], Json::Null);
+    // The run route gives the same object.
+    let polled = client.api("GET", &format!("/v1/runs/{run}"));
+    assert_eq!(&polled.json()["result"], structured);
+    // A check the judge fails: its verdict, its reasons and what it found.
+    engined.kit().set("fail").unwrap();
+    let images = json!([{"id": image, "role": "candidate"}]);
+    let checked = client.call(
+        json!(2),
+        "check",
+        json!({"use_case": "reality-checks", "images": images, "details": "none"}),
+        None,
+    );
+    let result = checked.result();
+    let verdict = &result["structuredContent"]["verdict"];
+    assert_eq!(verdict["decision"], "fail", "{}", checked.text());
+    assert!(
+        !verdict["reasons"].as_array().unwrap().is_empty(),
+        "{verdict}"
+    );
+    assert_eq!(verdict["findings"]["counts"][0]["disposition"], "violation");
+    // The run route knows no call: it names the action the run's record names, the use
+    // case's recipe, which is a tool of its own too; the rest is the same.
+    let run = checked.header("whizbang-run").unwrap();
+    let mut polled = client.api("GET", &format!("/v1/runs/{run}")).json()["result"].clone();
+    assert_eq!(polled["action"], "reality-checks");
+    polled["action"] = json!("check");
+    assert_eq!(polled, result["structuredContent"]);
+}
+
 /// The hourly collection (plan m6, task D1, item 5), on a clock of the test's: at its
 /// start and once an hour after by that clock, the engine lets go of each upload no run
 /// took that is older than `--uploads-kept-h` (24 by default), through the store's

@@ -113,6 +113,19 @@ pub struct TestHosted {
     pictures: Mutex<BTreeMap<String, Kept>>,
 }
 
+impl TestHosted {
+    /// A door of plain actions of these names, which nothing runs through it.
+    pub fn of(names: &[&str]) -> TestHosted {
+        TestHosted {
+            descriptors: names
+                .iter()
+                .map(|name| plain(name).build().unwrap())
+                .collect(),
+            pictures: Mutex::new(BTreeMap::new()),
+        }
+    }
+}
+
 /// An upload kept: its bytes, its width and its height.
 type Kept = (Vec<u8>, u32, u32);
 
@@ -136,6 +149,9 @@ impl Door for TestHosted {
         Said {
             text: format!("run {} {}", run.as_str(), outcome.name()),
             error: outcome.name() != "completed",
+            structured: Some(
+                json!({"format": "test", "run": run.as_str(), "outcome": outcome.name()}),
+            ),
         }
     }
 }

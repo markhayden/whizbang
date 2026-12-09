@@ -38,6 +38,7 @@ pub mod playing;
 pub mod record_inputs;
 pub mod replaying;
 pub mod report;
+pub mod result_one;
 pub mod serving;
 pub mod sign_in;
 pub mod stats;

@@ -37,12 +37,42 @@ const QUEUED_LIMIT: usize = 8;
 /// The most characters of a request's id, or of a progress token, the server takes.
 const ID_LIMIT: usize = 128;
 
-/// What a door tells the client of a run that ended: the text, and whether the call
-/// failed.
+/// The revision of the protocol under which a tool has an `outputSchema` and a result
+/// its `structuredContent` (ADR 0054).
+pub const STRUCTURED_REVISION: &str = "2025-06-18";
+
+/// What a door tells the client of a run that ended: the text, whether the call failed,
+/// and the run's structured result (`result/1`, ADR 0054), which a client is sent under
+/// [`STRUCTURED_REVISION`] alone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Said {
     pub text: String,
     pub error: bool,
+    pub structured: Option<Json>,
+}
+
+/// A tool as `tools/list` gives it: its name, its purpose, the schema of its arguments,
+/// and with `structured` the schema of its result when it has one.
+pub fn listed(tool: Tool, structured: bool) -> Json {
+    let mut listed = json!({"name": tool.name, "description": tool.description,
+                            "inputSchema": tool.schema});
+    if let (true, Some(output)) = (structured, tool.output) {
+        listed["outputSchema"] = output;
+    }
+    listed
+}
+
+/// A tool's result: its text, each line escaped with the breaks between them kept,
+/// whether it is an error, and the run's structured result when there is one. A result
+/// goes without one only when it is an error (ADR 0054, "The rule").
+pub fn tool_result(text: &str, error: bool, structured: Option<&Json>) -> Json {
+    let lines: Vec<String> = text.split('\n').map(escaped).collect();
+    let mut result = json!({"content": [{"type": "text", "text": lines.join("\n")}],
+                            "isError": error});
+    if let Some(structured) = structured {
+        result["structuredContent"] = structured.clone();
+    }
+    result
 }
 
 /// What the binary hands the server beside the executor: the tools it offers, how a
@@ -138,6 +168,8 @@ struct Serving<'a, W: Write> {
     out: W,
     running: Vec<Running>,
     initialized: bool,
+    /// The revision the client's `initialize` agreed, kept for the session.
+    revision: Option<&'static str>,
 }
 
 /// Serves one client: reads `input` to its end, writes only the protocol to `output`,
@@ -173,6 +205,7 @@ where
         out: output,
         running: Vec::new(),
         initialized: false,
+        revision: None,
     };
     let served = serving.serve(&messages);
     serving.close();
@@ -215,11 +248,21 @@ impl<W: Write> Serving<'_, W> {
         self.write(&json!({"jsonrpc": "2.0", "id": id, "error": error}))
     }
 
+    /// Whether the session's revision has structured results.
+    fn structured(&self) -> bool {
+        self.revision == Some(STRUCTURED_REVISION)
+    }
+
+    /// A result that says of no run that ended: an error, with no structured result.
     fn result(&mut self, id: &Json, text: &str, error: bool) -> io::Result<()> {
-        // A result is lines: each escaped, the breaks between them kept.
-        let lines: Vec<String> = text.split('\n').map(escaped).collect();
-        let content = json!([{"type": "text", "text": lines.join("\n")}]);
-        self.answer(id, json!({"content": content, "isError": error}))
+        self.answer(id, tool_result(text, error, None))
+    }
+
+    /// A result about a run that ended, with its structured result under the revision
+    /// that has one.
+    fn said(&mut self, id: &Json, text: &str, said: &Said, error: bool) -> io::Result<()> {
+        let structured = said.structured.as_ref().filter(|_| self.structured());
+        self.answer(id, tool_result(text, error, structured))
     }
 
     fn take(&mut self, frame: Frame) -> io::Result<()> {
@@ -269,6 +312,7 @@ impl<W: Write> Serving<'_, W> {
                     .find(|known| Some(*known) == asked)
                     .unwrap_or(PROTOCOL_VERSIONS[0]);
                 self.initialized = true;
+                self.revision = Some(version);
                 let result = json!({
                     "protocolVersion": version,
                     "capabilities": {"tools": {"listChanged": false}},
@@ -281,11 +325,9 @@ impl<W: Write> Serving<'_, W> {
                 self.error(&id, -32002, "the server was not initialized")
             }
             "tools/list" => {
+                let structured = self.structured();
                 let tools: Vec<Json> = (self.door.tools().into_iter())
-                    .map(|tool| {
-                        json!({"name": tool.name, "description": tool.description,
-                               "inputSchema": tool.schema})
-                    })
+                    .map(|tool| listed(tool, structured))
                     .collect();
                 self.answer(&id, json!({"tools": tools}))
             }
@@ -358,7 +400,7 @@ impl<W: Write> Serving<'_, W> {
             Ok(Answer::Started(run)) => run,
             Ok(Answer::Ran(finished)) => {
                 let said = self.door.said(&name, finished.run(), finished.outcome());
-                return self.result(&id, &said.text, said.error);
+                return self.said(&id, &said.text, &said, said.error);
             }
             Ok(Answer::Repeat(earlier)) => {
                 let shown = escaped(earlier.run().as_str());
@@ -369,7 +411,7 @@ impl<W: Write> Serving<'_, W> {
                             "the request was sent before, and nothing ran again\n{}",
                             said.text
                         );
-                        self.result(&id, &text, said.error)
+                        self.said(&id, &text, &said, said.error)
                     }
                     _ => {
                         let text = format!(
@@ -509,10 +551,11 @@ impl<W: Write> Serving<'_, W> {
                 self.limits.wait.as_secs_f64(),
                 said.text
             ),
-            None => said.text,
+            None => said.text.clone(),
         };
+        // Given up and then ended: the run's end is known, and its result is sent.
         let error = said.error || running.gave_up.is_some();
-        self.result(&running.id.clone(), &text, error)
+        self.said(&running.id.clone(), &text, &said, error)
     }
 
     /// The end of the input: every run still going is cancelled and waited for, up to

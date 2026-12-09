@@ -1280,7 +1280,7 @@ Files likely touched: `ui-next/src/families/{measuring,bands,geometry,checking,e
 **Goal.** The stdio MCP server and the engine API answer each call with the structured
 result ADR 0054 states, beside today's text.
 
-- [ ] Done when: `serve::mcp_a_tool_result_carries_structured_content_by_result_1`,
+- [x] Done when: `serve::mcp_a_tool_result_carries_structured_content_by_result_1`,
   `serve::mcp_each_tool_lists_an_output_schema_from_its_descriptor`,
   `serve_http::a_runs_result_is_result_1_with_outputs_measurements_and_verdict`,
   `serve::no_structured_result_holds_a_path_or_key`,

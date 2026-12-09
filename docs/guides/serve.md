@@ -27,6 +27,36 @@ whizbang serve --store <dir> [--config <file> [--env-file <file>]] [--models-dir
 - **Bounds.** A message is at most 1 MiB and nests at most 16 deep; at most four calls run
   at once.
 
+**The structured result** (ADR 0054). Under the protocol's revision 2025-06-18, a result
+about a run that ended carries `structuredContent` beside its text, the run's `result/1`,
+and `tools/list` gives each tool its `outputSchema`; under 2025-03-26 and 2024-11-05 a result
+is its text alone, as before. A result goes without it only when it is an error (a call
+refused, the server busy, a run given up on whose end is not known). An output carries no
+address to fetch it at: the agent shares the store, and reads it by its identity. A
+`segment` of one point, with a free local segmenter:
+
+```json
+{
+  "format": "result/1",
+  "run": "1796794321109-1",
+  "action": "segment",
+  "outcome": "completed",
+  "error": null,
+  "outputs": [{"port": "mask", "type": "mask", "id": "sha256:5c1e…09ab", "fetch": null}],
+  "measurements": [],
+  "verdict": null,
+  "painted_share": null,
+  "cost": {"total": 0.0, "unresolved": 0.0, "lines": [
+    {"capability": "segment", "backend": "local-seg", "model": "local-seg", "requests": 1,
+     "cost": 0.0, "free": true}]},
+  "evidence": null
+}
+```
+
+The text block stays byte for byte as it was
+(`serve::a_client_reading_text_reads_what_it_read_before`,
+`serve::mcp_a_tool_result_carries_structured_content_by_result_1`, fast tier).
+
 With `[cache]` in the config, a check asked again unchanged is answered from the run that
 answered it first ([the config file](config.md)). The decisions behind the server are in
 ADR 0031.

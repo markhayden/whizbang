@@ -420,7 +420,7 @@ impl Play for Playground {
         let resolve =
             |capability: &str, kind: &str, model: &str| resolved(&rows, capability, kind, model);
         let used = |record: &whizbang_core::contract::RunRecord| {
-            let records = crate::play_result::tree(&store, record.clone());
+            let records = crate::play_result::tree(store.as_ref(), record.clone());
             crate::play_result::backends_used(&records, &resolve)
         };
         crate::play_resume::checked(&store, &self.tasks(), &used, call, run, step)
@@ -576,9 +576,9 @@ impl Play for Playground {
             .root
             .clone()
             .ok_or_else(|| Refused::new(503, "the playground is stopping"))?;
-        let top = crate::play_result::record_of(&store, run)?;
+        let top = crate::play_result::record_of(store.as_ref(), run)?;
         let recorded = top.asked().config;
-        let records = crate::play_result::tree(&store, top);
+        let records = crate::play_result::tree(store.as_ref(), top);
         let action = records[0].asked().action.clone().unwrap_or_default();
         let descriptor = self.descriptor(&action);
         let default_of = |capability: &str| self.default_backend(capability);

@@ -778,6 +778,7 @@ impl whizbang_serve::Door for NoTools {
         whizbang_serve::Said {
             text: String::new(),
             error: true,
+            structured: None,
         }
     }
 }

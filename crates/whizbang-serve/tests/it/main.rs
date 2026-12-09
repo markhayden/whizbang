@@ -10,6 +10,7 @@ mod engine_guard;
 mod engine_kit;
 mod play_guard;
 mod play_runs;
+mod structured;
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
