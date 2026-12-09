@@ -22,7 +22,7 @@ report() {
 }
 JSON
 }
-here() { env -u WHIZBANG_E2E_LIMIT -u WHIZBANG_E2E_SHARD "$@"; }
+here() { env -u WHIZBANG_E2E_LIMIT -u WHIZBANG_E2E_SHARD -u WHIZBANG_E2E_TREES "$@"; }
 
 report 1500 expected >"$tmp/ok.json"
 expect_pass "every case passed under the limit" here "$e2e" --report "$tmp/ok.json"
@@ -52,6 +52,12 @@ expect_pass "the whole tier at the same time, under 240 s" here "$e2e" --report 
 expect_pass "a shard's --limit" env -u WHIZBANG_E2E_LIMIT WHIZBANG_E2E_SHARD=1/2 "$e2e" --report "$tmp/shard-long.json" --limit 130
 expect_fail "a shard that is not k/n" "must be <k>/<n>" env -u WHIZBANG_E2E_LIMIT WHIZBANG_E2E_SHARD=half "$e2e" --report "$tmp/ok.json"
 expect_fail "a shard past the last" "past the last" env -u WHIZBANG_E2E_LIMIT WHIZBANG_E2E_SHARD=3/2 "$e2e" --report "$tmp/ok.json"
+
+# The trees to run: both, or the old one alone, as CI's macOS jobs run it until the
+# switch-over (plan mU, task C1); anything else is refused before anything runs.
+expect_pass "the old tree alone" here env WHIZBANG_E2E_TREES=ui "$e2e" --report "$tmp/ok.json"
+expect_pass "both trees, by name" here env WHIZBANG_E2E_TREES=both "$e2e" --report "$tmp/ok.json"
+expect_fail "a tree that is not one" "WHIZBANG_E2E_TREES must be both or ui" here env WHIZBANG_E2E_TREES=next "$e2e" --report "$tmp/ok.json"
 
 # Two trees, each report read once: a table each, their sum held to the one limit.
 report 1500 expected >"$tmp/old.json"

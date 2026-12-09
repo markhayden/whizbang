@@ -19,13 +19,20 @@
 #   those a change can reach (scripts/script-tests-local.sh). `check` is `check-full` with
 #   that one recipe in the place of `test-scripts`, so the two cannot drift apart;
 # - the jobs `scripts` and `release` are set up exactly as `check` is (the same actions,
-#   the same pinned tools), run their part on every pull request and push on both runners,
-#   and no step of them may be skipped;
+#   the same pinned tools), run their part on the runners the plan gives them, and no step
+#   of them may be skipped;
 # - the secrets scan and attribution check over every commit is the job `secrets`, on the
 #   Linux runner, with the check job's limit and no condition, and in no other job (plan
 #   2C, task E1: in `check` it took that job past its limit);
 # - the aggregate `ci`, the one check a merge waits for, needs every other job and passes
-#   only when each of them did;
+#   only when the plan and the secrets scan succeeded and each other job succeeded where the
+#   plan gave it runners and was skipped where it gave none;
+# - since plan mU, task C1 (the owner's decisions of 2026-12-09): the first job, `changes`,
+#   plans which jobs run and on which runners (scripts/ci-plan.sh, held by
+#   scripts/tests/test-ci-plan.sh), and each of the five parts takes its runners from it; a
+#   pull request that changes ui-next/ alone runs the light job `ui-next` in place of
+#   `check`; the macOS shards of e2e run the old tree's cases alone; a run by hand
+#   (workflow_dispatch) runs what a push to main runs;
 # - since plan m5, task U1: the Chrome tier is the fourth part, the recipe `e2e`, in the
 #   jobs `e2e (<runner>, shard <k>)`, two shards on each runner (since the m5 live
 #   fixes), set up as `check` is and with Node; `check` and `scripts` set up
@@ -162,20 +169,43 @@ NODE_STEP='      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c
             ui-next/package-lock.json'
 
 check_workflow() { # <workflow>
-  local file=$1 check scripts release e2e sweeps secrets ci name
-  [ "$(jobs "$file" | tr '\n' ' ')" = "check scripts release e2e sweeps secrets ci " ] ||
-    { echo "CI: the jobs must be check, scripts, release, e2e, sweeps, secrets and ci (found: $(jobs "$file" | tr '\n' ' '))"; return 1; }
+  local file=$1 changes check scripts release e2e sweeps next secrets ci name
+  [ "$(jobs "$file" | tr '\n' ' ')" = "changes check scripts release e2e sweeps ui-next secrets ci " ] ||
+    { echo "CI: the jobs must be changes, check, scripts, release, e2e, sweeps, ui-next, secrets and ci (found: $(jobs "$file" | tr '\n' ' '))"; return 1; }
   # A step or a job that may fail without failing the run would pass anything.
   if grep -E 'continue-on-error' "$file" >/dev/null; then
     echo "CI: nothing may continue on error"; return 1
   fi
+  # A run by hand runs what a push to main runs.
+  grep -x -F '  workflow_dispatch:' "$file" >/dev/null ||
+    { echo "CI: the workflow must run by hand too (workflow_dispatch)"; return 1; }
+  changes=$(job "$file" changes)
   check=$(job "$file" check)
   scripts=$(job "$file" scripts)
   release=$(job "$file" release)
   e2e=$(job "$file" e2e)
   sweeps=$(job "$file" sweeps)
+  next=$(job "$file" ui-next)
   secrets=$(job "$file" secrets)
   ci=$(job "$file" ci)
+
+  # changes: the plan (scripts/ci-plan.sh, held by scripts/tests/test-ci-plan.sh), on Linux,
+  # with no condition: a pull request by its range, anything else by its event, the base's
+  # copy first on a pull request; each job's runners are its outputs.
+  grep -x -F '    runs-on: ubuntu-22.04' <<<"$changes" >/dev/null ||
+    { echo "CI: changes must run on ubuntu-22.04"; return 1; }
+  if grep -E '^ +if:' <<<"$changes" >/dev/null; then
+    echo "CI: changes, and no step of it, may have a condition"; return 1
+  fi
+  grep -x -F '          set -o pipefail' <<<"$changes" >/dev/null &&
+    grep -x -F '            git show "$BASE":scripts/ci-plan.sh >"$RUNNER_TEMP/ci-plan.sh" 2>/dev/null; then' <<<"$changes" >/dev/null &&
+    grep -x -F '            bash "$plan" pull_request "$BASE" "$HEAD" | tee -a "$GITHUB_OUTPUT"' <<<"$changes" >/dev/null &&
+    grep -x -F '            bash "$plan" "$EVENT" | tee -a "$GITHUB_OUTPUT"' <<<"$changes" >/dev/null ||
+    { echo "CI: changes must run the plan, the base's copy first, by the pull request's range or the event, into the job's outputs, failing when it fails"; return 1; }
+  for name in check scripts release e2e sweeps ui_next; do
+    grep -x -F "      $name: \${{ steps.plan.outputs.$name }}" <<<"$changes" >/dev/null ||
+      { echo "CI: changes must give the plan's $name as an output"; return 1; }
+  done
 
   # The build cache is keyed by the workspace's Cargo.toml, where the profiles are (the
   # cache's own key does not read it), and saved when a step fails or the job is
@@ -185,19 +215,23 @@ check_workflow() { # <workflow>
   grep -x -F '          cache-on-failure: true' <<<"$(set_up "$check")" >/dev/null ||
     { echo "CI: the cache must be saved when a step fails or the job is cancelled"; return 1; }
 
-  # check: both runners, the first part of `just ci`, in a step with no condition.
-  grep -x -F '        os: [macos-15, ubuntu-22.04]' <<<"$check" >/dev/null ||
-    { echo "CI: check must run on macos-15 and ubuntu-22.04"; return 1; }
+  # Each of the five jobs of `just ci` takes its runners from the plan and runs on them,
+  # and is skipped, as a whole, only when the plan gives it none.
+  for name in check scripts release e2e sweeps; do
+    grep -x -F '    needs: changes' <<<"$(job "$file" "$name")" >/dev/null &&
+      [ "$(grep -E '^    if:' <<<"$(job "$file" "$name")")" = "    if: needs.changes.outputs.$name != '[]'" ] &&
+      grep -x -F "        os: \${{ fromJSON(needs.changes.outputs.$name) }}" <<<"$(job "$file" "$name")" >/dev/null &&
+      grep -x -F '    runs-on: ${{ matrix.os }}' <<<"$(job "$file" "$name")" >/dev/null ||
+      { echo "CI: $name must take its runners from the plan (needs.changes.outputs.$name), run on them, and be skipped only when the plan gives it none"; return 1; }
+  done
+
+  # check: the first part of `just ci`, in a step with no condition.
   [ "$(grep -c -E '^ +run: just ci' <<<"$check")" = 1 ] && grep -E '^ +run: just ci-without-scripts$' <<<"$check" >/dev/null ||
     { echo "CI: check must have one step that runs just ci-without-scripts"; return 1; }
   case "$(before "$check" '^ +run: just ci-without-scripts$')" in *' if: '*)
     echo "CI: check must run just ci-without-scripts on every runner, with no condition"; return 1 ;; esac
 
-  # scripts: the other half, on the same runners, set up as check is, with no step that
-  # can be skipped. A job that is skipped does not count as passed below either.
-  grep -x -F '        os: [macos-15, ubuntu-22.04]' <<<"$scripts" >/dev/null &&
-    grep -x -F '    runs-on: ${{ matrix.os }}' <<<"$scripts" >/dev/null ||
-    { echo "CI: scripts must run on macos-15 and ubuntu-22.04"; return 1; }
+  # scripts: the other half, set up as check is, with no step that can be skipped.
   # In two shards on each runner, each named by the job and handed to the script tests.
   grep -x -F '        shard: [1, 2]' <<<"$scripts" >/dev/null &&
     grep -x -F '          WHIZBANG_SCRIPT_SHARD: ${{ matrix.shard }}/2' <<<"$scripts" >/dev/null &&
@@ -205,40 +239,36 @@ check_workflow() { # <workflow>
     { echo "CI: scripts must run in two shards on each runner, each handed WHIZBANG_SCRIPT_SHARD"; return 1; }
   [ "$(grep -c -E '^ +run: just ' <<<"$scripts")" = 1 ] && grep -E '^ +run: just ci-scripts$' <<<"$scripts" >/dev/null ||
     { echo "CI: scripts must run exactly: just ci-scripts"; return 1; }
-  if grep -E '^ +if:' <<<"$scripts" >/dev/null; then
-    echo "CI: no step of scripts, and not the job, may have a condition"; return 1
+  if grep -E '^      +if:' <<<"$scripts" >/dev/null; then
+    echo "CI: no step of scripts may have a condition"; return 1
   fi
   [ -n "$(set_up "$check")" ] && [ "$(set_up "$scripts")" = "$(set_up "$check")" ] ||
     { echo "CI: scripts must be set up exactly as check is: the checkout, the toolchain, the cache and the pinned tools"; return 1; }
 
   # release: the third part, the same way, with its own limit.
-  grep -x -F '        os: [macos-15, ubuntu-22.04]' <<<"$release" >/dev/null &&
-    grep -x -F '    runs-on: ${{ matrix.os }}' <<<"$release" >/dev/null ||
-    { echo "CI: release must run on macos-15 and ubuntu-22.04"; return 1; }
   grep -x -F '    timeout-minutes: 15' <<<"$release" >/dev/null ||
     { echo "CI: release must run within 15 minutes"; return 1; }
   [ "$(grep -c -E '^ +run: just ' <<<"$release")" = 1 ] && grep -E '^ +run: just ci-release$' <<<"$release" >/dev/null ||
     { echo "CI: release must run exactly: just ci-release"; return 1; }
-  if grep -E '^ +if:' <<<"$release" >/dev/null; then
-    echo "CI: no step of release, and not the job, may have a condition"; return 1
+  if grep -E '^      +if:' <<<"$release" >/dev/null; then
+    echo "CI: no step of release may have a condition"; return 1
   fi
   [ "$(set_up "$release")" = "$(set_up "$check")" ] ||
     { echo "CI: release must be set up exactly as check is: the checkout, the toolchain, the cache and the pinned tools"; return 1; }
 
   # Node: the one step, pinned to a commit, at the pin, with npm's cache keyed by the
-  # lock file, in check, scripts and e2e (ui-check, the script test of ui/, the Chrome tier).
-  for name in check scripts e2e; do
+  # lock files, in check, scripts, e2e and ui-next (ui-check, the script test of ui/, the
+  # Chrome tier, the new interface's own checks).
+  for name in check scripts e2e ui-next; do
     [ "$(node "$(job "$file" "$name")")" = "$NODE_STEP" ] ||
       { echo "CI: $name must set up Node with actions/setup-node pinned to its commit, at the pin, with npm's cache keyed by ui/package-lock.json and ui-next/package-lock.json"; return 1; }
   done
-  [ "$(grep -c -F 'uses: actions/setup-node@' "$file")" = 3 ] ||
-    { echo "CI: Node is set up in check, scripts and e2e, and nowhere else"; return 1; }
+  [ "$(grep -c -F 'uses: actions/setup-node@' "$file")" = 4 ] ||
+    { echo "CI: Node is set up in check, scripts, e2e and ui-next, and nowhere else"; return 1; }
 
-  # e2e: the fourth part, on both runners, set up as check is, within 15 minutes, running
-  # the Chrome tier in a step with no condition; only the report of a failed run is kept.
-  grep -x -F '        os: [macos-15, ubuntu-22.04]' <<<"$e2e" >/dev/null &&
-    grep -x -F '    runs-on: ${{ matrix.os }}' <<<"$e2e" >/dev/null ||
-    { echo "CI: e2e must run on macos-15 and ubuntu-22.04"; return 1; }
+  # e2e: the fourth part, set up as check is, within 15 minutes, running the Chrome tier in
+  # a step with no condition, the old tree alone on macOS until the switch-over; only the
+  # report of a failed run is kept.
   grep -x -F '    timeout-minutes: 15' <<<"$e2e" >/dev/null ||
     { echo "CI: e2e must run within 15 minutes"; return 1; }
   # In two shards on each runner, each named by the job and handed to the tier.
@@ -246,34 +276,41 @@ check_workflow() { # <workflow>
     grep -x -F '          WHIZBANG_E2E_SHARD: ${{ matrix.shard }}/2' <<<"$e2e" >/dev/null &&
     grep -x -F '    name: e2e (${{ matrix.os }}, shard ${{ matrix.shard }})' <<<"$e2e" >/dev/null ||
     { echo "CI: e2e must run in two shards on each runner, each handed WHIZBANG_E2E_SHARD"; return 1; }
+  grep -x -F "          WHIZBANG_E2E_TREES: \${{ matrix.os == 'macos-15' && 'ui' || 'both' }}" <<<"$e2e" >/dev/null ||
+    { echo "CI: e2e must run both trees on Linux and the old tree alone on macOS (WHIZBANG_E2E_TREES)"; return 1; }
   [ "$(set_up "$e2e")" = "$(set_up "$check")" ] ||
     { echo "CI: e2e must be set up exactly as check is: the checkout, the toolchain, the cache and the pinned tools"; return 1; }
   [ "$(grep -c -E '^ +run: just ' <<<"$e2e")" = 1 ] && grep -E '^ +run: just e2e$' <<<"$e2e" >/dev/null ||
     { echo "CI: e2e must run exactly: just e2e"; return 1; }
   case "$(before "$e2e" '^ +run: just e2e$')" in *' if: '*)
     echo "CI: e2e must run just e2e on every runner, with no condition"; return 1 ;; esac
-  [ "$(grep -E '^ +if:' <<<"$e2e")" = "        if: failure()" ] &&
+  [ "$(grep -E '^      +if:' <<<"$e2e")" = "        if: failure()" ] &&
     grep -A1 -x -F '        if: failure()' <<<"$e2e" | grep -x -F '        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9' >/dev/null ||
     { echo "CI: the one condition in e2e keeps the report of a failed run, with actions/upload-artifact pinned to its commit, and nothing else"; return 1; }
 
-  # sweeps: the fast tests' second part, on both runners, set up as check is, within 15
-  # minutes, in a step with no condition; the one condition puts Linux's scratch folders
-  # in memory, as in check.
-  grep -x -F '        os: [macos-15, ubuntu-22.04]' <<<"$sweeps" >/dev/null &&
-    grep -x -F '    runs-on: ${{ matrix.os }}' <<<"$sweeps" >/dev/null ||
-    { echo "CI: sweeps must run on macos-15 and ubuntu-22.04"; return 1; }
+  # sweeps: the fast tests' second part, set up as check is, within 15 minutes, in a step
+  # with no condition; the one condition puts Linux's scratch folders in memory, as in check.
   grep -x -F '    timeout-minutes: 15' <<<"$sweeps" >/dev/null ||
     { echo "CI: sweeps must run within 15 minutes"; return 1; }
   [ "$(set_up "$sweeps")" = "$(set_up "$check")" ] ||
     { echo "CI: sweeps must be set up exactly as check is: the checkout, the toolchain, the cache and the pinned tools"; return 1; }
   [ "$(grep -c -E '^ +run: just ' <<<"$sweeps")" = 1 ] && grep -E '^ +run: just timing-sweeps$' <<<"$sweeps" >/dev/null ||
     { echo "CI: sweeps must run exactly: just timing-sweeps"; return 1; }
-  [ "$(grep -E '^ +if:' <<<"$sweeps")" = "        if: matrix.os == 'ubuntu-22.04'" ] &&
+  [ "$(grep -E '^      +if:' <<<"$sweeps")" = "        if: matrix.os == 'ubuntu-22.04'" ] &&
     grep -A3 -x -F "        if: matrix.os == 'ubuntu-22.04'" <<<"$sweeps" | grep -x -F '          echo "TMPDIR=/dev/shm" >>"$GITHUB_ENV"' >/dev/null ||
     { echo "CI: the one condition in sweeps puts Linux's scratch folders in memory, and nothing else"; return 1; }
 
+  # ui-next: the new interface's own checks, on Linux, when the plan says so, with no other
+  # condition.
+  grep -x -F '    needs: changes' <<<"$next" >/dev/null &&
+    [ "$(grep -E '^ +if:' <<<"$next")" = "    if: needs.changes.outputs.ui_next != '[]'" ] &&
+    grep -x -F '    runs-on: ubuntu-22.04' <<<"$next" >/dev/null ||
+    { echo "CI: ui-next must run on ubuntu-22.04 when the plan says so (needs.changes.outputs.ui_next), with no other condition"; return 1; }
+  [ "$(grep -c -E '^ +run: ' <<<"$next")" = 1 ] && grep -x -F '        run: scripts/ui.sh check next' <<<"$next" >/dev/null ||
+    { echo "CI: ui-next must run exactly: scripts/ui.sh check next"; return 1; }
+
   # secrets: the scan of every commit, alone, on Linux, within the check job's limit, with
-  # no condition; and in no other job.
+  # no condition and waiting for nothing; and in no other job.
   grep -x -F '    runs-on: ubuntu-22.04' <<<"$secrets" >/dev/null &&
     grep -x -F '    timeout-minutes: 15' <<<"$secrets" >/dev/null ||
     { echo "CI: secrets must run on ubuntu-22.04 within 15 minutes"; return 1; }
@@ -282,23 +319,32 @@ check_workflow() { # <workflow>
     { echo "CI: secrets, and no other job, must scan every commit"; return 1; }
   grep -F 'fetch-depth: 0' <<<"$secrets" >/dev/null ||
     { echo "CI: secrets must check out every commit (fetch-depth: 0)"; return 1; }
-  if grep -E '^ +if:' <<<"$secrets" >/dev/null; then
-    echo "CI: no step of secrets, and not the job, may have a condition"; return 1
+  if grep -E '^ +(if|needs):' <<<"$secrets" >/dev/null; then
+    echo "CI: no step of secrets, and not the job, may have a condition or wait for another job"; return 1
   fi
 
-  # ci: runs whatever happened, needs every other job, and passes only when each passed.
+  # ci: runs whatever happened, needs every other job, and passes only when the plan and
+  # the secrets scan succeeded and each other job succeeded where the plan gave it runners
+  # and was skipped where it gave none.
   grep -x -F '    if: always()' <<<"$ci" >/dev/null ||
     { echo "CI: the aggregate ci must run always, so that a failed job fails it and does not skip it"; return 1; }
-  grep -x -F '    needs: [check, scripts, release, e2e, sweeps, secrets]' <<<"$ci" >/dev/null ||
-    { echo "CI: the aggregate ci must need: [check, scripts, release, e2e, sweeps, secrets]"; return 1; }
-  for name in check scripts release e2e sweeps secrets; do
+  grep -x -F '    needs: [changes, check, scripts, release, e2e, sweeps, ui-next, secrets]' <<<"$ci" >/dev/null ||
+    { echo "CI: the aggregate ci must need: [changes, check, scripts, release, e2e, sweeps, ui-next, secrets]"; return 1; }
+  for name in changes secrets; do
     grep -x -F "          test \"\${{ needs.$name.result }}\" = \"success\"" <<<"$ci" >/dev/null ||
       { echo "CI: the aggregate ci must fail unless $name succeeded"; return 1; }
   done
+  for name in check scripts release e2e sweeps ui-next; do
+    grep -x -F "          test \"\${{ needs.$name.result }}\" = \"\${{ needs.changes.outputs.$(echo "$name" | tr - _) == '[]' && 'skipped' || 'success' }}\"" <<<"$ci" >/dev/null ||
+      { echo "CI: the aggregate ci must fail unless $name succeeded, or was skipped where the plan gave it no runner"; return 1; }
+  done
+  [ "$(grep -c -E '^          test ' <<<"$ci")" = 8 ] ||
+    { echo "CI: the aggregate ci must hold exactly its eight tests"; return 1; }
   # Each line of that step is a test of its own: one that fails ends the step.
   grep -x -F '        run: |' <<<"$ci" >/dev/null ||
     { echo "CI: the aggregate ci must hold one test a line"; return 1; }
-  if grep -E '\|\||&& *true|; *true' <<<"$ci" >/dev/null; then
+  # No way past a failed test, outside the expressions GitHub fills in before the shell runs.
+  if sed 's/\${{[^}]*}}//g' <<<"$ci" | grep -E '\|\||&& *true|; *true' >/dev/null; then
     echo "CI: the aggregate ci must not pass a failed test by"; return 1
   fi
 }
@@ -316,7 +362,10 @@ check_rules() { # <AGENTS.md>
     'The job `secrets` runs the secrets scan and the attribution check over every commit' \
     '`e2e (macos-15, shard 1)`, `e2e (macos-15, shard 2)`, `e2e (ubuntu-22.04, shard 1)` and `e2e (ubuntu-22.04, shard 2)` run the fourth, `just e2e`' \
     '`sweeps (macos-15)` and `sweeps (ubuntu-22.04)` run the fifth, `just timing-sweeps`' \
-    'the aggregate `ci`, which needs all fifteen'; do
+    'The first job, `changes`, plans which of the others run and where (`scripts/ci-plan.sh`' \
+    'a push to `main`, or a run by hand, runs all fifteen' \
+    'a pull request runs the script tests and the release archive on `ubuntu-22.04` alone' \
+    'The aggregate `ci`, which needs every job and is the one check the protection of `main` requires'; do
     case "$row" in *"$text"*) ;; *) echo "AGENTS.md: the row of the three parts must say: $text"; return 1 ;; esac
   done
 }
@@ -382,16 +431,30 @@ changed check_justfile justfile 's/^ci-scripts: deny test-scripts$/&\
 changed check_rules AGENTS.md 's/ and `scripts (ubuntu-22.04, shard 2)` run the third/ run the third/' "must say: \`scripts (macos-15, shard 1)\`"
 changed check_rules AGENTS.md 's/`release (macos-15)` and `release (ubuntu-22.04)` run the second/the other jobs run the second/' "must say: \`release (macos-15)\`"
 changed check_rules AGENTS.md 's/ and `check (ubuntu-22.04)` run the first/ runs the first/' "must say: \`check (macos-15)\`"
-changed check_rules AGENTS.md 's/, which needs all fifteen/, which needs thirteen/' "must say: the aggregate"
+changed check_rules AGENTS.md 's/The aggregate `ci`, which needs every job/The aggregate `ci`, which needs thirteen/' "must say: The aggregate"
+changed check_rules AGENTS.md 's/ on `ubuntu-22.04` alone, and when/ on both runners, and when/' "must say: a pull request runs"
+changed check_rules AGENTS.md 's/, runs all fifteen;/, runs some;/' "must say: a push to"
+changed check_rules AGENTS.md 's/The first job, `changes`, plans/A job plans/' "must say: The first job"
 changed check_rules AGENTS.md 's/`sweeps (macos-15)` and `sweeps (ubuntu-22.04)` run the fifth/the sweeps run the fifth/' "must say: \`sweeps (macos-15)\`"
 changed check_rules AGENTS.md 's/and `e2e (ubuntu-22.04, shard 2)` run the fourth/run the fourth/' "must say: \`e2e (macos-15, shard 1)\`"
 changed check_rules AGENTS.md 's/The job `secrets` runs/A job runs/' "must say: The job"
 
 # --- The workflow.
-# The aggregate without the new job: a red script test on macOS would not fail it.
-changed check_workflow "$workflow" 's/^    needs: \[check, scripts, release, e2e, sweeps, secrets\]$/    needs: [check, scripts, release, sweeps, secrets]/' "must need: [check, scripts, release, e2e, sweeps, secrets]"
-changed check_workflow "$workflow" 's/^    needs: \[check, scripts, release, e2e, sweeps, secrets\]$/    needs: [check, scripts, release, e2e, secrets]/' "must need: [check, scripts, release, e2e, sweeps, secrets]"
+# The aggregate without a job, without the plan, or without a job's test.
+changed check_workflow "$workflow" 's/^    needs: \[changes, check, scripts, release, e2e, sweeps, ui-next, secrets\]$/    needs: [changes, check, scripts, release, sweeps, ui-next, secrets]/' "must need: [changes, check"
+changed check_workflow "$workflow" 's/^    needs: \[changes, check, scripts, release, e2e, sweeps, ui-next, secrets\]$/    needs: [check, scripts, release, e2e, sweeps, ui-next, secrets]/' "must need: [changes, check"
+changed check_workflow "$workflow" 's/^    needs: \[changes, check, scripts, release, e2e, sweeps, ui-next, secrets\]$/    needs: [changes, check, scripts, release, e2e, sweeps, secrets]/' "must need: [changes, check"
 changed check_workflow "$workflow" '/needs\.sweeps\.result/d' "must fail unless sweeps succeeded"
+changed check_workflow "$workflow" '/needs\.changes\.result/d' "must fail unless changes succeeded"
+changed check_workflow "$workflow" '/needs\.ui-next\.result/d' "must fail unless ui-next succeeded"
+# A job passed when it was skipped whatever the plan said, or when it failed.
+changed check_workflow "$workflow" "s/^\\( *test \"\\\${{ needs\\.check\\.result }}\" = \\).*\$/\\1\"\\\${{ 'skipped' }}\"/" "must fail unless check succeeded"
+changed check_workflow "$workflow" "s/needs\\.changes\\.outputs\\.release == '\\[\\]' \\&\\& 'skipped' || 'success'/needs.changes.outputs.release == '[]' \\&\\& 'skipped' || 'skipped'/" "must fail unless release succeeded"
+changed check_workflow "$workflow" "s/needs\\.changes\\.outputs\\.e2e == '\\[\\]'/needs.changes.outputs.e2e != '[]'/" "must fail unless e2e succeeded"
+changed check_workflow "$workflow" "s/needs\\.changes\\.outputs\\.scripts == '\\[\\]'/needs.changes.outputs.check == '[]'/" "must fail unless scripts succeeded"
+# A test added that could pass anything, or one too many.
+changed check_workflow "$workflow" 's/^\( *\)test .*needs\.secrets\.result.*$/&\
+\1test "${{ needs.check.result }}" != "failure"/' "exactly its eight tests"
 # injob <job> <line> <replacement, or delete> <expected text>: that line of that job alone
 # changed, and the workflow must fail.
 injob() {
@@ -403,6 +466,10 @@ injob() {
 injob e2e '        shard: [1, 2]' '        shard: [1]' "e2e must run in two shards"
 changed check_workflow "$workflow" '/WHIZBANG_E2E_SHARD: /d' "e2e must run in two shards"
 injob e2e '    name: e2e (${{ matrix.os }}, shard ${{ matrix.shard }})' '    name: e2e (${{ matrix.os }})' "e2e must run in two shards"
+# The new tree's cases on macOS again, or nowhere.
+changed check_workflow "$workflow" '/WHIZBANG_E2E_TREES: /d' "e2e must run both trees on Linux"
+changed check_workflow "$workflow" "s/^\\(          WHIZBANG_E2E_TREES: \\).*\$/\\1both/" "e2e must run both trees on Linux"
+changed check_workflow "$workflow" "s/^\\(          WHIZBANG_E2E_TREES: \\).*\$/\\1ui/" "e2e must run both trees on Linux"
 # The script tests in one job on a runner again, or a shard not handed to them.
 injob scripts '        shard: [1, 2]' '        shard: [1]' "scripts must run in two shards"
 injob scripts '        shard: [1, 2]' delete "scripts must run in two shards"
@@ -411,12 +478,14 @@ injob scripts '    name: scripts (${{ matrix.os }}, shard ${{ matrix.shard }})' 
 changed check_workflow "$workflow" '/needs\.e2e\.result/d' "must fail unless e2e succeeded"
 changed check_workflow "$workflow" '/needs\.release\.result/d' "must fail unless release succeeded"
 changed check_workflow "$workflow" '/needs\.secrets\.result/d' "must fail unless secrets succeeded"
-# The scan of every commit in another job as well, skipped, allowed to fail, given more
-# time, or on macOS.
+# The scan of every commit in another job as well, skipped, waiting, allowed to fail, given
+# more time, or on macOS.
 changed check_workflow "$workflow" 's/^\( *\)bash "$scan" --secrets-only.*$/&\
 \1bash "$scan" --secrets-only --range "$BASE" "$HEAD"/' "secrets, and no other job, must scan every commit"
 changed check_workflow "$workflow" 's/^  secrets:$/&\
     if: github.event_name == '"'push'"'/' "no step of secrets"
+changed check_workflow "$workflow" 's/^  secrets:$/&\
+    needs: changes/' "no step of secrets"
 changed check_workflow "$workflow" 's/^  secrets:$/&\
     continue-on-error: true/' "nothing may continue on error"
 awk '/^  secrets:$/ { on = 1 } on && /^    timeout-minutes: 15$/ { $0 = "    timeout-minutes: 30"; on = 0 } { print }' "$workflow" >"$tmp/longer"
@@ -425,15 +494,35 @@ awk '/^  secrets:$/ { on = 1 } on && /^    runs-on: ubuntu-22.04$/ { $0 = "    r
 expect_fail "secrets on macOS" "secrets must run on ubuntu-22.04" check_workflow "$tmp/elsewhere"
 changed check_workflow "$workflow" '/needs\.scripts\.result/d' "must fail unless scripts succeeded"
 changed check_workflow "$workflow" '/needs\.check\.result/d' "must fail unless check succeeded"
-changed check_workflow "$workflow" 's/^\( *test .*needs\.scripts\.result.*\)$/\1 || true/' "must fail unless scripts succeeded"
-changed check_workflow "$workflow" 's/^\( *\)test .*needs\.scripts\.result.*$/&\
-\1test "$ok" = 1 || true/' "must not pass a failed test by"
+changed check_workflow "$workflow" 's/^\( *\)test .*needs\.secrets\.result.*$/&\
+\1[ "$ok" = 1 ] || true/' "must not pass a failed test by"
+changed check_workflow "$workflow" 's/^\( *\)test .*needs\.secrets\.result.*$/&\
+\1[ "$ok" = 1 ]; true/' "must not pass a failed test by"
 changed check_workflow "$workflow" 's/^    if: always()$/    if: success()/' "must run always"
 changed check_workflow "$workflow" 's/^        run: |$/        run: >/' "one test a line"
+# The plan: gone, elsewhere, skipped, allowed to pass when it fails, not the base's copy,
+# or an output missing.
+changed check_workflow "$workflow" 's/^  changes:$/  plan:/' "the jobs must be changes, check"
+changed check_workflow "$workflow" 's/^  changes:$/&\
+    if: github.event_name == '"'push'"'/' "changes, and no step of it, may have a condition"
+injob changes '    runs-on: ubuntu-22.04' '    runs-on: macos-15' "changes must run on ubuntu-22.04"
+injob changes '          set -o pipefail' delete "changes must run the plan"
+injob changes '            git show "$BASE":scripts/ci-plan.sh >"$RUNNER_TEMP/ci-plan.sh" 2>/dev/null; then' '            false; then' "changes must run the plan"
+injob changes '            bash "$plan" "$EVENT" | tee -a "$GITHUB_OUTPUT"' '            bash "$plan" push | tee -a "$GITHUB_OUTPUT"' "changes must run the plan"
+injob changes '      e2e: ${{ steps.plan.outputs.e2e }}' delete "changes must give the plan's e2e"
+changed check_workflow "$workflow" '/^  workflow_dispatch:$/d' "must run by hand too"
+# A job that ignores the plan: on fixed runners, with no plan to wait for, with another
+# condition, or on another runner than the plan's.
+injob scripts '        os: ${{ fromJSON(needs.changes.outputs.scripts) }}' '        os: [macos-15, ubuntu-22.04]' "scripts must take its runners from the plan"
+injob release '        os: ${{ fromJSON(needs.changes.outputs.release) }}' '        os: ${{ fromJSON(needs.changes.outputs.check) }}' "release must take its runners from the plan"
+injob check '    needs: changes' delete "check must take its runners from the plan"
+injob sweeps "    if: needs.changes.outputs.sweeps != '[]'" "    if: always()" "sweeps must take its runners from the plan"
+injob e2e "    if: needs.changes.outputs.e2e != '[]'" delete "e2e must take its runners from the plan"
+injob check '    runs-on: ${{ matrix.os }}' '    runs-on: macos-15' "check must take its runners from the plan"
 # The cache keyed without the profiles, or not saved when the job is stopped at its limit.
 changed check_workflow "$workflow" "s/hashFiles('Cargo.toml', /hashFiles(/" "keyed by the workspace's Cargo.toml"
 changed check_workflow "$workflow" 's/^          cache-on-failure: true$/          cache-on-failure: false/' "saved when a step fails"
-# The script tests on macOS in neither job, or the whole of `just ci` there as well.
+# The script tests in neither job, or the whole of `just ci` there as well.
 changed check_workflow "$workflow" 's/^\( *\)run: just ci-scripts$/\1run: just deny/' "scripts must run exactly: just ci-scripts"
 changed check_workflow "$workflow" 's/^\( *\)run: just ci-scripts$/&\
 \1run: just deny/' "scripts must run exactly: just ci-scripts"
@@ -442,21 +531,14 @@ changed check_workflow "$workflow" 's/^\( *\)run: just ci-without-scripts$/\1if:
 changed check_workflow "$workflow" 's/^\( *\)run: just ci-without-scripts$/\1run: just check/' "one step that runs just ci-without-scripts"
 changed check_workflow "$workflow" 's/^\( *\)run: just ci-without-scripts$/&\
 \1run: just ci/' "one step that runs just ci-without-scripts"
-changed check_workflow "$workflow" 's/^        os: \[macos-15, ubuntu-22.04\]$/        os: [ubuntu-22.04]/' "check must run on macos-15 and ubuntu-22.04"
-# Only the second matrix, which is the job scripts'.
-awk '/^        os: \[macos-15, ubuntu-22.04\]$/ { n++; if (n == 2) $0 = "        os: [macos-15]" } { print }' "$workflow" >"$tmp/matrix"
-expect_fail "the second matrix on macOS alone" "scripts must run on macos-15 and ubuntu-22.04" check_workflow "$tmp/matrix"
-# The new job somewhere else, skipped, or allowed to fail.
-changed check_workflow "$workflow" 's/^    runs-on: ${{ matrix.os }}$/    runs-on: macos-15/' "scripts must run on macos-15 and ubuntu-22.04"
-changed check_workflow "$workflow" 's/^  scripts:$/&\
-    if: github.event_name == '"'push'"'/' "may have a condition"
+# The job gone, skipped by a step, or allowed to fail.
+changed check_workflow "$workflow" 's/^\( *\)run: just ci-scripts$/\1if: matrix.os == '"'ubuntu-22.04'"'\
+\1run: just ci-scripts/' "no step of scripts may have a condition"
 changed check_workflow "$workflow" 's/^  scripts:$/&\
     continue-on-error: true/' "nothing may continue on error"
-changed check_workflow "$workflow" 's/^  scripts:$/  tests:/' "the jobs must be check, scripts, release, e2e, sweeps, secrets and ci"
-# The third job: elsewhere, skipped, allowed to fail, given more time, running something
-# else, or set up another way.
-changed check_workflow "$workflow" 's/^  release:$/&\
-    if: github.event_name == '"'push'"'/' "no step of release"
+changed check_workflow "$workflow" 's/^  scripts:$/  tests:/' "the jobs must be changes, check"
+# The third job: allowed to fail, given more time, running something else, a step skipped,
+# or set up another way.
 changed check_workflow "$workflow" 's/^  release:$/&\
     continue-on-error: true/' "nothing may continue on error"
 changed check_workflow "$workflow" 's/^\( *\)run: just ci-release$/\1run: just smoke/' "release must run exactly: just ci-release"
@@ -464,11 +546,8 @@ changed check_workflow "$workflow" 's/^\( *\)run: just ci-release$/\1if: matrix.
 \1run: just ci-release/' "no step of release"
 awk '/^  release:$/ { on = 1 } on && /^    timeout-minutes: 15$/ { $0 = "    timeout-minutes: 30"; on = 0 } { print }' "$workflow" >"$tmp/release-longer"
 expect_fail "release with a longer limit" "release must run within 15 minutes" check_workflow "$tmp/release-longer"
-awk '/^        os: \[macos-15, ubuntu-22.04\]$/ { n++; if (n == 3) $0 = "        os: [ubuntu-22.04]" } { print }' "$workflow" >"$tmp/release-matrix"
-expect_fail "the third matrix on Linux alone" "release must run on macos-15 and ubuntu-22.04" check_workflow "$tmp/release-matrix"
 # Set up another way than check is: other tools, no toolchain, or a cache that is not saved
-# when the job fails. Only the second of the three set-ups (the job scripts) or the third
-# (the job release) is changed.
+# when the job fails. Only the set-up of one job is changed: the n-th match of the line.
 nth() { # <which match> <its job> <replacement line, or delete> <line, as a pattern>
   awk -v which="$1" -v pattern="$4" -v script="$3" '$0 ~ pattern { n++; if (n == which) { if (script == "delete") next; $0 = script } } { print }' "$workflow" >"$tmp/nth"
   cmp -s "$workflow" "$tmp/nth" && fail "the edit changed nothing: $4"
@@ -479,7 +558,8 @@ third() { nth 3 release "$@"; }
 second '          tool: just@1.59.0' '^          tool: '
 second delete '^        run: rustup show$'
 second delete '^      - uses: Swatinem/rust-cache@'
-second '      - uses: actions/checkout@v3' '^      - uses: actions/checkout@'
+# The checkouts are those of changes, check, scripts, ...: the third is scripts'.
+nth 3 scripts '      - uses: actions/checkout@v3' '^      - uses: actions/checkout@'
 second '          cache-on-failure: false' '^          cache-on-failure: '
 third '          tool: just@1.59.0' '^          tool: '
 third delete '^        run: rustup show$'
@@ -488,6 +568,13 @@ third '          cache-on-failure: false' '^          cache-on-failure: '
 fourth() { nth 4 e2e "$@"; }
 fourth '          tool: just@1.59.0' '^          tool: '
 fourth delete '^        run: rustup show$'
+# ui-next: gone, on macOS, with another condition or none, or running something else.
+changed check_workflow "$workflow" 's/^  ui-next:$/  next:/' "the jobs must be changes, check"
+injob ui-next '    runs-on: ubuntu-22.04' '    runs-on: macos-15' "ui-next must run on ubuntu-22.04 when the plan says so"
+injob ui-next "    if: needs.changes.outputs.ui_next != '[]'" delete "ui-next must run on ubuntu-22.04 when the plan says so"
+injob ui-next "    if: needs.changes.outputs.ui_next != '[]'" "    if: needs.changes.outputs.check != '[]'" "ui-next must run on ubuntu-22.04 when the plan says so"
+injob ui-next '        run: scripts/ui.sh check next' '        run: scripts/ui.sh check' "ui-next must run exactly: scripts/ui.sh check next"
+injob ui-next '        run: scripts/ui.sh check next' '        run: "true"' "ui-next must run exactly: scripts/ui.sh check next"
 
 # --- The interface and the Chrome tier (plan m5, task U1).
 changed check_justfile justfile 's/^\(check-full: .*\) ui-check timing-fast /\1 timing-fast ui-check /;s/^\(check: .*\) ui-check timing-fast /\1 timing-fast ui-check /;s/^\(ci-without-scripts: .*\) ui-check timing-fast /\1 timing-fast ui-check /' \
@@ -498,7 +585,7 @@ changed check_justfile justfile 's/^\(ci-without-scripts: .*\) ui-check /\1 /' "
 changed check_justfile justfile 's/^\(ci: .*\) e2e$/\1/' "ci-without-scripts, then ci-release, then e2e must be exactly"
 changed check_justfile justfile 's/^    scripts\/ui.sh check$/    scripts\/ui.sh build/' "ui-check must run exactly"
 changed check_justfile justfile 's/^    scripts\/e2e.sh$/    scripts\/e2e.sh --limit 999/' "e2e must run exactly"
-changed check_workflow "$workflow" 's/^  e2e:$/  chrome:/' "the jobs must be check, scripts, release, e2e, sweeps, secrets and ci"
+changed check_workflow "$workflow" 's/^  e2e:$/  chrome:/' "the jobs must be changes, check"
 changed check_workflow "$workflow" 's/^\( *\)run: just e2e$/\1if: matrix.os == '"'macos-15'"'\
 \1run: just e2e/' "e2e must run just e2e on every runner, with no condition"
 changed check_workflow "$workflow" 's/^\( *\)run: just e2e$/\1run: just ui-check/' "e2e must run exactly: just e2e"
@@ -506,8 +593,6 @@ changed check_workflow "$workflow" 's/^  e2e:$/&\
     continue-on-error: true/' "nothing may continue on error"
 awk '/^  e2e:$/ { on = 1 } on && /^    timeout-minutes: 15$/ { $0 = "    timeout-minutes: 30"; on = 0 } { print }' "$workflow" >"$tmp/e2e-longer"
 expect_fail "e2e with a longer limit" "e2e must run within 15 minutes" check_workflow "$tmp/e2e-longer"
-awk '/^        os: \[macos-15, ubuntu-22.04\]$/ { n++; if (n == 4) $0 = "        os: [ubuntu-22.04]" } { print }' "$workflow" >"$tmp/e2e-matrix"
-expect_fail "the fourth matrix on Linux alone" "e2e must run on macos-15 and ubuntu-22.04" check_workflow "$tmp/e2e-matrix"
 changed check_workflow "$workflow" 's/^        if: failure()$/        if: always()/' "the one condition in e2e"
 changed check_workflow "$workflow" 's/^        uses: actions\/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9$/        uses: actions\/upload-artifact@v7/' "the one condition in e2e"
 # Node at another version, unpinned, without the lock file's cache, or missing from a job.
@@ -516,6 +601,8 @@ changed check_workflow "$workflow" 's/^      - uses: actions\/setup-node@949feb2
 changed check_workflow "$workflow" '/^            ui-next\/package-lock.json$/d' "must set up Node with actions/setup-node pinned"
 awk '/^      - uses: actions\/setup-node@/ { n++; if (n == 2) { skip = 5 } } skip > 0 { skip--; next } { print }' "$workflow" >"$tmp/no-node"
 expect_fail "scripts without Node" "scripts must set up Node" check_workflow "$tmp/no-node"
+awk '/^      - uses: actions\/setup-node@/ { n++; if (n == 4) { skip = 5 } } skip > 0 { skip--; next } { print }' "$workflow" >"$tmp/no-node"
+expect_fail "ui-next without Node" "ui-next must set up Node" check_workflow "$tmp/no-node"
 
 # --- The fast tests in two parts.
 # The whole back in the first part, the first part with nothing of the fast tests, a part
@@ -533,9 +620,7 @@ changed check_justfile justfile 's/^\(check-full: .*\) timing-fast timing-sweeps
 changed check_justfile justfile 's/^\(check-full: .*\) timing-sweeps /\1 /' "check must depend on exactly what check-full does"
 # The job gone, elsewhere, skipped, allowed to fail, given more time, running something
 # else, with another condition, or set up another way.
-changed check_workflow "$workflow" 's/^  sweeps:$/  slow:/' "the jobs must be check, scripts, release, e2e, sweeps, secrets and ci"
-changed check_workflow "$workflow" 's/^  sweeps:$/&\
-    if: github.event_name == '"'push'"'/' "the one condition in sweeps"
+changed check_workflow "$workflow" 's/^  sweeps:$/  slow:/' "the jobs must be changes, check"
 changed check_workflow "$workflow" 's/^  sweeps:$/&\
     continue-on-error: true/' "nothing may continue on error"
 changed check_workflow "$workflow" 's/^\( *\)run: just timing-sweeps$/\1run: just timing-fast/' "sweeps must run exactly: just timing-sweeps"
@@ -545,8 +630,6 @@ changed check_workflow "$workflow" 's/^\( *\)run: just timing-sweeps$/\1if: matr
 \1run: just timing-sweeps/' "the one condition in sweeps"
 awk '/^  sweeps:$/ { on = 1 } on && /^    timeout-minutes: 15$/ { $0 = "    timeout-minutes: 30"; on = 0 } { print }' "$workflow" >"$tmp/sweeps-longer"
 expect_fail "sweeps with a longer limit" "sweeps must run within 15 minutes" check_workflow "$tmp/sweeps-longer"
-awk '/^        os: \[macos-15, ubuntu-22.04\]$/ { n++; if (n == 5) $0 = "        os: [ubuntu-22.04]" } { print }' "$workflow" >"$tmp/sweeps-matrix"
-expect_fail "the fifth matrix on Linux alone" "sweeps must run on macos-15 and ubuntu-22.04" check_workflow "$tmp/sweeps-matrix"
 fifth() { nth 5 sweeps "$@"; }
 fifth '          tool: just@1.59.0' '^          tool: '
 fifth delete '^        run: rustup show$'

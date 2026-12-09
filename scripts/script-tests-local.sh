@@ -29,7 +29,8 @@
 #   in the core's ledger.rs; test-baseline reads the eval crate's baseline.rs; test-deny
 #   copies the crates' manifests and asks which of their source files exist; test-pack
 #   holds the uv rules over every tracked file; test-sets builds the binary and checks the
-#   sets the builder made against the rule files `check` ships. These are the part.
+#   sets the builder made against the rule files `check` ships; test-ci-plan asks whether the
+#   crates name a doc (scripts/ci-plan.sh). These are the part.
 # - scripts/, the justfile, .github/, .config/, any folder named .claude and any .mcp.json
 #   (test-rules, at any depth and in any letter case), clippy.toml, deny.toml, AGENTS.md,
 #   CLAUDE.md, SPEC.md, the workspace's Cargo.toml, Cargo.lock and rust-toolchain.toml,
@@ -45,7 +46,7 @@ main() {
 set -euo pipefail
 export LC_ALL=C
 
-part="scripts/tests/test-baseline.sh scripts/tests/test-binary-start.sh scripts/tests/test-compile-fail.sh scripts/tests/test-deny.sh scripts/tests/test-notes.sh scripts/tests/test-pack.sh scripts/tests/test-sets.sh scripts/tests/test-sign-in.sh scripts/tests/test-thread-lint.sh"
+part="scripts/tests/test-baseline.sh scripts/tests/test-binary-start.sh scripts/tests/test-ci-plan.sh scripts/tests/test-compile-fail.sh scripts/tests/test-deny.sh scripts/tests/test-notes.sh scripts/tests/test-pack.sh scripts/tests/test-sets.sh scripts/tests/test-sign-in.sh scripts/tests/test-thread-lint.sh"
 listed="scripts/, justfile, .github/, .config/, .claude/, .mcp.json, clippy.toml, deny.toml, AGENTS.md, CLAUDE.md, SPEC.md, Cargo.toml, Cargo.lock, rust-toolchain.toml, a crate's Cargo.toml or build.rs, .gitignore, pack/, deploy/, docs/, tools/ or ui/"
 
 dry=0

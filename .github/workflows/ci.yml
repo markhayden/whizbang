@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Everything on both runners, by hand: what a push to main runs (scripts/ci-plan.sh).
+  workflow_dispatch:
 
 concurrency:
   # One group per pull request, where a newer run replaces an older one. On main, one
@@ -14,12 +16,60 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Which jobs run, and on which runners (plan mU, task C1, the owner's decisions of
+  # 2026-12-09, until the switch-over, task S, decides each again: docs/carry-over.md). A
+  # push to main, or a run by hand, runs everything on both runners. A pull request runs the
+  # script tests and the release archive on Linux alone, and when it changes nothing but
+  # docs, or nothing but ui-next, it runs none of the Rust check, the sweeps or the release:
+  # scripts/ci-plan.sh says which paths are which, and prints each job's runners as a JSON
+  # list, `[]` for a job that does not run. Each job below takes its runners from it, and
+  # the aggregate `ci` passes a job only when it ran and succeeded or was planned away and
+  # skipped.
+  changes:
+    name: changes
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    outputs:
+      check: ${{ steps.plan.outputs.check }}
+      scripts: ${{ steps.plan.outputs.scripts }}
+      release: ${{ steps.plan.outputs.release }}
+      e2e: ${{ steps.plan.outputs.e2e }}
+      sweeps: ${{ steps.plan.outputs.sweeps }}
+      ui_next: ${{ steps.plan.outputs.ui_next }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # A pull request is planned by the base branch's copy of the plan, as the secrets scan
+      # is, so that it cannot lighten its own run by changing the plan; the head's copy is
+      # used only when the base has none.
+      - name: The plan
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -o pipefail
+          plan=scripts/ci-plan.sh
+          if [ "$EVENT" = pull_request ] &&
+            git show "$BASE":scripts/ci-plan.sh >"$RUNNER_TEMP/ci-plan.sh" 2>/dev/null; then
+            plan="$RUNNER_TEMP/ci-plan.sh"
+          fi
+          if [ "$EVENT" = pull_request ]; then
+            bash "$plan" pull_request "$BASE" "$HEAD" | tee -a "$GITHUB_OUTPUT"
+          else
+            bash "$plan" "$EVENT" | tee -a "$GITHUB_OUTPUT"
+          fi
+
   check:
     name: check (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.check != '[]'
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-22.04]
+        os: ${{ fromJSON(needs.changes.outputs.check) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -107,10 +157,12 @@ jobs:
   # pull-request CI's budget of 10 (SPEC.md section 13; November 2026).
   scripts:
     name: scripts (${{ matrix.os }}, shard ${{ matrix.shard }})
+    needs: changes
+    if: needs.changes.outputs.scripts != '[]'
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-22.04]
+        os: ${{ fromJSON(needs.changes.outputs.scripts) }}
         shard: [1, 2]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
@@ -175,10 +227,12 @@ jobs:
   # pinned tools.
   release:
     name: release (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.release != '[]'
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-22.04]
+        os: ${{ fromJSON(needs.changes.outputs.release) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -231,10 +285,12 @@ jobs:
   # owner raised the tier to 240 on 2026-11-22.
   e2e:
     name: e2e (${{ matrix.os }}, shard ${{ matrix.shard }})
+    needs: changes
+    if: needs.changes.outputs.e2e != '[]'
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-22.04]
+        os: ${{ fromJSON(needs.changes.outputs.e2e) }}
         shard: [1, 2]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
@@ -277,9 +333,12 @@ jobs:
           cache-dependency-path: |
             ui/package-lock.json
             ui-next/package-lock.json
+      # Until the switch-over (task S) the new tree's cases run on Linux alone, where its
+      # screenshot baselines are made; macOS runs the old tree's (scripts/e2e.sh).
       - name: The Chrome tier
         env:
           WHIZBANG_E2E_SHARD: ${{ matrix.shard }}/2
+          WHIZBANG_E2E_TREES: ${{ matrix.os == 'macos-15' && 'ui' || 'both' }}
         run: just e2e
       # Pinned to a commit (v7.0.2).
       - name: The Playwright report of a failed run
@@ -300,10 +359,12 @@ jobs:
   # Node nor the pack's Python. On Linux its scratch folders are in memory as in `check`.
   sweeps:
     name: sweeps (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.sweeps != '[]'
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-22.04]
+        os: ${{ fromJSON(needs.changes.outputs.sweeps) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -346,6 +407,29 @@ jobs:
       - name: The sweeps of the fast tests
         run: just timing-sweeps
 
+  # The new interface's own checks when a pull request changes ui-next/ and nothing that
+  # runs `check`, which holds them otherwise (`just ui-check`): its type check, its tokens,
+  # its unit tests and its build (`scripts/ui.sh check next`). Node alone; no Rust.
+  ui-next:
+    name: ui-next
+    needs: changes
+    if: needs.changes.outputs.ui_next != '[]'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 26.13.1
+          cache: npm
+          cache-dependency-path: |
+            ui/package-lock.json
+            ui-next/package-lock.json
+      - name: The new interface's type check, tokens, unit tests and build
+        run: scripts/ui.sh check next
+
   # The secrets scan and the attribution check over every commit, in a job of its own
   # beside the others: on a branch that adds many files it takes minutes, and in the
   # `check` job it took that job past its limit. One runner is enough: it reads commits,
@@ -362,7 +446,8 @@ jobs:
       # made where the hooks do not run, is still caught. On a pull request, base..head; on
       # main, the commits of the push. A pull request is checked by the base branch's copy
       # of the scan, so it cannot pass by changing the scan; the head's copy is used only
-      # when the base has none that can scan a range.
+      # when the base has none that can scan a range. A run by hand has no range of its own:
+      # it scans the commit it runs on.
       - name: Secrets scan and attribution check over every commit
         env:
           EVENT: ${{ github.event_name }}
@@ -370,6 +455,9 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           scan=scripts/scan.sh
+          if [ "$EVENT" = workflow_dispatch ]; then
+            BASE=$(git rev-parse "$HEAD~1")
+          fi
           if [ "$EVENT" = pull_request ] &&
             git show "$BASE":scripts/scan.sh >"$RUNNER_TEMP/scan.sh" 2>/dev/null &&
             grep -q -e '--range' "$RUNNER_TEMP/scan.sh"; then
@@ -377,17 +465,24 @@ jobs:
           fi
           bash "$scan" --secrets-only --range "$BASE" "$HEAD"
 
+  # The one check the protection of main requires. It runs whatever happened before it. The
+  # plan and the secrets scan must have succeeded; every other job must have succeeded when
+  # the plan gave it runners, and must have been skipped when the plan gave it none (`[]`).
+  # A job skipped because the plan failed is caught twice: by the plan's own result, and
+  # because a failed plan gave no list, so success was expected of the job.
   ci:
     name: ci
     if: always()
-    needs: [check, scripts, release, e2e, sweeps, secrets]
+    needs: [changes, check, scripts, release, e2e, sweeps, ui-next, secrets]
     runs-on: ubuntu-22.04
     steps:
-      - name: Every job passed
+      - name: Every job passed, or was planned away
         run: |
-          test "${{ needs.check.result }}" = "success"
-          test "${{ needs.scripts.result }}" = "success"
-          test "${{ needs.release.result }}" = "success"
-          test "${{ needs.e2e.result }}" = "success"
-          test "${{ needs.sweeps.result }}" = "success"
+          test "${{ needs.changes.result }}" = "success"
+          test "${{ needs.check.result }}" = "${{ needs.changes.outputs.check == '[]' && 'skipped' || 'success' }}"
+          test "${{ needs.scripts.result }}" = "${{ needs.changes.outputs.scripts == '[]' && 'skipped' || 'success' }}"
+          test "${{ needs.release.result }}" = "${{ needs.changes.outputs.release == '[]' && 'skipped' || 'success' }}"
+          test "${{ needs.e2e.result }}" = "${{ needs.changes.outputs.e2e == '[]' && 'skipped' || 'success' }}"
+          test "${{ needs.sweeps.result }}" = "${{ needs.changes.outputs.sweeps == '[]' && 'skipped' || 'success' }}"
+          test "${{ needs.ui-next.result }}" = "${{ needs.changes.outputs.ui_next == '[]' && 'skipped' || 'success' }}"
           test "${{ needs.secrets.result }}" = "success"
