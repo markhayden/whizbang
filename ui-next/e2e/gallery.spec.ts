@@ -37,6 +37,7 @@ test("the shell at 1280, 1440 and 1920", async ({ page, host }) => {
     await open(page, host.opening, "#/components/shell");
     await page.reload();
     await expect(page.locator(".columns__main")).toBeVisible();
-    await expect(page).toHaveScreenshot(`shell-${width}.png`, still);
+    // Soft, so one run shows each width's picture when more than one has changed.
+    await expect.soft(page).toHaveScreenshot(`shell-${width}.png`, still);
   }
 });
