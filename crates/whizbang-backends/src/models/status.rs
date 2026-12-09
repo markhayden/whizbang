@@ -26,7 +26,7 @@ use super::{InstallationId, ModelName, ModelsDir, Refused, Rule, What};
 pub const STATUS_FORMAT: &str = "status/2";
 
 /// The most bytes a status record may be. The longest one whizbang writes is under
-/// 160.
+/// 200.
 pub const STATUS_MAX_BYTES: u64 = 256;
 
 /// What the holder of the model's lock is doing, or how the last one ended.
@@ -65,13 +65,15 @@ const STATES: [(State, &str); 6] = [
     (State::Removed, "removed"),
 ];
 
-/// What a status says of an install: the installation it is of, and how many of the
-/// entry's files were staged.
+/// What a status says of an install: the installation it is of, how many of the
+/// entry's files were staged, and how many of its bytes were taken in, when it says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Install {
     installation: InstallationId,
     files_done: u64,
     files: u64,
+    /// Left out by a record written before plan mU's task B0f, which counted files alone.
+    bytes_done: Option<u64>,
 }
 
 /// A status record: a state; and, of an install, the identity of the installation it
@@ -92,6 +94,8 @@ struct Written<'a> {
     files_done: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     files: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bytes_done: Option<u64>,
 }
 
 impl Status {
@@ -120,11 +124,22 @@ impl Status {
             installation,
             files_done,
             files,
+            bytes_done: None,
         };
         Ok(Status {
             state,
             install: Some(install),
         })
+    }
+
+    /// The same status of an install, saying that this many of the entry's bytes were
+    /// taken in (plan mU, task B0f, item 5): staged whole, or of a file whose download
+    /// is going. A status of a removal counts no bytes, and stays as it is.
+    pub fn with_bytes_done(mut self, bytes_done: u64) -> Status {
+        if let Some(install) = &mut self.install {
+            install.bytes_done = Some(bytes_done);
+        }
+        self
     }
 
     /// A status of a removal, in one of its two states. It names no installation and
@@ -142,7 +157,8 @@ impl Status {
     /// Reads these bytes as a status record, as an installation's record is read:
     /// the length first, then the bytes whole for a secret, then strictly, and last
     /// held to the one form whizbang writes. A removal's record has the format and
-    /// the state and no other field; an install's has all five.
+    /// the state and no other field; an install's has the next three, and `bytes_done`
+    /// after them unless it was written before plan mU's task B0f.
     pub fn parse(bytes: &[u8], secrets: &Secrets) -> Result<Status, Refused> {
         let what = What::Status;
         let json = json::parse(what, bytes, STATUS_MAX_BYTES, secrets)?;
@@ -168,8 +184,16 @@ impl Status {
             };
             let files_done = top.whole("files_done")?;
             let files = top.whole("files")?;
+            let bytes_done = match top.has("bytes_done") {
+                true => Some(top.whole("bytes_done")?),
+                false => None,
+            };
             top.done()?;
-            Status::of_install(state, installation, files_done, files)?
+            let status = Status::of_install(state, installation, files_done, files)?;
+            match bytes_done {
+                Some(bytes_done) => status.with_bytes_done(bytes_done),
+                None => status,
+            }
         };
         if status.to_bytes() != bytes {
             return Err(Refused::OtherForm { what });
@@ -190,8 +214,9 @@ impl Status {
             installation: self.install.map(|install| install.installation.to_string()),
             files_done: self.install.map(|install| install.files_done),
             files: self.install.map(|install| install.files),
+            bytes_done: self.install.and_then(|install| install.bytes_done),
         };
-        // Writing three texts and two whole numbers as JSON cannot fail.
+        // Writing three texts and three whole numbers as JSON cannot fail.
         serde_json::to_vec(&written).unwrap_or_default()
     }
 
@@ -208,6 +233,12 @@ impl Status {
     /// Nothing, of a removal.
     pub fn files_done(&self) -> u64 {
         self.install.map_or(0, |install| install.files_done)
+    }
+
+    /// How many of the entry's bytes were taken in: none of a removal, and none in a
+    /// record written before plan mU's task B0f.
+    pub fn bytes_done(&self) -> Option<u64> {
+        self.install.and_then(|install| install.bytes_done)
     }
 
     /// How many files the entry has. Nothing, of a removal.

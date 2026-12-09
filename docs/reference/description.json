@@ -3259,6 +3259,9 @@
           "rebound_onto": null
         }
       ],
+      "results": [
+        "measurements"
+      ],
       "needs": [],
       "concurrent": true
     },
@@ -4550,6 +4553,9 @@
           "derived_from": null,
           "rebound_onto": null
         }
+      ],
+      "results": [
+        "measurements"
       ],
       "needs": [],
       "concurrent": true

@@ -49,6 +49,17 @@ segmenter's mean confidence over its pixels) and its `pixels`; its diagnostic `l
 says the same a line a class. The classes are asked in requests of at most 64, at one
 instance each; the model computes the picture once for them.
 
+**Names the model does not label** (plan mU, task B0f). The catalogue's entry of a
+fixed-class model lists its classes (`eomt-ade20k`'s 150, held to the adapter's by
+`test_eomt.Catalogue`), and the wiring hands them to its backend's declaration. A name not on
+the list is never sent: it is reported, in the order the call named it, with the three
+classes closest to it by edit distance (ties in the list's order), in the measurements'
+`unknown` and in the run's report `labels.json` (`version`, `measurements`, `known` with each
+asked class's `pixels` and `score`, 0 and none when absent, and `unknown`), kept on success
+and failure alike and held to 64 KiB. A call that names no class on the list fails, saying
+so, and keeps that report. A segmenter whose declaration lists no class (a tool file's) is
+asked every name as before.
+
 ## Examples
 
 A picture of 24 by 16, which the fake labels `sky` on its top 10 rows and `floor` on the 6
@@ -91,7 +102,7 @@ each pixel asks `labels`.
 | Limit | Example |
 |---|---|
 | The classes are the model's: a thing outside ADE20K's 150 is labelled as the nearest of them | No example here: the model tier's fixture is a grey ground, a red disc and a blue square |
-| A phrase that is not one of the model's classes is refused | `eomt-ade20k` refuses `a red thing` (`test_eomt.Phrases`) |
+| A phrase that is not one of the model's classes is never sent; it is reported with the three closest | `labels::unknown_names_are_measured_with_their_closest_classes_and_known_ones_still_label` |
 | 255 classes a call at most | ADE20K's 150 is one call |
 | A request's planes are held to 1 GiB (ADR 0020): at one plane of the picture's size a class present, a batch of 64 classes is refused near 50 megapixels once more than about 21 of them are in the picture | No example here: the fixture is 0.3 megapixels |
 | The action holds every present class's plane until it commits them, and the tool's answer holds one more plane, a byte a pixel | 150 classes present on a 12-megapixel picture would be about 1.8 GB held |

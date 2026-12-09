@@ -19,6 +19,11 @@ pub const EDGE_SIMILARITY: &str = "edge_similarity-evidence.png";
 pub const CHANGE_MAP: &str = "change_map-evidence.png";
 pub const ALIGN: &str = "align-evidence.png";
 
+/// `edge_similarity`'s two edge maps, each alone (plan mU, task B0f, item 4): kept beside
+/// its evidence picture, never an output (carry-over, O1-24).
+pub const EDGE_SIMILARITY_FRAME_EDGES: &str = "edge_similarity-frame-edges.png";
+pub const EDGE_SIMILARITY_AGAINST_EDGES: &str = "edge_similarity-against-edges.png";
+
 /// What each picture's colours mean, in plain words.
 pub const EDGE_SIMILARITY_KEY: &str = "White: an edge in both images. Magenta: an edge only in \
     frame. Green: an edge only in against. An edge is a pixel above its own map's 75th \
@@ -81,6 +86,22 @@ fn percentiles(values: &[f32]) -> (f32, f32) {
     let high = *copy.select_nth_unstable_by(top, f32::total_cmp).1;
     let low = *copy[..=top].select_nth_unstable_by(third, f32::total_cmp).1;
     (low, high)
+}
+
+/// One edge map alone, at the working size: each pixel's strength in grey, white at the
+/// map's own 99th percentile and over it, black at none; enlarged as the evidence picture
+/// is, with no caption.
+pub(crate) fn edge_map(map: &Gray) -> Picture {
+    let (_, top) = percentiles(&map.data);
+    let full = if top > 0.0 { f64::from(top) } else { 1.0 };
+    let mut picture = Picture::new(map.width as u32, map.height as u32, [0, 0, 0]);
+    for (at, value) in map.data.iter().enumerate() {
+        let v = (f64::from(*value) / full).clamp(0.0, 1.0);
+        let (x, y) = (at % map.width, at / map.width);
+        picture.set(x as i64, y as i64, [channel(v); 3]);
+    }
+    let factor = enlargement(picture.width(), picture.height());
+    picture.enlarged(factor)
 }
 
 /// `edge_similarity`'s picture, from its two edge maps at the working size: white where

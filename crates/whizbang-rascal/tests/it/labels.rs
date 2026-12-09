@@ -8,12 +8,14 @@ use std::sync::Arc;
 
 use serde_json::json;
 use whizbang_core::artifact::{self, ArtifactId, ArtifactType};
-use whizbang_core::capability::feature;
+use whizbang_core::capability::{Segmenter as _, feature};
 use whizbang_core::contract::{
     Call, CallError, Capabilities, Engine, Executor, Outcome, Readiness, Refusal, Registry, Value,
 };
 use whizbang_core::identity::{DecodeLimits, Digest};
-use whizbang_rascal::labels::{CLASSES_MOST, DIAGNOSTIC, Labels, NAME, REQUESTS_MOST, classes_of};
+use whizbang_rascal::labels::{
+    CLASSES_MOST, DIAGNOSTIC, Labels, NAME, REPORT, REQUESTS_MOST, classes_of, closest,
+};
 use whizbang_testkit::capabilities::{FakeSegmenter, roster};
 
 use super::grow_action::{World, held};
@@ -157,4 +159,156 @@ fn a_pixel_labelled_twice_fails_and_a_segmenter_without_labels_is_refused() {
     );
     assert_eq!(plain.requests(), 0);
     assert_eq!(held(&world.root(), world.fs.clone()).runs.len(), runs);
+}
+
+/// The classes a fixed-class segmenter of [`fixed_class`]'s kind lists (plan mU, task
+/// B0f, item 1): its catalogue entry's, in its own order.
+const LISTED: [&str; 6] = ["wall", "sky", "floor", "skyscraper", "ceiling", "flower"];
+
+/// [`fixed_class`], its declaration listing [`LISTED`], and finding `skie`, which it
+/// is never asked: it is not on its list.
+fn listing() -> FakeSegmenter {
+    let segmenter = fixed_class().finding("skie", [0, 0, 4, 4]);
+    let listed: Vec<String> = LISTED.iter().map(|name| (*name).to_owned()).collect();
+    let declared = segmenter.declaration().clone().listing_classes(&listed);
+    segmenter.declared_as(declared.unwrap())
+}
+
+/// The report `labels.json` the run kept.
+fn report_of(world: &World, run: &str) -> serde_json::Value {
+    let stored = held(&world.root(), world.fs.clone());
+    let run = stored.runs.iter().find(|one| one.id == run).unwrap();
+    serde_json::from_slice(run.diagnostic(REPORT).unwrap()).unwrap()
+}
+
+#[test]
+fn unknown_names_are_measured_with_their_closest_classes_and_known_ones_still_label() {
+    let world = World::new();
+    let (_, id) = with_picture(&world);
+    let segmenter = Arc::new(listing());
+    let finished = engine(&world, &segmenter)
+        .submit(&call(id, "flor\nsky\nskie\nfloor"))
+        .unwrap();
+    let Outcome::Completed { outputs } = finished.outcome() else {
+        panic!("{:?}", finished.outcome());
+    };
+    // The two names it labels are asked, in one request, and each is a mask; `skie`,
+    // which the fake would have found, was never sent.
+    assert_eq!(segmenter.requests(), 1);
+    assert_eq!(outputs.len(), 2);
+    let unknown = json!([
+        {"name": "flor", "closest": ["floor", "flower", "wall"]},
+        {"name": "skie", "closest": ["sky", "wall", "floor"]},
+    ]);
+    assert_eq!(
+        finished.measurements(),
+        Some(&json!({
+            "classes": [
+                {"name": "sky", "score": 0.9, "pixels": 240},
+                {"name": "floor", "score": 0.9, "pixels": 144},
+            ],
+            "unknown": unknown,
+        }))
+    );
+    // The typed report, kept beside `labels.txt`, says the same, with what it measured.
+    let report = report_of(&world, finished.run().as_str());
+    assert_eq!(report["version"], 1);
+    assert_eq!(
+        report["measurements"],
+        json!([
+            {"name": "classes_asked", "value": 2, "unit": "classes"},
+            {"name": "classes_present", "value": 2, "unit": "classes"},
+            {"name": "classes_unknown", "value": 2, "unit": "classes"},
+        ])
+    );
+    assert_eq!(
+        report["known"],
+        json!([
+            {"name": "sky", "pixels": 240, "score": 0.9},
+            {"name": "floor", "pixels": 144, "score": 0.9},
+        ])
+    );
+    assert_eq!(report["unknown"], unknown);
+    // Ties are in the list's order; a long name is measured by its first characters.
+    let listed: Vec<String> = LISTED.iter().map(|name| (*name).to_owned()).collect();
+    assert_eq!(closest("zzzz", &listed), ["wall", "sky", "floor"]);
+    assert_eq!(closest(&"sky".repeat(400), &listed).len(), 3);
+    // A report of more names than fit its bound leaves out the last, and counts them.
+    let long: Vec<serde_json::Value> = (0..255)
+        .map(|n| json!({"name": format!("{n}{}", "x".repeat(500)), "closest": []}))
+        .collect();
+    let bounded: serde_json::Value =
+        serde_json::from_slice(&whizbang_rascal::labels::report(&[], &long)).unwrap();
+    let kept = bounded["unknown"].as_array().unwrap().len();
+    assert!(kept < 255 && kept > 100, "{kept}");
+    assert_eq!(bounded["unknown_left_out"], 255 - kept);
+}
+
+#[test]
+fn a_known_class_absent_is_zero_pixels_not_unknown() {
+    let world = World::new();
+    let (_, id) = with_picture(&world);
+    let segmenter = Arc::new(listing());
+    let finished = engine(&world, &segmenter)
+        .submit(&call(id, "wall\nsky"))
+        .unwrap();
+    assert_eq!(finished.outcome().name(), "completed");
+    let report = report_of(&world, finished.run().as_str());
+    assert_eq!(
+        report["known"],
+        json!([
+            {"name": "wall", "pixels": 0, "score": null},
+            {"name": "sky", "pixels": 240, "score": 0.9},
+        ])
+    );
+    assert_eq!(report["unknown"], json!([]));
+    assert_eq!(report["measurements"][1]["value"], 1);
+}
+
+#[test]
+fn a_call_with_no_known_name_fails_and_keeps_the_unknown_list_as_a_diagnostic() {
+    let world = World::new();
+    let (_, id) = with_picture(&world);
+    let segmenter = Arc::new(listing());
+    let finished = engine(&world, &segmenter)
+        .submit(&call(id, "skie\ncar"))
+        .unwrap();
+    let Outcome::Error { message, .. } = finished.outcome() else {
+        panic!("{:?}", finished.outcome());
+    };
+    assert_eq!(
+        message,
+        "none of the names is a class this segmenter labels"
+    );
+    assert_eq!(segmenter.requests(), 0, "nothing was sent");
+    let report = report_of(&world, finished.run().as_str());
+    assert_eq!(report["known"], json!([]));
+    let names: Vec<&str> = (report["unknown"].as_array().unwrap().iter())
+        .map(|one| one["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["skie", "car"]);
+    assert_eq!(report["unknown"][0]["closest"][0], "sky");
+}
+
+#[test]
+fn a_segmenter_without_a_class_list_is_asked_as_before() {
+    // A segmenter whose declaration lists no class (a tool file's) is asked every name:
+    // `skie`, which it finds, is a mask, and nothing is unknown.
+    let world = World::new();
+    let (_, id) = with_picture(&world);
+    let segmenter = Arc::new(fixed_class().finding("skie", [0, 0, 4, 4]));
+    assert!(segmenter.declaration().classes().is_none());
+    let finished = engine(&world, &segmenter)
+        .submit(&call(id, "skie\nfloor"))
+        .unwrap();
+    let Outcome::Completed { outputs } = finished.outcome() else {
+        panic!("{:?}", finished.outcome());
+    };
+    assert_eq!(outputs.len(), 2);
+    let measured = finished.measurements().unwrap();
+    assert!(measured.get("unknown").is_none(), "{measured}");
+    assert_eq!(
+        report_of(&world, finished.run().as_str())["unknown"],
+        json!([])
+    );
 }

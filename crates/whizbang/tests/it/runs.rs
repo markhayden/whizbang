@@ -1646,6 +1646,7 @@ fn export_writes_one_json_object_per_run_and_no_label() {
 
 #[test]
 fn a_first_attempt_says_first_attempt_and_the_share_its_fill_repainted() {
+    use whizbang::play_result::Repaint;
     // Plan mU, task B0e, item 2: `runs show` says what a retry changed only for a retry,
     // and every attempt says the share of the picture its fill repainted, from that fill
     // run's own report. One attempt that passes, in a store in memory, read in process
@@ -1677,7 +1678,7 @@ fn a_first_attempt_says_first_attempt_and_the_share_its_fill_repainted() {
     let reader = world.reader();
     let generation = reader.snapshot().unwrap();
     let read = whizbang::play_result::attempt_painted_share(&reader, &generation, &attempt.runs);
-    assert_eq!(read, Some(share));
+    assert_eq!(read, Some(Repaint::Share(share)));
     assert_eq!(
         whizbang::play_result::attempt_change(attempt, read),
         format!("first attempt\trepainted {:.1} %", share * 100.0)
@@ -1686,5 +1687,42 @@ fn a_first_attempt_says_first_attempt_and_the_share_its_fill_repainted() {
     assert_eq!(
         whizbang::play_result::attempt_change(attempt, None),
         "first attempt\tno repaint measured"
+    );
+    // A later attempt whose record names no change says that it names none.
+    let mut later = attempt.clone();
+    later.attempt = 2;
+    assert_eq!(
+        whizbang::play_result::attempt_change(&later, read),
+        format!("no change recorded\trepainted {:.1} %", share * 100.0)
+    );
+}
+
+#[test]
+fn an_attempt_whose_fill_failed_says_so_and_not_the_share_its_report_states() {
+    use whizbang::play_result::Repaint;
+    // The fill run writes its report `fill.json` before it asks the filler, so a fill
+    // whose request failed keeps a share it never painted: the attempt says its fill
+    // failed, and the host gives no share.
+    // The retry's fill fails; the first attempt's painted.
+    use crate::checked::{Looped, Setup, passes, remains};
+    let setup = Setup {
+        fill_fails_from: Some(2),
+        ..Setup::answering(vec![remains(), passes()])
+    };
+    let world = Looped::new("runs-attempt-fill-failed", &setup);
+    let looped = world.run(&world.call());
+    let attempted = world.attempts(&looped);
+    let reader = world.reader();
+    let generation = reader.snapshot().unwrap();
+    let read = |at: usize| {
+        let runs = &attempted.list[at].runs;
+        whizbang::play_result::attempt_painted_share(&reader, &generation, runs)
+    };
+    assert!(matches!(read(0), Some(Repaint::Share(_))), "{:?}", read(0));
+    assert_eq!(read(1), Some(Repaint::Failed));
+    let said = whizbang::play_result::attempt_change(&attempted.list[1], read(1));
+    assert!(
+        said.ends_with("\tits fill failed, nothing repainted"),
+        "{said}"
     );
 }

@@ -760,7 +760,7 @@ ADRs 0005 and 0033, `docs/adr/0041/b0c.md`.
    needs is not needed, not resolved and not reserved; a seam until `ramp` needs no filler.
    ADR 0033 amended (the line on `until` in "Its own arguments").
 
-- [ ] Done when: `describe::remove_checked_is_titled_remove_and_check`,
+- [x] Done when: `describe::remove_checked_is_titled_remove_and_check`,
   `runs::a_first_attempt_says_first_attempt_and_the_share_its_fill_repainted`,
   `play_result::each_attempt_gives_the_share_its_fill_repainted`,
   `replay::an_offline_replay_of_remove_checked_with_its_judge_reproduces_with_no_backend_configured`,
@@ -828,7 +828,7 @@ appendix A matches the build.
    the appendix differs from the build, so a later description change (E's too) carries
    its appendix with it.
 
-- [ ] Done when: `labels::unknown_names_are_measured_with_their_closest_classes_and_known_ones_still_label`,
+- [x] Done when: `labels::unknown_names_are_measured_with_their_closest_classes_and_known_ones_still_label`,
   `labels::a_known_class_absent_is_zero_pixels_not_unknown`,
   `labels::a_call_with_no_known_name_fails_and_keeps_the_unknown_list_as_a_diagnostic`,
   `labels::a_segmenter_without_a_class_list_is_asked_as_before`,

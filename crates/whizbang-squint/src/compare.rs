@@ -219,10 +219,31 @@ pub fn edges(frame: &RgbImage, against: &RgbImage) -> Result<Edges, CompareError
 /// The same, and its evidence picture, drawn from the same two edge maps
 /// ([`evidence_pictures::EDGE_SIMILARITY_KEY`]).
 pub fn edges_drawn(frame: &RgbImage, against: &RgbImage) -> Result<(Edges, Picture), CompareError> {
+    edges_drawn_whole(frame, against).map(|(edges, drawn)| (edges, drawn.evidence))
+}
+
+/// What `edge_similarity` keeps beside its number: its evidence picture, and each of the
+/// two edge maps alone (plan mU, task B0f, item 4).
+pub struct EdgesDrawn {
+    pub evidence: Picture,
+    /// `frame`'s edge map, and `against`'s ([`evidence_pictures::edge_map`]).
+    pub frame: Picture,
+    pub against: Picture,
+}
+
+/// The same, with each of the two edge maps drawn alone, from the same arrays.
+pub fn edges_drawn_whole(
+    frame: &RgbImage,
+    against: &RgbImage,
+) -> Result<(Edges, EdgesDrawn), CompareError> {
     let (ea, eb) = edge_maps(frame, against)?;
     let edges = edges_of(&ea, &eb);
-    let picture = evidence_pictures::edges(&ea, &eb, &edges);
-    Ok((edges, picture))
+    let drawn = EdgesDrawn {
+        evidence: evidence_pictures::edges(&ea, &eb, &edges),
+        frame: evidence_pictures::edge_map(&ea),
+        against: evidence_pictures::edge_map(&eb),
+    };
+    Ok((edges, drawn))
 }
 
 /// `change_map` of two pictures in one grid: squint's arithmetic.
@@ -352,7 +373,7 @@ pub fn edge_similarity(
     edges(&a, &b)
 }
 
-/// The same, and its evidence picture ([`edges_drawn`]): what the action keeps.
+/// The same, and its evidence picture ([`edges_drawn`]).
 pub fn edge_similarity_drawn(
     frame: &Image,
     against: &Image,
@@ -360,6 +381,16 @@ pub fn edge_similarity_drawn(
 ) -> Result<(Edges, Picture), CompareError> {
     let (a, b) = pair(frame, against, limits)?;
     edges_drawn(&a, &b)
+}
+
+/// The same, with the two edge maps alone ([`edges_drawn_whole`]): what the action keeps.
+pub fn edge_similarity_drawn_whole(
+    frame: &Image,
+    against: &Image,
+    limits: &DecodeLimits,
+) -> Result<(Edges, EdgesDrawn), CompareError> {
+    let (a, b) = pair(frame, against, limits)?;
+    edges_drawn_whole(&a, &b)
 }
 
 /// The change map of two image artifacts, and the map as an image bound onto `frame` by a
@@ -529,11 +560,19 @@ impl Action for Compare {
             other => failed(&other),
         };
         let mut produced = Produced::nothing();
+        // The two edge maps alone, kept beside the evidence picture (plan mU, B0f).
+        let mut maps = Vec::new();
         let (measurements, report_name, picture, picture_name) = match self.which {
             Which::EdgeSimilarity => {
-                let (edges, picture) =
-                    edge_similarity_drawn(&frame, &against, &limits).map_err(refused)?;
+                let (edges, drawn) =
+                    edge_similarity_drawn_whole(&frame, &against, &limits).map_err(refused)?;
+                maps.push((evidence_pictures::EDGE_SIMILARITY_FRAME_EDGES, drawn.frame));
+                maps.push((
+                    evidence_pictures::EDGE_SIMILARITY_AGAINST_EDGES,
+                    drawn.against,
+                ));
                 let named = evidence_pictures::EDGE_SIMILARITY;
+                let picture = drawn.evidence;
                 (edges.measurements(), EDGE_SIMILARITY_REPORT, picture, named)
             }
             Which::ChangeMap => {
@@ -551,6 +590,11 @@ impl Action for Compare {
         let file = picture.png().map_err(|why| failed(&why))?;
         let kept = context.diagnostics().write_exact(picture_name, &file);
         kept.map_err(|why| failed(&why))?;
+        for (name, map) in maps {
+            let file = map.png().map_err(|why| failed(&why))?;
+            let kept = context.diagnostics().write_exact(name, &file);
+            kept.map_err(|why| failed(&why))?;
+        }
         Ok(produced)
     }
 }

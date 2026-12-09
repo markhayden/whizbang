@@ -34,7 +34,7 @@
 use whizbang_core::artifact::{ArtifactError, ArtifactType, Mask, Origin, Source, Step, UseCase};
 use whizbang_core::contract::{
     Action, ActionDescriptor, Argument, Context, Count, Failure, InputPort, Kind, OutputPort,
-    PreparedCall, Produced, Value, ValueType,
+    PreparedCall, Produced, ResultKind, Value, ValueType,
 };
 
 use crate::operation;
@@ -47,6 +47,23 @@ pub const VERSION: &str = "1.0.0";
 
 /// The most masks one call unions: the most instances `segment` finds.
 pub const MASKS_MAX: u32 = 64;
+
+/// The report every run that made its mask writes (plan mU, task B0f, item 2): what
+/// [`report`] measures, in the form every tool's report states it.
+pub const REPORT: &str = "select.json";
+
+/// What [`REPORT`] holds, and what the run hands back as its measurements: the masks
+/// the call gave, the masks kept (those holding `at`, or every one), and the pixels of
+/// the selection's core, after the exclude boxes.
+pub fn report(given: usize, kept: usize, core_px: u64) -> serde_json::Value {
+    serde_json::json!({
+        "measurements": [
+            {"name": "masks_given", "value": given, "unit": "masks"},
+            {"name": "masks_kept", "value": kept, "unit": "masks"},
+            {"name": "core_px", "value": core_px, "unit": "px"},
+        ],
+    })
+}
 
 /// The use cases a call may record, by name.
 pub(crate) const USE_CASES: [(&str, UseCase); 5] = [
@@ -358,6 +375,7 @@ impl Select {
             ArtifactType::Mask,
             "The selection: the union of the cores, no blend and nothing protected.",
         ))
+        .results(ResultKind::Measurements)
         .concurrent(true);
         match draft.build() {
             Ok(descriptor) => Select { descriptor },
@@ -400,13 +418,20 @@ impl Action for Select {
                 return Err(operation::stopped_failure(context, NAME));
             }
         }
-        let kept = union.ids.len();
+        let (given, kept) = (union.given, union.ids.len());
         let mask = union.finish(&exclude, use_case).map_err(failed)?;
+        let core_px = operation::set(mask.core());
+        let measured = report(given, kept, core_px);
+        (context
+            .diagnostics()
+            .write(REPORT, measured.to_string().as_bytes()))
+        .map_err(|why| Failure::error("diagnostic", &why))?;
         context.events().progress(&format!(
-            "select: a core of {} pixels from {kept} masks",
-            operation::set(mask.core())
+            "select: {kept} of {given} masks kept, a core of {core_px} pixels"
         ));
-        Ok(Produced::nothing().with("mask", mask))
+        Ok(Produced::nothing()
+            .with("mask", mask)
+            .with_measurements(measured))
     }
 }
 

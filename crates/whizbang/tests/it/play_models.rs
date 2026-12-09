@@ -539,6 +539,25 @@ fn a_second_get_attaches_to_the_running_install() {
 }
 
 #[test]
+fn the_models_route_gives_bytes_done_while_an_install_runs() {
+    // Plan mU, task B0f, item 5: while an install runs, the row gives the bytes taken in,
+    // of the model's bytes; the gate holds the install after its first file, 600 bytes.
+    let hosted = Hosted::new("play-models-bytes", FIRST);
+    hosted.downloads.hold();
+    let first = hosted.api("POST", "/api/models/pocket/get", None);
+    assert_eq!(first.status, 202, "{}", first.text());
+    hosted.until_held();
+    let row = hosted.pocket_until(|row| row["files_done"] == 1);
+    assert_eq!(
+        (row["bytes_done"].clone(), row["bytes"].clone()),
+        (json!(600), json!(600 + 900 + 4096))
+    );
+    hosted.downloads.release();
+    let row = hosted.pocket_until(|row| row["last"]["ended"] == "installed");
+    assert_eq!(row["bytes_done"], Json::Null, "{row}");
+}
+
+#[test]
 fn a_quit_during_an_install_cancels_it_and_leaves_the_earlier_install() {
     // The earlier install: `pocket` at its first revision, installed whole.
     let hosted = Hosted::new("play-models-quit", FIRST);

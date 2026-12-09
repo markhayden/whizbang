@@ -143,7 +143,8 @@ and `seam` until `ramp` is ready with no filler configured
 (`recipe::a_seam_until_ramp_needs_no_filler_and_reserves_nothing_for_one`); the whole
 recipe, and a stretch that reaches its `fill`, still need one
 (`recipe::a_seam_whole_still_needs_its_filler`). A call with neither `from` nor `until`
-plans nothing, as before.
+plans nothing, as before. Being planned, a door's call with `--until` alone now prints its
+`plan:` line before it runs and is sent expecting that plan, as one with `--from` was.
 
 **What a recipe hands back is its steps'.** An output a step committed is taken as the
 recipe's output by the executor's check of what an action hands back, since a run the

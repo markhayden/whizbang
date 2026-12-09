@@ -190,9 +190,24 @@ fn a_status_counts_one_to_a_bounded_count_of_files_and_no_more_staged_than_there
     // The longest record whizbang writes is far under the bound it reads back.
     let longest = Status::of_install(State::Installing, id(), most, most)
         .unwrap()
+        .with_bytes_done(u64::MAX)
         .to_bytes();
-    assert!(longest.len() < 160, "{}", longest.len());
+    assert!(longest.len() < 200, "{}", longest.len());
     assert_eq!(STATUS_MAX_BYTES, 256);
+    // The bytes taken in are read back as written (plan mU, task B0f, item 5), and a
+    // record written before them, which counts files alone, is read as it was.
+    let counted = Status::of_install(State::Installing, id(), 1, 2)
+        .unwrap()
+        .with_bytes_done(600);
+    let read = Status::parse(&counted.to_bytes(), &none()).unwrap();
+    assert_eq!((read, read.bytes_done()), (counted, Some(600)));
+    let before = Status::of_install(State::Installing, id(), 1, 2).unwrap();
+    assert_eq!(
+        Status::parse(&before.to_bytes(), &none())
+            .unwrap()
+            .bytes_done(),
+        None
+    );
 }
 
 #[test]
