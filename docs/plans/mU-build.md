@@ -1336,7 +1336,7 @@ Files likely touched: `crates/whizbang/src/command_of.rs`, `crates/whizbang-serv
 
 **Goal.** Where a person starts. Frames D3.1, D3.2, D6.1, D4.01 (empty examples).
 
-- [ ] Done when: `home.test.tsx` (a picture picked on Home lists the tasks that take it;
+- [x] Done when: `home.test.tsx` (a picture picked on Home lists the tasks that take it;
   replace draft only on yes; a missing picture), `library.test.ts` (a picture named by its
   given name, else its identity), `search.test.ts` (tools first, then tasks, examples and
   pictures, each its own lane), screenshots of Home, a kit page and search open (Ubuntu,

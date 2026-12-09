@@ -95,6 +95,7 @@ export function KeptSections() {
             ]}
             current="rascal"
             note="same picture stays open"
+            mac
             onPick={noop}
             onHome={noop}
           />

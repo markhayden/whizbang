@@ -58,7 +58,7 @@ describe("tokens", () => {
   it("holds no colour of its own: every colour of tokens.css is one of the export, or one of them at a derived alpha", () => {
     const values = new Set(colours.map((token) => token.value));
     const atAlpha = new Map(derived.derived.map((token) => [token.name, token]));
-    expect(atAlpha.size).toBe(10);
+    expect(atAlpha.size).toBe(11);
     for (const [set, suffix] of [
       [dark, "-dark"],
       [light, ""],

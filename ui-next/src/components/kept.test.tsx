@@ -73,6 +73,7 @@ describe("the kit menu", () => {
         ]}
         current="rascal"
         note="same picture stays open"
+        mac
         onPick={onPick}
         onHome={onHome}
       />,

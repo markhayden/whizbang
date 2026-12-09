@@ -3,11 +3,14 @@
 // taken from the address and kept for this tab (src/shell/token.ts); a request refused 401
 // shows Not connected; one the host does not answer shows the lost-connection band and is
 // asked again by itself, every 4 s, until it answers. Nothing in the address is acted on but
-// the token: a route only chooses a page.
+// the token: a route only chooses a page. Search (⌘K, or the top bar's Search) opens over any
+// page once the host has answered, and the kit chip opens the kit menu (task B6).
 import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
 import { ApiError, type Client } from "../api/client";
 import type { Hello } from "../api/types";
+import { kitTone } from "../components/kitTone";
 import type { Reach } from "../components/StatusBar";
+import { Search } from "../pages/search/Search";
 import { linksOf, pageFor, type PageEntry } from "../pages/route-registry";
 import { actionOf, isEditing } from "./keys";
 import { meterOf, type Meter, type SpendAnswer } from "./money";
@@ -34,6 +37,7 @@ export function App({ client, pages, refused, asked, storage }: AppProps) {
   const [meter, setMeter] = useState<Meter | null>(null);
   const [retryIn, setRetryIn] = useState<number | null>(null);
   const [tries, setTries] = useState(0);
+  const [searching, setSearching] = useState(false);
   const [hash, setHash] = useState(window.location.hash);
   const [panels, setPanels] = useState<Record<Side, Panel>>(() => {
     const kept = recall(storage);
@@ -121,6 +125,9 @@ export function App({ client, pages, refused, asked, storage }: AppProps) {
           remember(storage, next);
           return next;
         });
+      } else if (action.kind === "search") {
+        event.preventDefault();
+        setSearching(true);
       } else if (action.kind === "home") {
         event.preventDefault();
         window.location.hash = hrefOf({ name: "home" });
@@ -130,7 +137,7 @@ export function App({ client, pages, refused, asked, storage }: AppProps) {
         event.preventDefault();
         window.location.hash = hrefOf({ name: "kit", kit: kit.id });
       }
-      // ⌘K, ⌘↵ and ⌘S belong to the pages that have a search, a run and a draft.
+      // ⌘↵ and ⌘S belong to the pages that have a run and a draft.
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -140,6 +147,15 @@ export function App({ client, pages, refused, asked, storage }: AppProps) {
   const page = pageFor(pages, route);
   const view = page && reach !== "asking" ? page.view({ route, client, hello }) : null;
   const current = (links: Array<{ label: string; href: string }>) => links.map((link) => ({ ...link, current: link.href === hrefOf(route) }));
+  const go = (to: string) => {
+    window.location.hash = to;
+  };
+  const kitMenu = {
+    kits: kits.map((kit, index) => ({ id: kit.id, name: kit.name ?? kit.id, line: kit.line ?? "", tone: kitTone(index) })),
+    current: route.name === "kit" ? route.kit : undefined,
+    onPick: (id: string) => go(hrefOf({ name: "kit", kit: id })),
+    onHome: () => go(hrefOf({ name: "home" })),
+  };
   const backends = (hello?.backends ?? []).map((backend) => ({ name: backend.name, ready: Boolean(backend.ready) }));
   return (
     <Shell
@@ -153,6 +169,9 @@ export function App({ client, pages, refused, asked, storage }: AppProps) {
       meter={meter}
       panels={panels}
       onPanels={onPanels}
+      onSearch={() => setSearching(true)}
+      kitMenu={kitMenu}
+      overlay={searching && reach === "ready" ? <Search hello={hello} client={client} go={go} onClose={() => setSearching(false)} /> : null}
       status={route.name === "home" ? { store: hello?.store, version: hello?.version, backends } : undefined}
     />
   );

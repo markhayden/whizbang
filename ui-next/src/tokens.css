@@ -32,6 +32,7 @@
   --color-pass-tint: #34D77E14;
   --color-pass-edge: #34D77E4D;
   --color-ink-wash: #F5F7F904;
+  --color-scrim: #0A0B0D80;
   --font-sans: "Inter";
   --font-mono: "Geist Mono";
   --font-display: "Bricolage Grotesque";
@@ -94,4 +95,5 @@
   --color-pass-tint: #12A15014;
   --color-pass-edge: #12A1504D;
   --color-ink-wash: #0E101404;
+  --color-scrim: #F3F4F680;
 }
