@@ -950,11 +950,14 @@ fn fill_measured(store: &dyn Contents, record: &RunRecord) -> Option<(f64, f64)>
 /// fill's own `painted_share`; for a run that called fill (a recipe or a loop), that of
 /// the fill run in its tree that made its output image; and when none made it but one
 /// fill ran (`seam`, which fills a window cut from the picture and puts it back), that
-/// fill's pixels over the output image's. None when no fill made the result.
+/// fill's pixels over the output image's. None when no fill made the result, and for a
+/// fill run that did not complete.
 pub fn painted_share(store: &dyn Contents, records: &[RunRecord]) -> Option<f64> {
     let top = records.first()?;
     if let Some((share, _)) = fill_measured(store, top) {
-        return Some(share);
+        // A fill writes its report before it asks the filler: one that did not complete
+        // repainted nothing, whatever its report states (as [`attempt_painted_share`]).
+        return matches!(top.outcome().status, record::Status::Completed).then_some(share);
     }
     let images: Vec<_> = (top.outputs().iter())
         .filter(|output| output.artifact_type == ArtifactType::Image)
