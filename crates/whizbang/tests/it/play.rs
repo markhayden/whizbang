@@ -961,6 +961,8 @@ pub(crate) fn fresh_id() -> String {
 
 pub(crate) struct Answer {
     pub(crate) status: u16,
+    /// The answer's head: its status line and headers.
+    pub(crate) head: String,
     pub(crate) body: Vec<u8>,
 }
 
@@ -1028,6 +1030,7 @@ pub(crate) fn send(address: SocketAddr, bytes: &[u8]) -> Answer {
         .unwrap();
     Answer {
         status,
+        head: String::from_utf8_lossy(&answer[..end]).into_owned(),
         body: answer[end + 4..].to_vec(),
     }
 }
@@ -1077,6 +1080,9 @@ fn shouting() -> Arc<dyn Action> {
 pub(crate) struct Kitted {
     scratch: Scratch,
     door: Arc<Playground>,
+    /// The store the host writes, which a test may commit to as the host's own writer
+    /// does (plan mU, task H1); let go with the host, so that a restart may open it.
+    store: Option<Arc<Store>>,
     kit: Arc<whizbang_testkit::playkit::PlayKit>,
     host: Option<Host>,
     address: SocketAddr,
@@ -1153,6 +1159,7 @@ impl Kitted {
             .unwrap();
         let descriptors = registry.descriptors().cloned().collect();
         let runner = wiring::runner(registry, store.clone(), &over).unwrap();
+        let kept = store.clone();
         let play = Arc::new(Playground::new(descriptors, Arc::new(over)).with_store(store, &root));
         let mut settings = Settings::new(root);
         settings.port = 0;
@@ -1166,6 +1173,7 @@ impl Kitted {
             address: host.address(),
             scratch,
             door: play,
+            store: Some(kept),
             kit,
             host: Some(host),
             token,
@@ -1182,6 +1190,7 @@ impl Kitted {
         let host = self.host.take().unwrap();
         host.stopper().quit();
         host.wait();
+        self.store = None;
         between(&self.root());
         let scratch = std::mem::replace(&mut self.scratch, Scratch::new("play-spent"));
         Kitted::over(scratch, false)
@@ -1189,6 +1198,11 @@ impl Kitted {
 
     pub(crate) fn root(&self) -> PathBuf {
         self.scratch.path().join("store")
+    }
+
+    /// The store the host writes.
+    pub(crate) fn store(&self) -> &Store {
+        self.store.as_ref().expect("the host's store")
     }
 
     /// The script of the kit's fakes, which a test steers.

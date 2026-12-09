@@ -4,7 +4,7 @@
 
 use whizbang_core::artifact::{Mask, Source, UseCase};
 use whizbang_core::identity::{Binding, Digest, PixelDigest, Space};
-use whizbang_rascal::select::{SelectError, boxes, holding, point, select};
+use whizbang_rascal::select::{SelectError, Union, boxes, holding, point, select};
 
 use super::grow::{made_by, mask_of, plane};
 
@@ -196,7 +196,6 @@ fn the_ported_vectors_give_rascals_cores() {
 /// at once; and with a pixel to keep by, the mask of those `holding` keeps.
 #[test]
 fn a_union_made_one_mask_at_a_time_is_the_selection_of_them_all() {
-    use whizbang_rascal::select::Union;
     let (w, h) = (16, 10);
     let made = |x0: usize, x1: usize| {
         mask_of(
@@ -240,6 +239,31 @@ fn a_union_made_one_mask_at_a_time_is_the_selection_of_them_all() {
         panic!("a pixel no mask holds");
     };
     assert!(why.contains("none of the 3 masks"), "{why}");
+}
+
+#[test]
+fn a_mask_the_exclude_boxes_clear_whole_is_not_counted_as_kept() {
+    // A follow-up of plan mU, task B0f: `masks_kept` counts the masks kept after the
+    // exclude boxes, as `core_px` beside it counts its pixels after them.
+    let (w, h) = (20, 12);
+    let left = mask_of(w, h, plane(w, h, |x, y| x < 6 && y < 6), &[0; 240]);
+    let right = mask_of(w, h, plane(w, h, |x, y| x >= 10 && y < 6), &[0; 240]);
+    let edge = mask_of(w, h, plane(w, h, |x, y| x >= 9 && y < 6), &[0; 240]);
+    let exclude = boxes("10 0 20 6").unwrap();
+    let mut union = Union::new(None).excluding(&exclude);
+    for mask in [&left, &right, &edge] {
+        union.add(mask).unwrap();
+    }
+    // `right` is cleared whole; `edge` keeps its column 9.
+    assert_eq!(union.kept(), 2);
+    let joined = union.finish(&exclude, UseCase::Remove).unwrap();
+    assert_eq!(joined.core().iter().filter(|s| **s != 0).count(), 36 + 6);
+    // Without boxes every mask joined is kept.
+    let mut union = Union::new(None);
+    for mask in [&left, &right] {
+        union.add(mask).unwrap();
+    }
+    assert_eq!(union.kept(), 2);
 }
 
 #[test]

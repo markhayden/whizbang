@@ -53,8 +53,9 @@ pub const MASKS_MAX: u32 = 64;
 pub const REPORT: &str = "select.json";
 
 /// What [`REPORT`] holds, and what the run hands back as its measurements: the masks
-/// the call gave, the masks kept (those holding `at`, or every one), and the pixels of
-/// the selection's core, after the exclude boxes.
+/// the call gave, the masks kept (those holding `at`, or every one, that hold a pixel
+/// the exclude boxes leave), and the pixels of the selection's core, after the exclude
+/// boxes.
 pub fn report(given: usize, kept: usize, core_px: u64) -> serde_json::Value {
     serde_json::json!({
         "measurements": [
@@ -176,6 +177,12 @@ pub struct Union {
     outside: Option<(f64, f64)>,
     /// The space of the first mask given, which the pixel to keep by is read in.
     first_space: Option<whizbang_core::identity::Space>,
+    /// The boxes the selection will clear ([`Union::excluding`]); each pixel they clear,
+    /// once the first mask is joined; and how many masks joined hold a pixel outside
+    /// them ([`Union::kept`]).
+    exclude: Vec<Exclude>,
+    cleared: Vec<bool>,
+    kept: usize,
 }
 
 impl Union {
@@ -191,7 +198,25 @@ impl Union {
             given: 0,
             outside: None,
             first_space: None,
+            exclude: Vec::new(),
+            cleared: Vec::new(),
+            kept: 0,
         }
+    }
+
+    /// The same union, counting as kept only the masks that hold a pixel these boxes do
+    /// not clear: what [`Union::kept`] says once the selection is finished with them.
+    pub fn excluding(mut self, exclude: &[Exclude]) -> Union {
+        self.exclude = exclude.to_vec();
+        self
+    }
+
+    /// How many masks joined the union and hold a core pixel that the exclude boxes
+    /// ([`Union::excluding`]) leave: the masks the selection keeps after the boxes, as
+    /// its measurements count them (`masks_kept`). A mask the boxes clear whole joined
+    /// and is not counted.
+    pub fn kept(&self) -> usize {
+        self.kept
     }
 
     /// Adds one mask, which may then be let go. Refused: a mask on another image than
@@ -231,6 +256,13 @@ impl Union {
             }
             Some(_) => {}
         }
+        if self.cleared.is_empty() {
+            let space = mask.binding().source_space();
+            self.cleared = cleared_by(&self.exclude, space);
+        }
+        let left =
+            (mask.core().iter().zip(&self.cleared)).any(|(sample, gone)| *sample != 0 && !gone);
+        self.kept += usize::from(left);
         for (out, sample) in self.core.iter_mut().zip(mask.core()) {
             if *sample != 0 {
                 *out = 255;
@@ -276,14 +308,10 @@ impl Union {
             )));
         };
         let mut core = self.core;
-        let space = binding.source_space();
-        let width = space.width() as usize;
-        for [left, top, right, bottom] in exclude {
-            let columns: Vec<usize> = centres_within(*left, *right, space.width()).collect();
-            for y in centres_within(*top, *bottom, space.height()) {
-                for x in &columns {
-                    core[y * width + x] = 0;
-                }
+        let cleared = cleared_by(exclude, binding.source_space());
+        for (sample, gone) in core.iter_mut().zip(cleared) {
+            if gone {
+                *sample = 0;
             }
         }
         if operation::set(&core) == 0 {
@@ -303,6 +331,21 @@ impl Union {
         let origin = Origin::new(step).map_err(SelectError::Mask)?;
         Mask::from_core(binding, use_case, core, self.source, origin).map_err(SelectError::Mask)
     }
+}
+
+/// Each pixel of an image of this space that one of the boxes clears, row by row.
+fn cleared_by(exclude: &[Exclude], space: whizbang_core::identity::Space) -> Vec<bool> {
+    let width = space.width() as usize;
+    let mut cleared = vec![false; width * space.height() as usize];
+    for [left, top, right, bottom] in exclude {
+        let columns: Vec<usize> = centres_within(*left, *right, space.width()).collect();
+        for y in centres_within(*top, *bottom, space.height()) {
+            for x in &columns {
+                cleared[y * width + x] = true;
+            }
+        }
+    }
+    cleared
 }
 
 /// Why a selection was not made.
@@ -411,14 +454,16 @@ impl Action for Select {
             None => None,
         };
         // One mask at a time: each is read, added to the union, and let go.
-        let mut union = Union::new(at);
+        let mut union = Union::new(at).excluding(&exclude);
         for id in operation::given(call, "mask") {
             union.add(&operation::mask(context, id)?).map_err(failed)?;
             if operation::stopped(context) {
                 return Err(operation::stopped_failure(context, NAME));
             }
         }
-        let (given, kept) = (union.given, union.ids.len());
+        // Kept: the masks joined that hold a pixel the boxes leave (a follow-up of plan
+        // mU, task B0f: before, every mask joined, a mask the boxes cleared whole too).
+        let (given, kept) = (union.given, union.kept());
         let mask = union.finish(&exclude, use_case).map_err(failed)?;
         let core_px = operation::set(mask.core());
         let measured = report(given, kept, core_px);

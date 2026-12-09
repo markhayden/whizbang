@@ -886,7 +886,7 @@ escaped: today only pictures, masks' cores and locations (`play_kept.rs`, lines 
 5. The fixture host makes real artifacts of each type through the fake kit (fan, profile,
    ramp, measure, cut, a feathered and protected mask), and the tests read them from it.
 
-- [ ] Done when: `play_data::a_band_profile_a_series_and_a_plan_read_as_bounded_json`,
+- [x] Done when: `play_data::a_band_profile_a_series_and_a_plan_read_as_bounded_json`,
   `play_data::another_type_is_415_and_an_unknown_id_404`,
   `play_data::a_series_over_its_bound_is_refused_413_naming_it`,
   `play_data::names_in_an_artifact_are_escaped`,

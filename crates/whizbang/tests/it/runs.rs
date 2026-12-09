@@ -1725,4 +1725,21 @@ fn an_attempt_whose_fill_failed_says_so_and_not_the_share_its_report_states() {
         said.ends_with("\tits fill failed, nothing repainted"),
         "{said}"
     );
+    // The failed fill run read alone gives no share either (a follow-up of plan mU, task
+    // B0e): its report states one, and it repainted nothing.
+    let failed = (attempted.list[1].runs.iter())
+        .filter_map(|run| whizbang::play_result::record_in(&reader, &generation, run))
+        .flat_map(|top| whizbang::play_result::tree(&reader, top))
+        .find(|one| {
+            one.asked().action.as_deref() == Some(whizbang_rascal::fill::NAME)
+                && one.outcome().status != whizbang_core::contract::record::Status::Completed
+        })
+        .expect("the failed fill run");
+    let run = whizbang_core::contract::RunId::parse(&failed.identity().run).unwrap();
+    let report = world.diagnostic(run.as_str(), whizbang_rascal::fill::REPORT);
+    assert!(report.is_some(), "the failed fill kept its report");
+    assert_eq!(
+        whizbang::play_result::painted_share(&reader, &[failed]),
+        None
+    );
 }
