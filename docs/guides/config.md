@@ -266,16 +266,23 @@ is shown: approving changes that recipient's `classes` line, and its `upstreams`
 its backend now forwards to more origins, or appends a table for it; revoking writes
 `classes = []`. Every other byte of the file, comments included, stays. A table written
 inline, in dotted keys or with a value over several lines is not changed: edit the file by
-hand. A change applies to runs started after it is saved; runs going finish under the
-config they started with.
+hand. A config file that is a symbolic link is not changed either (a save would put a file
+in the link's place): edit it by hand. A change applies to runs started after it is saved;
+runs going finish under the config they started with.
 
 Before it saves, the playground moves the file as it was aside, to
 `<config>.replaced-<date and time>-<8 characters>` beside it, and says the name. It never
 deletes that file: remove it when you no longer want it. If another program saved the
 config while the dialog was open, nothing is saved and you are asked to review again; if
 the other program saved in the instant of the save, its file is put back or left where it
-is, and every file is kept and named. Programs that do not take the config's lock (an
-editor) are not kept out: an edit such a program writes through a file it opened before the
+is, and every file is kept and named; a file put back is also kept as a copy of its own
+under the name said, which a later edit of the config does not change (or, when that copy
+cannot be written, as a second name of the config, which such an edit does change). The
+save needs a folder that can make hard links: on one that cannot, it refuses before
+anything is moved, and the config is as it was; edit it by hand. If the system refuses a step after the
+config was moved aside and then refuses to put it back, the answer says that the config is
+not at its place and names the file it is kept as: move that file back by hand. Programs
+that do not take the config's lock (an editor) are not kept out: an edit such a program writes through a file it opened before the
 save lands in the file moved aside, which is kept and named, and not in the new config; and
 a program that reads the config in the instant between the move and the new file finds no
 config and refuses, never allowing more. Beside the config is `<config>.lock`, the lock

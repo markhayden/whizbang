@@ -15,12 +15,18 @@
 //! Writers that cooperate take one lock: a lock of this process keyed by the file's
 //! place, and an exclusive lock on the file `<config>.lock` beside it; [`Config::read`]
 //! takes it shared. Under it: the bytes are read and their revision must be the one
-//! checked; the new bytes are written and synced to `<config>.new-<id>`; the file at the
-//! path is renamed, whoever wrote it, to `<config>.replaced-<UTC>-<first 8 of id>`; that
-//! file's bytes are read and must be the ones checked, else it is linked back to the path
-//! (never over a file there) and the save is refused; and the new file is linked to the
-//! path, which never overwrites one that appeared there. **No outcome deletes the file
-//! that was moved aside**: it is the person's, and each answer names it.
+//! checked; a config that is a symbolic link is refused, to be edited by hand; the new
+//! bytes are written and synced to `<config>.new-<id>`, and that file is linked to a second
+//! name and unlinked again, so a folder that makes no hard link refuses before anything is
+//! moved; the file at the path is renamed, whoever wrote it, to `<config>.aside-<id>` and
+//! linked from there to `<config>.replaced-<UTC>-<first 8 of id>`, never over a file there;
+//! that file's bytes are read and must be the ones checked, else it is linked back to the
+//! path (never over a file there), kept as a copy of its own when one can be written, and
+//! the save is refused; and the new file is linked to the path, which never overwrites one
+//! that appeared there. A
+//! step refused after the move puts the config back; when even that is refused, the answer
+//! says that the config is not at its place and names the file it is kept as. **No outcome
+//! deletes the file that was moved aside**: it is the person's, and each answer names it.
 
 use std::collections::BTreeMap;
 use std::io::{self, Read as _, Write as _};
@@ -116,6 +122,8 @@ pub enum NotEdited {
     NothingToRevoke,
     /// The table cannot be changed line by line: why, in fixed words.
     ByHand(&'static str),
+    /// The config's place holds a symbolic link: a save would put a file there instead.
+    Linked,
     /// The changed file did not read as the old config with that one recipient changed.
     Unchecked,
 }
@@ -134,6 +142,10 @@ impl std::fmt::Display for NotEdited {
                 f,
                 "the config's table for this recipient {why}, so it is not changed here; edit \
                  the config by hand"
+            ),
+            NotEdited::Linked => f.write_str(
+                "the config file is a symbolic link; edit it by hand (a save here would put a \
+                 file in the link's place)",
             ),
             NotEdited::Unchecked => f.write_str(
                 "the changed config did not read as the old one with this recipient changed, \
@@ -180,6 +192,10 @@ pub fn edited(
     let whole = |recipient: &Recipient| recipient.account().map(|a| a.whole().to_owned());
     let (new, name, approval) = match (now, change) {
         (None, Change::Revoke) => return Err(NotEdited::NothingToRevoke),
+        // A table that lists no class already: there is nothing to save.
+        (Some(entry), Change::Revoke) if entry.classes.is_empty() => {
+            return Err(NotEdited::NothingToRevoke);
+        }
         (None, Change::Approve(classes)) => {
             let name = free_name(&config, desired.origin());
             let approval = Approval {
@@ -386,7 +402,8 @@ pub enum Step {
     Locked,
     /// The bytes were read and checked, and the new ones made; nothing is written.
     Checked,
-    /// The new file is written and synced; the config is where it was.
+    /// The new file is written and synced, and the folder was seen to make a hard link;
+    /// the config is where it was.
     Written,
     /// The config was moved aside; its bytes are not read yet.
     MovedAside,
@@ -414,8 +431,11 @@ pub enum NotSaved {
     Stale,
     /// The new bytes were not made: nothing was written.
     NotEdited(NotEdited),
+    /// The config's folder made no hard link, which every later step needs: nothing was
+    /// moved, and the config is as it was.
+    NoLinks { kind: io::ErrorKind },
     /// Another program saved after the check: its file was moved aside, read, and linked
-    /// back to the path; it is also kept under this name.
+    /// back to the path; a copy of what was read is also kept under this name.
     Changed { recovery: PathBuf },
     /// A file appeared at the path while the writer had moved the config aside: it is
     /// left there, the file moved aside is kept, and so is the new one when it was made.
@@ -424,10 +444,19 @@ pub enum NotSaved {
         recovery: PathBuf,
         new: Option<PathBuf>,
     },
-    /// The file system refused a step; every file named holds what it held.
+    /// The file system refused a step; every file named holds what it held, and the
+    /// config is at its place.
     Failed {
         kind: io::ErrorKind,
         kept: Vec<PathBuf>,
+    },
+    /// The file system refused a step, then refused to put the config back: no file is at
+    /// the config's place. The config is kept under `kept`, and the change under `new`
+    /// when it was made.
+    Displaced {
+        kind: io::ErrorKind,
+        kept: PathBuf,
+        new: Option<PathBuf>,
     },
 }
 
@@ -442,6 +471,12 @@ impl std::fmt::Display for NotSaved {
                 "the config changed since it was reviewed, and nothing was saved; review again",
             ),
             NotSaved::NotEdited(why) => why.fmt(f),
+            NotSaved::NoLinks { kind } => write!(
+                f,
+                "the config's folder cannot make a hard link ({kind}), which saving the config \
+                 without ever overwriting a file needs, so nothing was saved and the config is \
+                 as it was; edit the config by hand"
+            ),
             NotSaved::Changed { recovery } => write!(
                 f,
                 "another program saved the config while it was being saved, so nothing was \
@@ -473,6 +508,18 @@ impl std::fmt::Display for NotSaved {
                     false => write!(f, "; these files are kept: {}", kept.join(", ")),
                 }
             }
+            NotSaved::Displaced { kind, kept, new } => {
+                write!(
+                    f,
+                    "the config could not be saved, nor put back ({kind}): the config is not at \
+                     its place; it is kept as {} beside it",
+                    name(kept)
+                )?;
+                if let Some(new) = new {
+                    write!(f, ", and the change as {}", name(new))?;
+                }
+                f.write_str("; move it back by hand")
+            }
         }
     }
 }
@@ -498,6 +545,80 @@ pub fn save_stepping(
     edit: impl FnOnce(&[u8]) -> Result<Vec<u8>, NotEdited>,
     at: &mut dyn FnMut(Step),
 ) -> Result<Saved, NotSaved> {
+    let mut ops = Ops {
+        fault: &mut |_| None,
+    };
+    save_with(path, checked, id, now, edit, at, &mut ops)
+}
+
+/// A step of the save that links or renames a file, which a test makes fail as a file
+/// system would: one without hard links, a full one, one that refuses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Op {
+    /// The new file linked to `<new>.probe`, which is then unlinked.
+    Probe,
+    /// The config renamed to `<config>.aside-<id>`.
+    Aside,
+    /// That file linked to the recovery name.
+    Keep,
+    /// A file kept linked back to the config's place.
+    Restore,
+    /// The new file linked to the config's place.
+    Publish,
+}
+
+/// The links and renames of a save: the file system's, unless `fault` gives an error
+/// for the step instead.
+struct Ops<'a> {
+    fault: &'a mut dyn FnMut(Op) -> Option<io::Error>,
+}
+
+impl Ops<'_> {
+    fn link(&mut self, op: Op, from: &Path, to: &Path) -> io::Result<()> {
+        match (self.fault)(op) {
+            Some(error) => Err(error),
+            None => std::fs::hard_link(from, to),
+        }
+    }
+
+    fn rename(&mut self, op: Op, from: &Path, to: &Path) -> io::Result<()> {
+        match (self.fault)(op) {
+            Some(error) => Err(error),
+            None => std::fs::rename(from, to),
+        }
+    }
+
+    /// `kept` linked back to the config's place, over nothing.
+    fn restore(&mut self, kept: &Path, path: &Path) -> Restored {
+        match self.link(Op::Restore, kept, path) {
+            Ok(()) => {
+                sync_folder(path);
+                Restored::Back
+            }
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Restored::Taken,
+            Err(error) => Restored::Lost(error.kind()),
+        }
+    }
+}
+
+enum Restored {
+    /// The file is at the config's place again.
+    Back,
+    /// Another file is at the config's place, and is left there.
+    Taken,
+    /// The link was refused: no file is at the config's place.
+    Lost(io::ErrorKind),
+}
+
+fn save_with(
+    path: &Path,
+    checked: Digest,
+    id: &str,
+    now: SystemTime,
+    edit: impl FnOnce(&[u8]) -> Result<Vec<u8>, NotEdited>,
+    at: &mut dyn FnMut(Step),
+    ops: &mut Ops<'_>,
+) -> Result<Saved, NotSaved> {
     let failed = |error: io::Error, kept: Vec<PathBuf>| NotSaved::Failed {
         kind: error.kind(),
         kept,
@@ -513,6 +634,9 @@ pub fn save_stepping(
     at(Step::Locked);
     // 1. The bytes, and their revision.
     let found = std::fs::symlink_metadata(path).map_err(|error| failed(error, Vec::new()))?;
+    if found.file_type().is_symlink() {
+        return Err(NotSaved::NotEdited(NotEdited::Linked));
+    }
     if !found.is_file() {
         return Err(NotSaved::NotEdited(NotEdited::Unreadable(
             ConfigRefused::NotAFile,
@@ -524,41 +648,90 @@ pub fn save_stepping(
     }
     let bytes = edit(&old).map_err(NotSaved::NotEdited)?;
     at(Step::Checked);
-    // 2. The new file, beside it, with the old one's permissions.
+    // 2. The new file, beside it, with the old one's permissions; and a hard link made
+    // of it, which every later step needs, before anything is moved.
     let new = sibling(path, &format!("new-{id}"));
     write_new(&new, &bytes, found.permissions()).map_err(|error| failed(error, Vec::new()))?;
-    at(Step::Written);
-    // 3. Whatever is at the path now, moved aside for good.
-    let recovery = sibling(path, &format!("replaced-{}-{}", utc(now), &id[..8]));
-    if std::fs::symlink_metadata(&recovery).is_ok() {
-        let _ = std::fs::remove_file(&new);
-        return Err(failed(io::ErrorKind::AlreadyExists.into(), vec![recovery]));
+    let probe = sibling(&new, "probe");
+    match ops.link(Op::Probe, &new, &probe) {
+        Ok(()) => {
+            let _ = std::fs::remove_file(&probe);
+        }
+        Err(error) => {
+            let _ = std::fs::remove_file(&new);
+            return Err(match error.kind() {
+                io::ErrorKind::AlreadyExists => failed(error, vec![probe]),
+                kind => NotSaved::NoLinks { kind },
+            });
+        }
     }
-    if let Err(error) = std::fs::rename(path, &recovery) {
+    at(Step::Written);
+    // 3. Whatever is at the path now, moved aside for good: renamed to a name of the
+    // review's whole id, then linked to the recovery name, which a link never
+    // overwrites, so the move never replaces a file.
+    let recovery = sibling(path, &format!("replaced-{}-{}", utc(now), &id[..8]));
+    let aside = sibling(path, &format!("aside-{id}"));
+    if std::fs::symlink_metadata(&aside).is_ok() {
+        let _ = std::fs::remove_file(&new);
+        return Err(failed(io::ErrorKind::AlreadyExists.into(), vec![aside]));
+    }
+    if let Err(error) = ops.rename(Op::Aside, path, &aside) {
         let _ = std::fs::remove_file(&new);
         return Err(failed(error, Vec::new()));
     }
+    if let Err(error) = ops.link(Op::Keep, &aside, &recovery) {
+        let _ = std::fs::remove_file(&new);
+        return Err(match ops.restore(&aside, path) {
+            Restored::Back => {
+                let _ = std::fs::remove_file(&aside);
+                let kept = match error.kind() {
+                    io::ErrorKind::AlreadyExists => vec![recovery],
+                    _ => Vec::new(),
+                };
+                failed(error, kept)
+            }
+            Restored::Taken => NotSaved::Taken {
+                config: path.to_owned(),
+                recovery: aside,
+                new: None,
+            },
+            Restored::Lost(kind) => NotSaved::Displaced {
+                kind,
+                kept: aside,
+                new: None,
+            },
+        });
+    }
+    let _ = std::fs::remove_file(&aside);
     at(Step::MovedAside);
     // 4. What was moved is what was checked, or it goes back, over nothing.
-    let moved = read_bounded(&recovery).map(|bytes| revision_of(&bytes));
-    if moved.as_ref().ok() != Some(&checked) {
+    let moved = read_bounded(&recovery);
+    if moved.as_ref().map(|bytes| revision_of(bytes)).ok() != Some(checked) {
         let _ = std::fs::remove_file(&new);
-        return Err(match std::fs::hard_link(&recovery, path) {
-            Ok(()) => {
-                sync_folder(path);
-                NotSaved::Changed { recovery }
-            }
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => NotSaved::Taken {
+        return Err(match ops.restore(&recovery, path) {
+            Restored::Back => match moved {
+                Ok(theirs) => {
+                    apart(&recovery, &theirs, &new);
+                    NotSaved::Changed { recovery }
+                }
+                // Read or not, it is back; the read's error is what is said.
+                Err(error) => failed(error, vec![recovery]),
+            },
+            Restored::Taken => NotSaved::Taken {
                 config: path.to_owned(),
                 recovery,
                 new: None,
             },
-            Err(error) => failed(error, vec![recovery]),
+            Restored::Lost(kind) => NotSaved::Displaced {
+                kind,
+                kept: recovery,
+                new: None,
+            },
         });
     }
     at(Step::Compared);
     // 5. Published by a link, which overwrites nothing.
-    match std::fs::hard_link(&new, path) {
+    match ops.link(Op::Publish, &new, path) {
         Ok(()) => {
             let _ = std::fs::remove_file(&new);
             sync_folder(path);
@@ -569,10 +742,37 @@ pub fn save_stepping(
             recovery,
             new: Some(new),
         }),
-        Err(error) => {
-            let _ = std::fs::hard_link(&recovery, path);
-            Err(failed(error, vec![recovery, new]))
-        }
+        Err(error) => Err(match ops.restore(&recovery, path) {
+            Restored::Back => {
+                apart(&recovery, &old, &sibling(path, &format!("copy-{id}")));
+                failed(error, vec![recovery, new])
+            }
+            Restored::Taken => NotSaved::Taken {
+                config: path.to_owned(),
+                recovery,
+                new: Some(new),
+            },
+            Restored::Lost(kind) => NotSaved::Displaced {
+                kind,
+                kept: recovery,
+                new: Some(new),
+            },
+        }),
+    }
+}
+
+/// The file kept at `recovery`, which a restore left as a second name of the config,
+/// made a file of its own holding `bytes`: written at the free name `scratch`, then
+/// renamed over that name, so a later edit of the config does not change it. When that
+/// cannot be done it stays a second name of the config.
+fn apart(recovery: &Path, bytes: &[u8], scratch: &Path) {
+    let Ok(metadata) = std::fs::metadata(recovery) else {
+        return;
+    };
+    if write_new(scratch, bytes, metadata.permissions()).is_ok()
+        && std::fs::rename(scratch, recovery).is_err()
+    {
+        let _ = std::fs::remove_file(scratch);
     }
 }
 
@@ -730,5 +930,341 @@ impl Drop for Held {
             }
         }
         RELEASED.notify_all();
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    // The test kit's scratch directory, removed when it is dropped. The kit is built on
+    // this crate as it ships, so only what holds none of this crate's types comes from it.
+    use whizbang_testkit::scratch::Scratch;
+
+    use super::*;
+
+    const OLD: &str = "# the person's config\n[models]\n";
+    const NEW: &str = "# the person's config\n[models]\n# changed\n";
+    const ID: &str = "0123456789abcdef0123456789abcdef";
+
+    fn written(label: &str) -> (Scratch, PathBuf) {
+        let scratch = Scratch::new(label);
+        let path = scratch.path().join("whizbang.toml");
+        std::fs::write(&path, OLD).unwrap();
+        (scratch, path)
+    }
+
+    fn change(_: &[u8]) -> Result<Vec<u8>, NotEdited> {
+        Ok(NEW.as_bytes().to_vec())
+    }
+
+    fn checked() -> Digest {
+        revision_of(OLD.as_bytes())
+    }
+
+    /// The names in the config's folder, sorted.
+    fn names(path: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(path.parent().unwrap())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    fn recovery(path: &Path) -> PathBuf {
+        sibling(path, "replaced-19700101T000000Z-01234567")
+    }
+
+    fn new_of(path: &Path) -> PathBuf {
+        sibling(path, &format!("new-{ID}"))
+    }
+
+    fn refused(kind: io::ErrorKind) -> Option<io::Error> {
+        Some(kind.into())
+    }
+
+    /// A save whose steps `fault` makes fail, with `at` called at each step.
+    fn faulted(
+        path: &Path,
+        at: &mut dyn FnMut(Step),
+        fault: &mut dyn FnMut(Op) -> Option<io::Error>,
+    ) -> Result<Saved, NotSaved> {
+        let mut ops = Ops { fault };
+        save_with(path, checked(), ID, UNIX_EPOCH, change, at, &mut ops)
+    }
+
+    #[test]
+    fn a_folder_that_makes_no_hard_link_is_refused_before_anything_is_moved() {
+        let (_scratch, path) = written("edit-no-links");
+        // As a file system without hard links: every link refused, a rename allowed.
+        let outcome = faulted(&path, &mut |_| (), &mut |op| match op {
+            Op::Aside => None,
+            _ => refused(io::ErrorKind::Unsupported),
+        });
+        assert_eq!(
+            outcome,
+            Err(NotSaved::NoLinks {
+                kind: io::ErrorKind::Unsupported
+            })
+        );
+        let said = outcome.unwrap_err().to_string();
+        assert!(
+            said.contains("cannot make a hard link") && said.contains("the config is as it was"),
+            "{said}"
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), OLD);
+        assert_eq!(names(&path), ["whizbang.toml", "whizbang.toml.lock"]);
+    }
+
+    #[test]
+    fn a_publish_refused_otherwise_puts_the_config_back_and_keeps_both_files_apart() {
+        let (_scratch, path) = written("edit-publish-refused");
+        let outcome = faulted(&path, &mut |_| (), &mut |op| match op {
+            Op::Publish => refused(io::ErrorKind::PermissionDenied),
+            _ => None,
+        });
+        let (recovery, new) = (recovery(&path), new_of(&path));
+        assert_eq!(
+            outcome,
+            Err(NotSaved::Failed {
+                kind: io::ErrorKind::PermissionDenied,
+                kept: vec![recovery.clone(), new.clone()],
+            })
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), OLD);
+        assert_eq!(std::fs::read_to_string(&recovery).unwrap(), OLD);
+        assert_eq!(std::fs::read_to_string(&new).unwrap(), NEW);
+        // The kept file is not a second name of the config: an edit of one leaves it.
+        std::fs::write(&path, "# later\n").unwrap();
+        assert_eq!(std::fs::read_to_string(&recovery).unwrap(), OLD);
+        let mut expected = vec![
+            "whizbang.toml".to_owned(),
+            "whizbang.toml.lock".to_owned(),
+            format!("whizbang.toml.new-{ID}"),
+            "whizbang.toml.replaced-19700101T000000Z-01234567".to_owned(),
+        ];
+        expected.sort();
+        assert_eq!(names(&path), expected);
+    }
+
+    #[test]
+    fn a_restore_refused_after_a_refused_publish_says_the_config_is_not_at_its_place() {
+        let (_scratch, path) = written("edit-restore-refused");
+        let outcome = faulted(&path, &mut |_| (), &mut |op| match op {
+            Op::Publish | Op::Restore => refused(io::ErrorKind::PermissionDenied),
+            _ => None,
+        });
+        let (recovery, new) = (recovery(&path), new_of(&path));
+        assert_eq!(
+            outcome,
+            Err(NotSaved::Displaced {
+                kind: io::ErrorKind::PermissionDenied,
+                kept: recovery.clone(),
+                new: Some(new.clone()),
+            })
+        );
+        let said = outcome.unwrap_err().to_string();
+        assert!(
+            said.contains(
+                "the config is not at its place; it is kept as \
+                 whizbang.toml.replaced-19700101T000000Z-01234567"
+            ) && said.contains(&format!("the change as whizbang.toml.new-{ID}")),
+            "{said}"
+        );
+        assert!(std::fs::symlink_metadata(&path).is_err());
+        assert_eq!(std::fs::read_to_string(&recovery).unwrap(), OLD);
+        assert_eq!(std::fs::read_to_string(&new).unwrap(), NEW);
+    }
+
+    #[test]
+    fn a_restore_refused_after_another_program_saved_says_where_its_file_is() {
+        let (_scratch, path) = written("edit-changed-restore-refused");
+        let theirs = format!("{OLD}# theirs\n");
+        let outcome = faulted(
+            &path,
+            &mut |step| {
+                if step == Step::Written {
+                    std::fs::write(&path, &theirs).unwrap();
+                }
+            },
+            &mut |op| match op {
+                Op::Restore => refused(io::ErrorKind::PermissionDenied),
+                _ => None,
+            },
+        );
+        let recovery = recovery(&path);
+        assert_eq!(
+            outcome,
+            Err(NotSaved::Displaced {
+                kind: io::ErrorKind::PermissionDenied,
+                kept: recovery.clone(),
+                new: None,
+            })
+        );
+        assert!(
+            outcome
+                .unwrap_err()
+                .to_string()
+                .contains("the config is not at its place; it is kept as whizbang.toml.replaced-")
+        );
+        assert!(std::fs::symlink_metadata(&path).is_err());
+        assert_eq!(std::fs::read_to_string(&recovery).unwrap(), theirs);
+        assert!(std::fs::symlink_metadata(new_of(&path)).is_err());
+    }
+
+    #[test]
+    fn a_recovery_link_refused_puts_the_config_back_or_says_where_it_is() {
+        // Refused, and put back: as it was, and nothing else beside it.
+        let (_scratch, path) = written("edit-keep-refused");
+        let outcome = faulted(&path, &mut |_| (), &mut |op| match op {
+            Op::Keep => refused(io::ErrorKind::StorageFull),
+            _ => None,
+        });
+        assert_eq!(
+            outcome,
+            Err(NotSaved::Failed {
+                kind: io::ErrorKind::StorageFull,
+                kept: Vec::new(),
+            })
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), OLD);
+        assert_eq!(names(&path), ["whizbang.toml", "whizbang.toml.lock"]);
+        // Refused, and not put back: it is at the name it was moved to, which is said.
+        let (_scratch, path) = written("edit-keep-restore-refused");
+        let outcome = faulted(&path, &mut |_| (), &mut |op| match op {
+            Op::Keep | Op::Restore => refused(io::ErrorKind::StorageFull),
+            _ => None,
+        });
+        let aside = sibling(&path, &format!("aside-{ID}"));
+        let Err(NotSaved::Displaced {
+            kept, new: None, ..
+        }) = &outcome
+        else {
+            panic!("{outcome:?}");
+        };
+        assert_eq!(kept, &aside);
+        assert!(
+            outcome
+                .unwrap_err()
+                .to_string()
+                .contains(&format!("it is kept as whizbang.toml.aside-{ID}"))
+        );
+        assert_eq!(std::fs::read_to_string(&aside).unwrap(), OLD);
+        assert!(std::fs::symlink_metadata(&path).is_err());
+    }
+
+    #[test]
+    fn a_recovery_name_taken_already_is_never_replaced() {
+        let (_scratch, path) = written("edit-recovery-taken");
+        let recovery = recovery(&path);
+        std::fs::write(&recovery, "# an earlier save's\n").unwrap();
+        let outcome = faulted(&path, &mut |_| (), &mut |_| None);
+        assert_eq!(
+            outcome,
+            Err(NotSaved::Failed {
+                kind: io::ErrorKind::AlreadyExists,
+                kept: vec![recovery.clone()],
+            })
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), OLD);
+        assert_eq!(
+            std::fs::read_to_string(&recovery).unwrap(),
+            "# an earlier save's\n"
+        );
+        let mut expected = vec![
+            "whizbang.toml".to_owned(),
+            "whizbang.toml.lock".to_owned(),
+            "whizbang.toml.replaced-19700101T000000Z-01234567".to_owned(),
+        ];
+        expected.sort();
+        assert_eq!(names(&path), expected);
+    }
+
+    #[test]
+    fn a_file_moved_aside_that_cannot_be_read_is_put_back_and_the_read_is_what_is_said() {
+        let (_scratch, path) = written("edit-unread");
+        // Grown past what a config may hold once it is moved aside: its read is refused.
+        let recovery = recovery(&path);
+        let outcome = faulted(
+            &path,
+            &mut |step| {
+                if step == Step::MovedAside {
+                    let file = std::fs::OpenOptions::new()
+                        .write(true)
+                        .open(&recovery)
+                        .unwrap();
+                    file.set_len(CONFIG_BYTES_LIMIT + 1).unwrap();
+                }
+            },
+            &mut |_| None,
+        );
+        assert_eq!(
+            outcome,
+            Err(NotSaved::Failed {
+                kind: io::ErrorKind::FileTooLarge,
+                kept: vec![recovery.clone()],
+            })
+        );
+        let said = outcome.unwrap_err().to_string();
+        assert!(!said.contains("another program"), "{said}");
+        let back = std::fs::metadata(&path).unwrap();
+        assert_eq!(back.len(), CONFIG_BYTES_LIMIT + 1);
+        assert!(std::fs::symlink_metadata(new_of(&path)).is_err());
+    }
+
+    #[test]
+    fn a_save_keeps_the_names_beside_it_to_the_config_its_lock_and_the_recovery() {
+        let (_scratch, path) = written("edit-clean");
+        faulted(&path, &mut |_| (), &mut |_| None).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), NEW);
+        let mut expected = vec![
+            "whizbang.toml".to_owned(),
+            "whizbang.toml.lock".to_owned(),
+            "whizbang.toml.replaced-19700101T000000Z-01234567".to_owned(),
+        ];
+        expected.sort();
+        assert_eq!(names(&path), expected);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_config_of_mode_0644_stays_0644_and_so_does_the_file_kept() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let (_scratch, path) = written("edit-mode");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let saved = faulted(&path, &mut |_| (), &mut |_| None).unwrap();
+        let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o7777;
+        assert_eq!(mode(&path), 0o644);
+        assert_eq!(mode(saved.recovery()), 0o644);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_config_that_is_a_symbolic_link_is_refused_and_left_as_it_is() {
+        let (_scratch, target) = written("edit-linked");
+        let path = target.with_file_name("linked.toml");
+        std::os::unix::fs::symlink(&target, &path).unwrap();
+        let outcome = faulted(&path, &mut |_| (), &mut |_| None);
+        assert_eq!(outcome, Err(NotSaved::NotEdited(NotEdited::Linked)));
+        assert!(
+            outcome
+                .unwrap_err()
+                .to_string()
+                .contains("is a symbolic link; edit it by hand")
+        );
+        assert!(
+            std::fs::symlink_metadata(&path)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), OLD);
+        let mut expected = vec![
+            "linked.toml".to_owned(),
+            "linked.toml.lock".to_owned(),
+            "whizbang.toml".to_owned(),
+        ];
+        expected.sort();
+        assert_eq!(names(&path), expected);
     }
 }

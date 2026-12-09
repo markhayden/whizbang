@@ -263,10 +263,34 @@ fn a_save_in_place_after_the_check_is_found_in_the_recovery_file_and_put_back() 
     };
     assert_eq!(std::fs::read_to_string(&path).unwrap(), theirs);
     assert_eq!(std::fs::read_to_string(&recovery).unwrap(), theirs);
-    assert_eq!(recoveries(&path), vec![recovery]);
+    assert_eq!(recoveries(&path), vec![recovery.clone()]);
     // The writer's own new file is gone; nothing else is beside the config.
     let names = std::fs::read_dir(path.parent().unwrap()).unwrap().count();
     assert_eq!(names, 3, "the config, its lock and the file kept");
+    // The file kept is a copy of its own, not a second name of the config: a later edit
+    // of the config leaves it.
+    in_place(&path, "# edited later\n");
+    assert_eq!(std::fs::read_to_string(&recovery).unwrap(), theirs);
+}
+
+#[test]
+fn a_revoke_of_a_recipient_approved_for_nothing_saves_nothing() {
+    let (_scratch, path) = written("edit-revoke-empty", CONFIG);
+    let alpha = Recipient::at("https://acct.example.org", &none())
+        .unwrap()
+        .with_account(Account::new("acct-alpha-1", &none()).unwrap());
+    let outcome = save(
+        &path,
+        checked(&path),
+        ID,
+        change_of(&path, alpha, Change::Revoke),
+    );
+    assert_eq!(
+        outcome,
+        Err(NotSaved::NotEdited(NotEdited::NothingToRevoke))
+    );
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), CONFIG);
+    assert!(recoveries(&path).is_empty());
 }
 
 #[test]
