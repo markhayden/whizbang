@@ -56,6 +56,7 @@ mod play_models;
 mod play_page_dir;
 mod play_replay;
 mod play_result;
+mod play_resume;
 mod prepare;
 mod rascal;
 mod recipe;

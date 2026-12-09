@@ -179,15 +179,15 @@ fn a_record_of_another_version_is_another_version_not_damage() {
     let document: Json = serde_json::from_slice(&bytes).unwrap();
     assert!(validate(&schema(), &document).is_err());
     // Whatever else it holds: another version need not have this one's shape.
-    let other = b"{\"record\":\"run/9\",\"something\":\"new\"}\n";
+    let other = b"{\"record\":\"run/10\",\"something\":\"new\"}\n";
     assert!(matches!(
         RunRecord::from_bytes(other).unwrap_err(),
         RecordError::OtherVersion { .. }
     ));
     let said = RunRecord::from_bytes(other).unwrap_err().to_string();
     assert!(
-        said.contains("run/9")
-            && said.contains("this build reads run/8, run/7, run/6, run/5, run/4"),
+        said.contains("run/10")
+            && said.contains("this build reads run/9, run/8, run/7, run/6, run/5, run/4"),
         "{said}"
     );
 }
@@ -646,7 +646,7 @@ fn what_a_refusal_quotes_of_stored_bytes_is_escaped_and_cut() {
     // The fields it expected are the first and how many more: a record has more
     // fields than a reason has room for.
     assert!(
-        said.contains("unknown field `extra`, expected one of `record` or 17 more at line 1"),
+        said.contains("unknown field `extra`, expected one of `record` or 19 more at line 1"),
         "{said}"
     );
     assert!(said.contains(" at line 1 column "), "{said}");
@@ -2035,14 +2035,14 @@ fn the_new_record_version_reads_a_record_of_the_version_before() {
         RunRecord::from_bytes(long.as_bytes()),
         Err(RecordError::Inconsistent(_))
     ));
-    // The refusal of another version names the seven this build reads.
-    let other = fifth.replacen("\"run/5\"", "\"run/9\"", 1);
+    // The refusal of another version names the eight this build reads.
+    let other = fifth.replacen("\"run/5\"", "\"run/10\"", 1);
     assert_eq!(
         RunRecord::from_bytes(other.as_bytes())
             .unwrap_err()
             .to_string(),
-        "a record of another version: run/9, and this build reads run/8, run/7, run/6, run/5, \
-         run/4, run/3 and run/2"
+        "a record of another version: run/10, and this build reads run/9, run/8, run/7, run/6, \
+         run/5, run/4, run/3 and run/2"
     );
 }
 
@@ -2586,6 +2586,113 @@ fn run_8_holds_why_a_loops_attempts_ended_as_a_word_and_older_records_read_as_th
     // Writing it: a loop that says the word is `run/8`
     // (`record::a_loops_record_lists_each_attempt…` of the binary's tests); one that
     // does not is written as before (`run_6_holds_a_plan_a_start_findings_and_a_loops_attempts`).
+}
+
+// --- run/9: the run continued and a check's job source (plan mU, task B0c, items 5, 5a) -------
+
+fn schema_9() -> Json {
+    serde_json::from_str(whizbang_core::contract::RUN_9_SCHEMA).unwrap()
+}
+
+/// The fixed vector of `run/8` with these groups after its last, as `run/9`.
+fn of_run_9(groups: &str) -> String {
+    let eighth = of_run_8().replacen("\"run/8\"", "\"run/9\"", 1);
+    format!("{}{groups}}}\n", eighth.trim_end_matches("}\n"))
+}
+
+#[test]
+fn run_9_reads_and_writes_continued_and_job_of_and_run_8_still_reads() {
+    use whizbang_core::contract::record::{Continued, ContinuedCase, Facts, JobSource};
+    use whizbang_core::contract::{RUN_8, RUN_9};
+    let continued = r#","continued":{"run":"1001-1","step":"fill","case":"failed"}"#;
+    let sources = [
+        r#","job_of":{"run":"1001-2"}"#,
+        r#","job_of":{"example":"0123456789abcdef"}"#,
+        r#","job_of":{"bundle":"sha256:1111111111111111111111111111111111111111111111111111111111111111","step":3}"#,
+    ];
+    // Each reads, is written back as it was, and is of its schema and of no older one.
+    let mut vectors = vec![of_run_9(continued)];
+    vectors.extend(sources.iter().map(|source| of_run_9(source)));
+    vectors.push(of_run_9(&format!("{continued}{}", sources[0])));
+    for vector in &vectors {
+        let read = RunRecord::from_bytes(vector.as_bytes()).unwrap();
+        assert_eq!(read.version(), RUN_9);
+        assert_eq!(read.to_bytes(), vector.as_bytes());
+        validate(&schema_9(), &as_json(vector)).unwrap();
+        assert!(validate(&schema_8(), &as_json(vector)).is_err());
+    }
+    let read = RunRecord::from_bytes(vectors[0].as_bytes()).unwrap();
+    assert_eq!(
+        read.continued(),
+        Some(&Continued {
+            run: "1001-1".to_owned(),
+            step: "fill".to_owned(),
+            case: ContinuedCase::Failed,
+        })
+    );
+    assert_eq!(read.job_of(), None);
+    let read = RunRecord::from_bytes(vectors[2].as_bytes()).unwrap();
+    assert_eq!(
+        read.job_of(),
+        Some(&JobSource::Example {
+            example: "0123456789abcdef".to_owned()
+        })
+    );
+    // A record of `run/8` still reads as it did, and holds neither.
+    let eighth = RunRecord::from_bytes(of_run_8().as_bytes()).unwrap();
+    assert_eq!(eighth.version(), RUN_8);
+    assert_eq!((eighth.continued(), eighth.job_of()), (None, None));
+    // What a record may not say of them: either in an older version, a `run/9` record
+    // that holds neither, a run that continues itself, a case or a source of no set.
+    let vector = &vectors[0];
+    let refused = [
+        (
+            "continued in run/8",
+            vector.replacen("\"run/9\"", "\"run/8\"", 1),
+        ),
+        (
+            "a job's source in run/8",
+            of_run_9(sources[0]).replacen("\"run/9\"", "\"run/8\"", 1),
+        ),
+        ("run/9 with neither", of_run_9("")),
+        ("itself", vector.replacen("\"1001-1\"", "\"1000-1\"", 1)),
+        (
+            "a case of no set",
+            vector.replacen("\"failed\"", "\"crashed\"", 1),
+        ),
+        (
+            "a step that is no name",
+            vector.replacen("\"fill\"", "\"Fill!\"", 1),
+        ),
+        (
+            "an example that is no id",
+            of_run_9(&sources[1].replacen("0123", "XYZ1", 1)),
+        ),
+        (
+            "a bundle's step past 15",
+            of_run_9(&sources[2].replacen(":3}", ":16}", 1)),
+        ),
+        (
+            "two sources at once",
+            of_run_9(r#","job_of":{"run":"1001-2","example":"0123456789abcdef"}"#),
+        ),
+        ("a null", of_run_9(r#","continued":null"#)),
+    ];
+    for (what, bytes) in refused {
+        assert!(RunRecord::from_bytes(bytes.as_bytes()).is_err(), "{what}");
+    }
+    // Noted, each once and only as a record holds it.
+    let mut facts = Facts::none();
+    assert!(!facts.continued(Continued {
+        run: "not an id!".to_owned(),
+        step: "fill".to_owned(),
+        case: ContinuedCase::Stopped,
+    }));
+    let source = JobSource::Run {
+        run: "1001-2".to_owned(),
+    };
+    assert!(facts.job_of(source.clone()));
+    assert!(!facts.job_of(source));
 }
 
 /// A loop run recorded before the word replays as reproduced: the replay, written by

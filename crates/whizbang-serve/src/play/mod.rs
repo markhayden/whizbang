@@ -104,6 +104,31 @@ pub trait Play: Send + Sync {
         action: &str,
         arguments: &Map<String, Json>,
     ) -> Result<(Call, Option<String>), String>;
+    /// The run a start continues, checked against it (plan mU, task B0c, item 4): the
+    /// start names the run and the step it ended at, and `call` is the call it makes. What
+    /// the run's record then says it continues, or the refusal, 409 when the call is not
+    /// a continuation that run offers. A door that continues nothing refuses every one.
+    fn continues(
+        &self,
+        call: &Call,
+        run: &str,
+        step: &str,
+    ) -> Result<whizbang_core::contract::record::Continued, Refused> {
+        let _ = (call, run, step);
+        Err(Refused::new(409, "this host continues no run"))
+    }
+    /// Where the call of the action `action` made of these arguments took its job from,
+    /// when it is a check that read one from a run, an example or a bundle's step (plan
+    /// mU, task B0c, item 5a): what its record says as `job_of`. [`Play::call`] has read
+    /// the job there, and refused the call when it could not.
+    fn job_source(
+        &self,
+        action: &str,
+        arguments: &Map<String, Json>,
+    ) -> Option<whizbang_core::contract::record::JobSource> {
+        let _ = (action, arguments);
+        None
+    }
     /// What `/api/hello` says beside the version and the store's folder.
     fn hello(&self) -> Map<String, Json> {
         Map::new()

@@ -700,7 +700,7 @@ interface can rely on, and the new run records durably what it continued.
 7. **Readiness and cost** come from an ordinary preparation of the draft: the plan of the
    stretch reserves only the steps that run.
 
-- [ ] Done when: `recipe::a_recipe_that_fails_at_fill_keeps_the_outputs_that_cross_the_boundary_until_it_is_deleted`,
+- [x] Done when: `recipe::a_recipe_that_fails_at_fill_keeps_the_outputs_that_cross_the_boundary_until_it_is_deleted`,
   `play_resume::a_run_stopped_with_until_continues_from_the_next_step_without_until`,
   `play_resume::a_run_failed_at_fill_continues_from_fill_with_every_crossing_output_bound`,
   `play_resume::a_cancelled_run_continues_as_a_failed_one`,

@@ -168,9 +168,11 @@ fn every_input_is_written_whole_printed_by_its_identity_and_listed_in_its_record
     let registry = whizbang::wiring::registry().expect("the build's actions");
     let descriptors: Vec<_> = registry.descriptors().cloned().collect();
     let kits = whizbang::wiring::kits();
+    let recipes = std::collections::BTreeMap::new();
     let tasks = Tasks {
         descriptors: &descriptors,
         kits: &kits,
+        recipes: &recipes,
     };
     for input in all
         .iter()

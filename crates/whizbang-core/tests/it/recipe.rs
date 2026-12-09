@@ -702,3 +702,87 @@ fn an_input_named_as_the_runners_from_or_one_of_its_ports_is_refused_when_read()
         .replacen("inputs.note", "inputs.fromage", 1);
     action_of(&text, &fakes(Vec::new())).unwrap();
 }
+
+/// `broken`: takes a mask and fails, as a filler that refuses the request would.
+fn broken() -> Arc<dyn Action> {
+    let descriptor = ActionDescriptor::draft("broken", "1.0.0", Kind::Primitive, "Fails.")
+        .input(InputPort::required("mask", ArtifactType::Mask, "The mask."))
+        .output(OutputPort::one("mask", ArtifactType::Mask, "Never made."))
+        .concurrent(true)
+        .build()
+        .unwrap();
+    Arc::new(Fake(
+        descriptor,
+        Box::new(|_, _| Err(Failure::error("backend", "the filler refused the request"))),
+    ))
+}
+
+/// A recipe that fails at its step `fill` keeps, held outside runs by its run until the
+/// run is deleted, exactly the outputs that cross into a continuation from `fill`: the
+/// mask `second` made, which `fill` takes; and not `first`'s, which only `second` took
+/// (plan mU, task B0c, item 3; ADR 0033, "What a stopped run keeps").
+#[test]
+fn a_recipe_that_fails_at_fill_keeps_the_outputs_that_cross_the_boundary_until_it_is_deleted() {
+    use crate::runner::{World, call, engine};
+    use whizbang_core::artifact::ArtifactId;
+    use whizbang_core::contract::Executor;
+    use whizbang_core::contract::request::with_descendants;
+    const FAILS_AT_FILL: &str = r#"
+[[step]]
+id = "first"
+op = "mark"
+inputs = { mask = "inputs.seed" }
+x = 0
+
+[[step]]
+id = "second"
+op = "mark"
+inputs = { mask = "first.mask" }
+x = 1
+
+[[step]]
+id = "fill"
+op = "broken"
+inputs = { mask = "second.mask" }
+"#;
+    let world = World::new("recipe-fails-at-fill");
+    let seed = world.put(crate::artifact::support::rect_mask(
+        crate::artifact::support::on("photo"),
+    ));
+    let executor = engine(&world, &recipe(FAILS_AT_FILL, "fill.mask"), vec![broken()]);
+    let failed = executor.submit(&call(seed)).unwrap();
+    assert_eq!(failed.outcome().name(), "error", "{:?}", failed.outcome());
+    let record = world.record(failed.run().as_str());
+    let made = |step: &str| -> ArtifactId {
+        let ran = (record.steps().iter())
+            .find(|s| s.recipe().is_some_and(|r| r.id == step))
+            .unwrap();
+        ArtifactId(world.record(ran.run()).outputs()[0].artifact)
+    };
+    let (first, second) = (made("first"), made("second"));
+    let public = |id| artifact::holds(&world.store.snapshot().unwrap(), ArtifactType::Mask, id);
+    assert!(public(second), "the crossing mask is held outside runs");
+    assert!(
+        !public(first),
+        "a mask that crosses into no continuation is not"
+    );
+    // A later call of another tree takes it, and its deletion lets it go only for itself.
+    let later = executor
+        .submit(
+            &whizbang_core::contract::Call::new("mark")
+                .input("mask", second)
+                .argument("x", Value::Integer(2)),
+        )
+        .unwrap();
+    assert_eq!(later.outcome().name(), "completed", "{:?}", later.outcome());
+    let delete = |run: &str| {
+        let generation = world.store.snapshot().unwrap();
+        let all = with_descendants(&generation, &[run], |e| world.store.read(e));
+        let all: Vec<&str> = all.iter().map(String::as_str).collect();
+        world.store.delete(&all).unwrap();
+    };
+    delete(later.run().as_str());
+    assert!(public(second), "the failed run still holds it");
+    delete(failed.run().as_str());
+    assert!(!public(second), "it goes with the failed run");
+}

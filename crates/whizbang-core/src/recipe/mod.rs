@@ -51,6 +51,7 @@
 //! and refused when the recipe is checked: whizbang renders with the action `render`, as
 //! a step.
 
+pub mod resume;
 pub mod runner;
 
 use std::collections::BTreeMap;

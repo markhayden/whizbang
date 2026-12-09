@@ -71,6 +71,9 @@ recipe's run started, what is kept of findings, and a loop's attempts, each a gr
 the diagnostics, written only where the run has it.
 Amended: 2026-11-26, with task L1 of plan mE. Added: "run/8": why a loop's attempts
 ended, as one word of a closed set beside the sentence, in the group `attempts`.
+Amended: 2026-12-08, with task B0c of plan mU. Added: "run/9": the run a recipe's run
+continues, and where a check took its job from, each a group after `replayed`, set from
+what the door checked at admission.
 
 ## Context
 
@@ -674,6 +677,50 @@ before `run/8` replays as reproduced
 (`record::a_loop_run_recorded_before_run_8_replays_as_reproduced`; ADR 0049).
 
 Test: `record::run_8_holds_why_a_loops_attempts_ended_as_a_word_and_older_records_read_as_they_did`.
+
+### run/9
+
+Added with plan mU (`docs/plans/mU-build.md`), task B0c, items 5 and 5a (D-02). A run that
+continued another, from where it stopped, failed or was cancelled, said so nowhere but in
+the identities of what it was given, which two runs that made identical artifacts share;
+and a check sent from a removal took its job from that run, and its record kept the job
+and not where it came from. `run/9` is `run/8` with two groups more after `replayed`,
+each written only where the run has it, and a `run/9` record holds one of them at least:
+
+- `continued`: `{run, step, case}`, the run this run continues, the step it ended at (the
+  one its `until` named, or the one that failed or was cancelled) and how, `stopped`,
+  `failed` or `cancelled` (`record::Continued`). It names the immediate source only: a
+  continuation of a continuation names the run it continued, and no run before it.
+- `job_of`: where a check took its job from, exactly one of `{run}`, `{example}` (a saved
+  example's id, 16 lower-case hex digits) or `{bundle, step}` (a bundle's digest and a
+  step it has) (`record::JobSource`).
+
+Both are set at admission from what the door checked, never read back from identities: the
+playground host holds a start that `continues` a run to that run's record before anything
+is admitted (ADR 0041, `0041/b0c.md`), and reads a check's job from the source it names
+when it makes the call. Each is part of the request's fingerprint (`Request::continuing`,
+`Request::job_from`, kind `provenance/1`), so the same call continuing another run, or
+taking its job from another source, is another request. The executor notes them for the
+run a request makes, and for no run that run calls (`RunFacts::continued`,
+`RunFacts::job_of`). A run a dead process left has neither: its record is made from its
+admission, which does not hold them, as it does not hold `replayed`. Its schema is
+`crates/whizbang-core/schemas/run-9.json`.
+
+The rule of the versions before it holds: a record with neither is written in the oldest
+version that holds all of it, byte for byte as before, so this build reads `run/9` and
+every version before it, and a store written before it reads as it did; a `run/8` or older
+check has no `job_of`, and whoever shows it treats its job as given. Once the run or source
+a record names is deleted, the record still names it, and the playground's record route
+says `gone: true` beside it; the check's own job, held in its call, is unchanged.
+
+**Rolling back.** A build before this one refuses a `run/9` record as another version, and
+reads every other run of the same store. So a revert of task B0c keeps the reader of
+`run/9` and drops its writer and the host's route field: a store may hold `run/9` records
+by then, and every one stays readable.
+
+Tests: `record::run_9_reads_and_writes_continued_and_job_of_and_run_8_still_reads`,
+`play_resume::a_checks_job_of_is_recorded_and_part_of_its_fingerprint`,
+`play_resume::provenance_survives_a_reopen_and_says_gone_once_the_source_is_deleted`.
 
 ## Consequences
 

@@ -82,6 +82,7 @@ use crate::contract::{
 };
 use crate::identity::{DecodeLimits, Digest};
 
+use super::resume::Shape;
 use super::{Binding, Checked, Declared, Param, RecipeError, typed_word};
 
 /// The runner's argument that holds the overrides of one run.
@@ -126,6 +127,9 @@ pub struct RecipeAction {
     /// What each step sends each capability, in the order of the steps: what the plan
     /// of a run from a step is counted from.
     sends: Vec<Vec<(Capability, u64)>>,
+    /// What the steps take of each other: what a run that ends early keeps for the run
+    /// that continues it.
+    shape: Shape,
 }
 
 impl RecipeAction {
@@ -350,12 +354,14 @@ impl RecipeAction {
             .concurrent(true)
             .build()
             .map_err(|error| refuse(error.why))?;
+        let shape = Shape::of_checked(&recipe);
         Ok(RecipeAction {
             descriptor,
             recipe,
             digest: Digest::of_bytes(text.as_bytes()),
             steps,
             sends,
+            shape,
         })
     }
 
@@ -614,6 +620,42 @@ impl RecipeAction {
             _ => None,
         })
     }
+
+    /// Keeps, for the run that continues this one, what crosses into it (plan mU, task
+    /// B0c, item 3; ADR 0033, "What a stopped run keeps"): this run ended before the step
+    /// at `at`, and was to run from the step at `first`, and its continuation to the one
+    /// at `last`. Every output a step of this run committed that crosses into a
+    /// continuation from there ([`Shape::resumes`]) is held outside runs by this run once
+    /// it ends, until it is deleted: what any step to the recipe's last takes
+    /// ([`Shape::crossing`]), not only one to `last`, since a continuation that stops at
+    /// its own `until` is continued again from there. What it was given in place of the steps before `first`
+    /// it holds already, as it holds every input it takes. A run that ended before its
+    /// recipe's second step keeps nothing: it is run again, not continued.
+    fn keep_crossing(
+        &self,
+        context: &Context,
+        (at, first, last): (usize, usize, usize),
+        made: &BTreeMap<&str, BTreeMap<String, Vec<ArtifactId>>>,
+    ) {
+        let (from, _) = self.shape.resumes(at, last);
+        if from == 0 {
+            return;
+        }
+        let to_the_end = self.recipe.steps.len().saturating_sub(1);
+        for (step, port) in self.shape.crossing(from, to_the_end) {
+            let Some(place) = self.shape.place(&step).filter(|place| *place >= first) else {
+                continue;
+            };
+            let Some(artifact) = self.steps[place].output(&port).map(OutputPort::artifact) else {
+                continue;
+            };
+            let ids = made.get(step.as_str()).and_then(|by| by.get(&port));
+            for id in ids.into_iter().flatten() {
+                // A context no executor made keeps no facts; a run's always takes it.
+                let _ = context.facts().keep_outside(artifact, *id);
+            }
+        }
+    }
 }
 
 impl Action for RecipeAction {
@@ -751,10 +793,13 @@ impl Action for RecipeAction {
         let mut measured: BTreeMap<&str, String> = BTreeMap::new();
         let mut verdict: Option<Verdict> = None;
         let mut findings: Option<Findings> = None;
+        // How the stretch ended early, when it did: the step it ended at, and why.
+        let mut ended: Option<(usize, Failure)> = None;
         let stretch = self.recipe.steps.iter().enumerate();
         for (at, step) in stretch.take(last + 1).skip(first) {
             if context.cancellation().is_cancelled() || context.deadline_passed() {
-                return Err(stopped(context, name));
+                ended = Some((at, stopped(context, name)));
+                break;
             }
             let mut arguments: Vec<(String, Value)> = Vec::new();
             for (argument, param) in &step.arguments {
@@ -786,7 +831,8 @@ impl Action for RecipeAction {
                 ));
             }
             if let Some(fault) = self.found_nothing(at, first, |binding| ids(binding, &made)) {
-                return Err(Failure::invalid(&fault));
+                ended = Some((at, Failure::invalid(&fault)));
+                break;
             }
             let mut asked = Call::new(&step.action);
             for (argument, value) in &arguments {
@@ -808,22 +854,25 @@ impl Action for RecipeAction {
                 action: step.action.clone(),
                 attempt: None,
             });
-            let finished = context
-                .executor()
-                .submit(&asked)
-                .map_err(|error| match error {
-                    CallError::Refused(refusal) => Failure::invalid(&format!(
+            let finished = match context.executor().submit(&asked) {
+                Ok(finished) => finished,
+                Err(CallError::Refused(refusal)) => {
+                    let why = format!(
                         "the step {} ({}) was refused: {refusal}",
                         step.id, step.action
-                    )),
-                    other => Failure::error(
-                        "step",
-                        &format!(
-                            "the step {} ({}) could not be run: {other}",
-                            step.id, step.action
-                        ),
-                    ),
-                })?;
+                    );
+                    ended = Some((at, Failure::invalid(&why)));
+                    break;
+                }
+                Err(other) => {
+                    let why = format!(
+                        "the step {} ({}) could not be run: {other}",
+                        step.id, step.action
+                    );
+                    ended = Some((at, Failure::error("step", &why)));
+                    break;
+                }
+            };
             let labelled: Vec<(String, Value)> = arguments
                 .into_iter()
                 .filter(|(name, _)| name != super::CONSTANTS)
@@ -852,26 +901,38 @@ impl Action for RecipeAction {
                     verdict = finished.verdict().cloned();
                     findings = finished.findings().cloned();
                 }
-                Outcome::Cancelled => return Err(stopped(context, name)),
+                Outcome::Cancelled => {
+                    ended = Some((at, stopped(context, name)));
+                    break;
+                }
                 Outcome::Error { kind, message } => {
-                    return Err(Failure::error(
-                        "step",
-                        &format!(
-                            "the step {} ({}) ended as an error of the type {kind}: {message}",
-                            step.id, step.action
-                        ),
-                    ));
+                    let why = format!(
+                        "the step {} ({}) ended as an error of the type {kind}: {message}",
+                        step.id, step.action
+                    );
+                    ended = Some((at, Failure::error("step", &why)));
+                    break;
                 }
                 Outcome::Invalid { why } => {
-                    return Err(Failure::invalid(&format!(
+                    let why = format!(
                         "the step {} ({}) could not work on what it was given: {why}",
                         step.id, step.action
-                    )));
+                    );
+                    ended = Some((at, Failure::invalid(&why)));
+                    break;
                 }
             }
         }
+        if let Some((at, failure)) = ended {
+            self.keep_crossing(context, (at, first, last), &made);
+            return Err(failure);
+        }
         let limits = DecodeLimits::default();
         if last + 1 < self.recipe.steps.len() {
+            // Stopped where it was asked to: a continuation runs from the next step to
+            // the last.
+            let to_the_end = self.recipe.steps.len() - 1;
+            self.keep_crossing(context, (last + 1, first, to_the_end), &made);
             let step = &self.recipe.steps[last];
             context
                 .events()
