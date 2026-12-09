@@ -282,14 +282,14 @@ pub fn install_carrying(
     let id = record.identity();
     let hex = id.hex();
     // What the status says of this install: its state, the installation it is of,
-    // and how many of the entry's files are staged. A count of files is one a
-    // status takes: the entry's.
-    let say = |state: State, done: u64| {
+    // and how many of the entry's files are staged and of its bytes taken in. A count
+    // of files is one a status takes: the entry's.
+    let say = |state: State, done: u64, bytes: u64| {
         let status = Status::of_install(state, id, done, files)
             .map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
-        model.say(&status)
+        model.say(&status.with_bytes_done(bytes))
     };
-    let mut done = 0;
+    let (mut done, mut bytes) = (0, 0);
     // The locks of the entry's files, held from before the staging to the end of the
     // install, so that another install of one of them waits for this one's end and
     // then links what it published (ADR 0017, "A file shared between installations").
@@ -297,7 +297,7 @@ pub fn install_carrying(
     let ended = (|| {
         // Before anything else: whoever looks while the lock is held is shown an
         // install that is running.
-        say(State::Installing, 0)?;
+        say(State::Installing, 0, 0)?;
         // A mark that is there now and whose remover died is taken off. One whose
         // remover is alive is left: this install stops for it where it next asks.
         model.unmark()?;
@@ -311,8 +311,8 @@ pub fn install_carrying(
         let adopted = dir.fs().exists(&there)? && is_whole(dir, &there, &record, &|| false)?;
         if adopted {
             dir.unstage(entry.name());
-            done = files;
-            say(State::Installing, done)?;
+            (done, bytes) = (files, entry.bytes());
+            say(State::Installing, done, bytes)?;
         } else {
             if shares {
                 shared = lock_files(dir, entry, &|| {
@@ -333,8 +333,8 @@ pub fn install_carrying(
                 cancellation,
                 secrets,
                 &mut |staged| {
-                    done = staged as u64;
-                    say(State::Installing, done)
+                    (done, bytes) = (staged.files as u64, staged.bytes);
+                    say(State::Installing, done, bytes)
                 },
             )?;
         }
@@ -353,7 +353,7 @@ pub fn install_carrying(
     if ended.is_err() {
         dir.unstage(entry.name());
     }
-    let _ = say(state, done);
+    let _ = say(state, done, bytes);
     let _ = model.clean(&hex);
     drop(shared);
     ended.map(|()| record)
