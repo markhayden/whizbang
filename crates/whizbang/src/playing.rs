@@ -525,6 +525,23 @@ impl Play for Playground {
         crate::play_kept::overlay(self.store()?.as_ref(), id, on)
     }
 
+    fn artifact_data(&self, id: &str) -> Result<Json, Refused> {
+        crate::play_data::data(self.store()?.as_ref(), id)
+    }
+
+    fn plane(
+        &self,
+        id: &str,
+        plane: &str,
+        edge: Option<u32>,
+    ) -> Result<(&'static str, Vec<u8>), Refused> {
+        crate::play_data::plane(self.store()?.as_ref(), id, plane, edge)
+    }
+
+    fn mask_data(&self, id: &str) -> Result<Json, Refused> {
+        crate::play_data::mask_data(self.store()?.as_ref(), id)
+    }
+
     fn location(&self, drawn: &Json) -> Result<Json, Refused> {
         crate::play_kept::location(self.store()?.as_ref(), drawn)
     }

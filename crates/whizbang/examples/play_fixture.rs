@@ -281,6 +281,22 @@ impl Play for Fixture {
         self.kit.picture_asked();
         self.door.artifact(id, edge)
     }
+    // The artifact data routes (plan mU, task H1): what the band, plan, ramp and measure
+    // steps the fixture runs commit, read as the page reads them.
+    fn artifact_data(&self, id: &str) -> Result<Json, Refused> {
+        self.door.artifact_data(id)
+    }
+    fn plane(
+        &self,
+        id: &str,
+        plane: &str,
+        edge: Option<u32>,
+    ) -> Result<(&'static str, Vec<u8>), Refused> {
+        self.door.plane(id, plane, edge)
+    }
+    fn mask_data(&self, id: &str) -> Result<Json, Refused> {
+        self.door.mask_data(id)
+    }
     fn location(&self, drawn: &Json) -> Result<Json, Refused> {
         self.door.location(drawn)
     }

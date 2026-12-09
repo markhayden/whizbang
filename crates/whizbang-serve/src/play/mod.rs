@@ -7,6 +7,7 @@
 //! - [`routes`]: the table of routes, which takes only guarded handlers.
 //! - [`saved`]: saved-run comparisons, saved examples and Home's library (plan m7, U1).
 //! - [`bundles`]: bundles, a chain's steps and the replay of a run (plan m7, U2).
+//! - [`data`]: an artifact's data, and a mask's planes and what it carries (plan mU, H1).
 //! - [`assets`]: the interface's files, embedded.
 //! - `page_dir`: in a debug build with the feature `page-dir` alone, the interface's files
 //!   read from one directory instead (plan mU, task B1a).
@@ -29,6 +30,7 @@
 
 pub mod assets;
 pub mod bundles;
+pub mod data;
 pub mod egress;
 pub mod guard;
 pub mod history;
@@ -166,6 +168,29 @@ pub trait Play: Send + Sync {
     /// A mask of the store drawn over the image it lies on, as a PNG (finding O1-31):
     /// `on` is the identity of that image when the page knows it, else the door finds it.
     fn overlay(&self, _id: &str, _on: Option<&str>) -> Result<(&'static str, Vec<u8>), Refused> {
+        Err(Refused::new(404, "no artifact has that identity"))
+    }
+    /// What a band profile, a series or a plan of the store holds, as JSON, every list
+    /// bounded and every text escaped (plan mU, task H1, item 1): 404 for no artifact of
+    /// that identity, 415 for one of another type, 413 naming the bound it is over.
+    fn artifact_data(&self, _id: &str) -> Result<Json, Refused> {
+        Err(Refused::new(404, "no artifact has that identity"))
+    }
+    /// One plane of a mask of the store, `core`, `blend` or `protect`, as an 8-bit grey
+    /// PNG, at most `edge` pixels on its long side when that is asked (plan mU, task H1,
+    /// item 2): 415 for an artifact that is no mask.
+    fn plane(
+        &self,
+        _id: &str,
+        _plane: &str,
+        _edge: Option<u32>,
+    ) -> Result<(&'static str, Vec<u8>), Refused> {
+        Err(Refused::new(404, "no artifact has that identity"))
+    }
+    /// What a mask of the store carries beside its planes, as JSON: its use case, its
+    /// support box, its band profile and its prescriptions (plan mU, task H1, item 3);
+    /// 415 for an artifact that is no mask.
+    fn mask_data(&self, _id: &str) -> Result<Json, Refused> {
         Err(Refused::new(404, "no artifact has that identity"))
     }
     /// A shape drawn on a picture, committed as a location bound to it: what was made.

@@ -184,7 +184,7 @@ fn not_found() -> Refused {
 
 /// Reads the artifact of this identity, of whichever type it is: its type found once
 /// (`artifact::type_anywhere`), then it is read.
-fn read_any(store: &Store, id: &str) -> Result<Artifact, Refused> {
+pub(crate) fn read_any(store: &Store, id: &str) -> Result<Artifact, Refused> {
     let id = id
         .parse::<Digest>()
         .map(ArtifactId)

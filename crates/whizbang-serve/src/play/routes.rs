@@ -159,6 +159,7 @@ const TABLES: &[&[Route]] = &[
     super::result::ROUTES,
     super::saved::ROUTES,
     super::bundles::ROUTES,
+    super::data::ROUTES,
 ];
 
 /// The route of this method and path, with the parts of the path its pattern names: a
@@ -1223,13 +1224,25 @@ fn overlay(shared: &Shared, guarded: &Guarded<'_>) -> Response {
 /// The longest side a thumbnail may be asked for.
 const THUMB_EDGE_LIMIT: u32 = 2048;
 
-fn thumb(shared: &Shared, guarded: &Guarded<'_>) -> Response {
-    let edge = match guarded.head.field("edge") {
-        None => 256,
+/// The longest side asked for by the query's `edge`, when it is given: 400 unless it is a
+/// number of pixels from 8 to [`THUMB_EDGE_LIMIT`].
+pub(crate) fn edge_asked(guarded: &Guarded<'_>) -> Result<Option<u32>, Response> {
+    match guarded.head.field("edge") {
+        None => Ok(None),
         Some(text) => match text.parse::<u32>() {
-            Ok(edge) if (8..=THUMB_EDGE_LIMIT).contains(&edge) => edge,
-            _ => return Response::refused(400, "edge is a number of pixels from 8 to 2048"),
+            Ok(edge) if (8..=THUMB_EDGE_LIMIT).contains(&edge) => Ok(Some(edge)),
+            _ => Err(Response::refused(
+                400,
+                "edge is a number of pixels from 8 to 2048",
+            )),
         },
+    }
+}
+
+fn thumb(shared: &Shared, guarded: &Guarded<'_>) -> Response {
+    let edge = match edge_asked(guarded) {
+        Ok(edge) => edge.unwrap_or(256),
+        Err(refused) => return refused,
     };
     artifact_response(shared, guarded, Some(edge))
 }
