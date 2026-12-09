@@ -7,9 +7,9 @@
 .badge--measured { background: var(--color-volt-wash); color: var(--color-volt); }
 .badge--not-sure { background: var(--color-unsure-wash); color: var(--color-unsure); }
 .badge--failed, .badge--error, .badge--stopped { background: var(--color-lacquer-soft); color: var(--color-lacquer); }
-.badge--not-checked { background: var(--color-brass-soft); color: var(--color-brass); }
+.badge--not-checked, .badge--no-key { background: var(--color-brass-soft); color: var(--color-brass); }
 .badge--running { background: var(--color-brass); color: var(--color-brass-ink); }
-.badge--cancelled, .badge--draft { background: var(--color-hover); color: var(--color-muted); }
+.badge--cancelled, .badge--draft, .badge--not-approved { background: var(--color-hover); color: var(--color-muted); }
 .badge--unverified, .badge--experimental { box-shadow: inset 0 0 0 1px var(--color-line-strong); color: var(--color-muted); }
 
 /* Button (C1.0, 2, 5, 6) */
@@ -83,6 +83,7 @@
 .status-bar { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; height: 24px; box-sizing: border-box; padding: 0 14px; background: var(--color-panel); border-top: 1px solid var(--color-line); color: var(--color-muted); font: 10px/12px var(--font-mono); }
 .status-bar__dot { color: var(--color-muted); }
 .status-bar__dot--ready { color: var(--color-pass); }
+.status-bar__why { color: var(--color-ink-2); }
 
 /* Error with its action (D4.03; C1.0, 6) */
 .callout { display: flex; align-items: center; gap: var(--spacing-4); padding: 16px 18px; border-radius: var(--radius-md); background: var(--color-panel); box-shadow: inset 3px 0 0 var(--color-lacquer), 0 0 0 1px var(--color-edge); }

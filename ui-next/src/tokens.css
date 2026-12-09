@@ -27,6 +27,11 @@
   --color-unsure-wash: #9F8CFF29;
   --color-edge: #F5F7F90F;
   --color-brass-edge: #FFC51F59;
+  --color-edge-strong: #F5F7F914;
+  --color-brass-wash: #FFC51F0D;
+  --color-pass-tint: #34D77E14;
+  --color-pass-edge: #34D77E4D;
+  --color-ink-wash: #F5F7F904;
   --font-sans: "Inter";
   --font-mono: "Geist Mono";
   --font-display: "Bricolage Grotesque";
@@ -84,4 +89,9 @@
   --color-unsure-wash: #7B5CFF29;
   --color-edge: #0E10140F;
   --color-brass-edge: #FFB80059;
+  --color-edge-strong: #0E101414;
+  --color-brass-wash: #FFB8000D;
+  --color-pass-tint: #12A15014;
+  --color-pass-edge: #12A1504D;
+  --color-ink-wash: #0E101404;
 }

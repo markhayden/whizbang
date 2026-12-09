@@ -71,6 +71,15 @@ const PAIRS: Array<[string, string, string]> = [
   ["muted", "hover/panel", "CANCELLED, DRAFT"],
   ["lacquer", "lacquer-soft/panel", "FAILED, ERROR"],
   ["panel", "ink-2", "an open info mark"],
+  ["ink", "brass-wash/panel", "a recipient asking to be approved"],
+  ["ink-2", "brass-wash/panel", "what an unapproved recipient would receive"],
+  ["muted", "brass-wash/panel", "an unapproved recipient's address and use"],
+  ["ink", "pass-tint/canvas", "a reproduced replay's title"],
+  ["ink-2", "pass-tint/canvas", "what a reproduced replay matched"],
+  ["muted", "pass-tint/canvas", "how a reproduced replay ran"],
+  ["brass", "raised", "what quitting leaves held"],
+  ["ink", "ink-wash/canvas", "the drop zone's title"],
+  ["muted", "ink-wash/canvas", "what the drop zone takes"],
 ];
 
 /**
@@ -96,6 +105,9 @@ const LIGHT_SHORTFALLS: string[] = [
   "brass on brass-soft (NOT CHECKED): 1.56",
   "muted on hover/panel (CANCELLED, DRAFT): 4.37",
   "lacquer on lacquer-soft/panel (FAILED, ERROR): 3.84",
+  "muted on pass-tint/canvas (how a reproduced replay ran): 4.17",
+  "brass on raised (what quitting leaves held): 1.66",
+  "muted on ink-wash/canvas (what the drop zone takes): 4.39",
 ];
 
 function shortfalls(theme: Map<string, string>): string[] {
