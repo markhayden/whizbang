@@ -4,7 +4,9 @@ Status: accepted. Changes ADR 0031: a tool's result carries `structuredContent` 
 text, and `tools/list` gives each tool an `outputSchema`, under the revision 2025-06-18.
 Changes ADR 0045: the same over HTTP, and `GET /v1/runs/<run id>` gains `result` for a run
 that ended.
-Date: 2026-12-08
+Date: 2026-12-08; amended by task B5a, 2026-12-08 (the rule for a result without
+structured content, the two ways of giving up, the error's words, how the run route names
+the tool, the revision the stdio server keeps, and the evidence picture over stdio)
 Spec: sections 1, 3 and 10; the spec of milestone U (`docs/plans/mU-playground-redesign.md`),
 section 2, item 9 (D-03); plan mU (`docs/plans/mU-build.md`), tasks B0d and B5a; ADR 0031,
 ADR 0035, ADR 0041, ADR 0045
@@ -48,7 +50,7 @@ nothing to say is `null` or an empty list.
 |---|---|
 | `format` | `"result/1"` |
 | `run` | The run's id |
-| `action` | The action's name, as the tool is named |
+| `action` | The tool the call named; at `GET /v1/runs/<run id>`, which knows no call, the action the run's record names, which is offered as a tool too (a call of `check` is a run of its use case's recipe, `reality-checks` say, so the two name it apart) |
 | `outcome` | `completed`, `cancelled`, `error` or `invalid`, as `GET /v1/runs/<run id>` names it |
 | `error` | `null` for a run that completed or was cancelled; otherwise `{"kind", "message"}`: for `error` the failure's kind and what it said, for `invalid` the kind `invalid` and its reason; the same words the text says, secrets already taken out by the executor |
 | `outputs` | A list, in the order the text lists them, of `{"port", "type", "id", "fetch"}`: the output port, the artifact's type by its name (`image`, `mask`, …), its identity (`sha256:` and 64 hex digits), and the address to fetch it at. Over HTTP `fetch` is the path `/v1/artifacts/<identity>`, relative to the server, since behind a proxy the server does not know its own public address; over stdio it is `null`, since the agent shares the store with the server and reads an artifact by its identity. Empty for a run that did not complete |
@@ -63,13 +65,18 @@ lists are held to the record's own limits (the outputs to the descriptor's count
 places of the findings to `FINDING_PLACES_LIMIT`), so it is never larger than what the run
 recorded.
 
-**What is never in it.** No file path: not the store's, the config's, the env file's, the
-models directory's, nor a diagnostic's place on disk; a diagnostic is named by its name in
-the run. No key, token or endpoint, and nothing a provider said of an account beyond the
-error words the text already prints. No text a model or a person gave that the text does
-not already carry: the verdict's reasons are the words the text prints, and nothing of a
-judge's turns is added. A test holds every result of the fixtures to this
-(`serve::no_structured_result_holds_a_path_or_key`).
+**What is never in it.** No path that `result/1` adds: not the store's, the config's, the
+env file's, the models directory's, nor a diagnostic's place on disk; a diagnostic is named
+by its name in the run, an output by its identity, a backend by the config's name for it.
+No key, token or endpoint, and nothing a provider said of an account beyond the error words
+the text already prints. `error.message` is the executor's text, verbatim as the text prints
+it: the executor has taken the secrets out of it, and nothing else is taken out, so what an
+action said when it failed (a path among it, if it named one) is said here as it is in the
+text, and in no more words. No text a model or a person gave that the text does not already
+carry: the verdict's reasons are the words the text prints, and nothing of a judge's turns
+is added. Tests hold every result of the fixtures, completed, failed, invalid and judged,
+to no path and no key (`serve::no_structured_result_holds_a_path_or_key`, and the judged one
+in `serve::mcp_a_tool_result_carries_structured_content_by_result_1`).
 
 **Its schema, from the descriptor.** Each tool's `outputSchema` is generated from its
 action's descriptor by the same module, and handed to the server with the tool
@@ -84,21 +91,39 @@ every tool, since a tool may state a measurement in its report without declaring
 of `false`), so a client that holds a later result to a schema it listed earlier is not
 broken by a key a later format adds; a new key is still a new format (below).
 
-**On the stdio server.** When the session's revision is 2025-06-18, `tools/list` gives each
-tool its `outputSchema`, and every answer about a run the call made carries the run's
-`result/1` as `structuredContent`, whatever its outcome, with `isError` as today. A
-repeat of a request id, and a check answered from the decision cache, carry the `result/1`
-of the run the text names. An answer that made no run (a call refused before it started,
-the server busy) carries none, since there is no run to describe, and is an error as today.
-An answer that the server gave up on a run at its stated time carries none, since the run's
-end is not known then. Under
-2025-03-26 and 2024-11-05 nothing changes: no schema, no structured content.
+**On the stdio server.** The server keeps the revision its `initialize` agreed for the
+session. When it is 2025-06-18, `tools/list` gives each tool its `outputSchema`, and every
+answer about a run that ended carries the run's `result/1` as `structuredContent`, whatever
+its outcome, with `isError` as today. A repeat of a request id, and a check answered from
+the decision cache, carry the `result/1` of the run the text names. Under 2025-03-26 and
+2024-11-05 nothing changes: no schema, no structured content.
+
+**The rule: a result goes without `structuredContent` only when `isError` is true.** Each
+answer that carries none says of no run that ended, and is an error as today: a call
+refused before it started, the server busy, a repeat of a run that has not ended here, an
+answer about a run that was removed from the store, abandoned, or is not running in this
+process, a status the executor refused, and a run whose end is not known when the server
+stops waiting for it (below). A test holds both doors to it
+(`structured::a_result_goes_without_structured_content_only_when_it_is_an_error`).
+
+**Giving up on a run at its stated time** has two ends. The run is cancelled at its stated
+time; when it then ends within the grace, the answer says the server gave up on it and
+carries the `result/1` of the run as it ended (cancelled, or in an error), `isError` true.
+When the grace runs out and the run's end is still not known, the answer says so and
+carries none, since there is no end to describe
+(`structured::a_run_given_up_carries_its_result_once_it_ended_and_none_when_its_grace_ran_out`
+on HTTP; `serve::a_run_waiting_past_its_stated_time_gives_up` and
+`serve::a_run_given_up_after_its_grace_no_longer_counts_toward_the_limit_of_calls` over
+stdio).
 
 **On the engine API.** The same, over `POST /mcp`: the result at the end of a call's event
 stream, and the one JSON body that answers a repeat of a run that has ended, carry
-`structuredContent` beside `_meta`. `GET /v1/runs/<run id>` gains `result`, the run's
-`result/1`, once the run has ended and the store holds its record; `outputs` and `record`
-stay as they are.
+`structuredContent` beside `_meta`, under the same rule and the same two ends of giving
+up. `GET /v1/runs/<run id>` gains `result`, the run's `result/1`, once the run has ended and
+the store holds its record; `outputs` and `record` stay as they are. The route has no tool
+name to hand on, so the door gives it: `Hosted::result(run, outcome)`, beside
+`Hosted::record`, which the binary answers with the tool named as the record names the
+action the run was a call of.
 
 **The text stays as it is.** The text block is the same, byte for byte, as before this ADR,
 under every revision, so a client that reads text reads what it read before
@@ -117,9 +142,10 @@ gains nothing.
 
 ## What it leaves
 
-- **The evidence picture over the engine API.** `evidence` names the picture; the engine API
-  has no route that serves a run's diagnostics, and none is added here. Over stdio the agent
-  reads it from the store, as the playground's route does.
+- **The evidence picture by either door.** `evidence` names the picture; the engine API has
+  no route that serves a run's diagnostics, and the stdio server no tool that does, and none
+  is added here. An agent on the same machine reads it with
+  `whizbang runs show <run> --diagnostic diagnostics/<name>`, outside MCP.
 - **A loop's attempts, a recipe's steps and its plan** as structure: the text carries the
   loop's short result and the plan, as before; the record that `GET /v1/runs/<run id>` and
   the playground's record route give has the rest.
@@ -140,7 +166,9 @@ gains nothing.
 
 - **The serialized object as a second text block,** which the protocol suggests for clients
   that do not read structured content. Rejected: a client that joins the text blocks would
-  read a changed answer, and the human text already says what such a client needs.
+  read a changed answer. The cost is that a client that reads text alone misses what the
+  text does not print, the measurements, the cost and `painted_share` among it; such a
+  client can read them from `GET /v1/runs/<run id>` (its `result`) over HTTP.
 - **The run's record as the structured result.** Rejected: the record is the store's format
   (ADR 0005), with fields a caller does not need, and it changes version with the store's
   needs; `result/1` is a door's contract, versioned on its own.

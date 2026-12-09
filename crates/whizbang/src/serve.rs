@@ -100,11 +100,15 @@ fn run_at(args: &Args, recovery: Recovery, platform: Option<Platform>) -> Result
         executor_caching(&args.at, &args.under, recovery, platform, Uses::Every)?;
     let registry = wiring::registry()?;
     let descriptors = registry.descriptors().cloned().collect();
+    // The config's backends, read once: a structured result names a backend of its cost
+    // by the config's name for it (ADR 0054). Nothing is contacted.
+    let backends = whizbang::backend_status::readiness(&over).unwrap_or_default();
     let door = Actions::new(
         descriptors,
         args.at.root().to_path_buf(),
         over.worker().cloned(),
-    );
+    )
+    .with_backends(&backends);
     let limits = whizbang_serve::Limits {
         wait: Duration::from_secs(args.wait_s),
         ..whizbang_serve::Limits::default()
@@ -205,7 +209,9 @@ fn http(
     let descriptors = registry.descriptors().cloned().collect();
     let worker = over.worker().cloned();
     let executor = wiring::runner(registry, store.clone(), &over)?;
-    let door = Served::new(Actions::new(descriptors, root.to_path_buf(), worker), store);
+    let backends = whizbang::backend_status::readiness(&over).unwrap_or_default();
+    let actions = Actions::new(descriptors, root.to_path_buf(), worker).with_backends(&backends);
+    let door = Served::new(actions, store);
     let mut settings = Settings::new(address);
     settings.host_names = args.host_name.clone();
     settings.allow_origins = args.allow_origin.clone();

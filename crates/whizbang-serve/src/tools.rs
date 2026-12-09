@@ -22,6 +22,9 @@ pub struct Tool {
     pub description: String,
     /// The JSON Schema of its arguments: an object.
     pub schema: Json,
+    /// The JSON Schema of its structured result (ADR 0054), given to a client under the
+    /// revision that has one; none for a tool that has none.
+    pub output: Option<Json>,
 }
 
 /// The schema of an artifact's identity.
@@ -114,6 +117,7 @@ pub fn tool_of(descriptor: &ActionDescriptor) -> Tool {
         description: descriptor.purpose().to_owned(),
         schema: json!({"type": "object", "properties": properties, "required": required,
                        "additionalProperties": false}),
+        output: None,
     }
 }
 

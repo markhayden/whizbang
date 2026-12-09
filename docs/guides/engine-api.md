@@ -73,7 +73,7 @@ tier).
 | `POST /v1/uploads` | A picture, `image/png` or `image/jpeg`, imported; answers `{"image": "sha256:…"}` |
 | `POST /v1/uploads?mask_of=<image>` | A mask for that image, a grey PNG of its size; answers `{"mask": "sha256:…"}` |
 | `GET /v1/artifacts/<identity>` | A picture as PNG, a mask as its grey PNG |
-| `GET /v1/runs/<run>` | The run's state, and once it has ended its outcome, its outputs and its record |
+| `GET /v1/runs/<run>` | The run's state, and once it has ended its outcome, its outputs, its record and its structured result (`result`) |
 | `POST /v1/runs/<run>/cancel` | Cancels a run this server started: 202 and `stopping` |
 
 A call names its pictures by the identity its upload was answered with
@@ -108,6 +108,45 @@ fast tier). For the user story's hosted editor, the calls are: an upload, then
 `remove_prompt` with the picture and the words; or an upload, `segment` with `kind` `point`,
 the click as `query` and `max_instances` 1, then `fill` with the picture and that mask; then
 a download of the result.
+
+**The structured result** (ADR 0054). Beside its text, a result about a run that ended
+carries `structuredContent`, the run's `result/1`: its outcome and error, each output with
+the path that serves it, what its tool measured, its verdict with its reasons and findings,
+`painted_share`, its cost by the config's name for each backend, and its evidence picture's
+name. `tools/list` gives each tool its `outputSchema`, from its action's descriptor. A
+result goes without it only when it is an error: a call refused, a run whose end is not
+known. `GET /v1/runs/<run>` gives the same object as `result` once the run has ended
+(`serve_http::a_runs_result_is_result_1_with_outputs_measurements_and_verdict`, fast tier).
+A fill's, with the fixture's backends:
+
+```json
+{
+  "format": "result/1",
+  "run": "1796794321109-1",
+  "action": "fill",
+  "outcome": "completed",
+  "error": null,
+  "outputs": [
+    {"port": "image", "type": "image", "id": "sha256:0973…47f6",
+     "fetch": "/v1/artifacts/sha256:0973…47f6"},
+    {"port": "mask", "type": "mask", "id": "sha256:1262…f886",
+     "fetch": "/v1/artifacts/sha256:1262…f886"}
+  ],
+  "measurements": [
+    {"name": "painted_share", "value": 0.5, "unit": "ratio"},
+    {"name": "painted_px", "value": 128.0, "unit": "px"}
+  ],
+  "verdict": null,
+  "painted_share": 0.5,
+  "cost": {"total": 0.04, "unresolved": 0.0, "lines": [
+    {"capability": "fill", "backend": "cloud-fill", "model": "fill", "requests": 1,
+     "cost": 0.04, "free": false}]},
+  "evidence": null
+}
+```
+
+The text is the same as before, byte for byte. A client that reads the text alone misses
+the measurements, the cost and `painted_share`; it can read them from `GET /v1/runs/<run>`.
 
 At most four runs started here go at once (`--calls` lowers it; each run has a handler of its own, so it is 1 to 4); a fifth new one is answered 429, and
 nothing is admitted or reserved for it

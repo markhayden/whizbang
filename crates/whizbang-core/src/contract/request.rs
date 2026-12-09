@@ -943,6 +943,13 @@ impl Watched {
         }
     }
 
+    /// A test's answer of where a run is, with no event: what an executor of a test's own
+    /// says, of a state no executor of the core's can be made to reach on demand.
+    #[cfg(feature = "fakes")]
+    pub fn stated(run: RunId, state: RunState) -> Watched {
+        Watched::new(run, state, super::journal::Heard::default())
+    }
+
     /// The same answer, with only the events from the place `seen` on: what a caller
     /// that has seen the first `seen` places of the run's events has not, with how
     /// many of those places were not kept. It only narrows: an answer cut at a later

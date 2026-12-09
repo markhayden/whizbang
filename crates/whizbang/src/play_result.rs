@@ -38,7 +38,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use serde_json::{Map, Value as Json, json};
-use whizbang_core::artifact::ArtifactType;
+use whizbang_core::artifact::{ArtifactType, Contents};
 use whizbang_core::contract::record::{
     self, ArgumentValue, Changed, DIAGNOSTICS_PREFIX, Decision, RunRecord,
 };
@@ -69,15 +69,15 @@ fn busy() -> Refused {
 }
 
 /// The record of the run `run` in this generation, when the store holds one it reads.
-pub fn record_in(store: &Store, generation: &Generation, run: &str) -> Option<RunRecord> {
-    record::stored(generation, run, |entry| store.read(entry))?.ok()
+pub fn record_in(store: &dyn Contents, generation: &Generation, run: &str) -> Option<RunRecord> {
+    record::stored(generation, run, |entry| store.read_record(entry))?.ok()
 }
 
 /// The record of the run `run`: 404 when the store holds no such run, 409 when it holds
 /// the run and no record yet (it has not ended).
-pub fn record_of(store: &Store, run: &RunId) -> Result<RunRecord, Refused> {
+pub fn record_of(store: &dyn Contents, run: &RunId) -> Result<RunRecord, Refused> {
     let generation = store.snapshot().map_err(|_| busy())?;
-    match record::stored(&generation, run.as_str(), |entry| store.read(entry)) {
+    match record::stored(&generation, run.as_str(), |entry| store.read_record(entry)) {
         None => Err(Refused::new(404, "no run has that id in this store")),
         Some(Ok(record)) => Ok(record),
         Some(Err(record::StoredRecordError::NoRecord)) => Err(Refused::new(
@@ -90,7 +90,7 @@ pub fn record_of(store: &Store, run: &RunId) -> Result<RunRecord, Refused> {
 
 /// The run's record, then the records of the runs it called and theirs, breadth first, at
 /// most [`TREE_LIMIT`]. A child whose record cannot be read is left out.
-pub fn tree(store: &Store, top: RunRecord) -> Vec<RunRecord> {
+pub fn tree(store: &dyn Contents, top: RunRecord) -> Vec<RunRecord> {
     let Ok(generation) = store.snapshot() else {
         return vec![top];
     };
@@ -809,7 +809,7 @@ fn no_such() -> Refused {
 /// The bytes of the diagnostic `name` of the run whose record this is, when its record
 /// lists it.
 fn kept(
-    store: &Store,
+    store: &dyn Contents,
     run: &RunId,
     record: &RunRecord,
     name: &str,
@@ -831,7 +831,7 @@ fn kept(
             "the diagnostic is too large to show: read it with whizbang runs show",
         ));
     }
-    store.read(entry).map_err(|_| busy())
+    store.read_record(entry).map_err(|_| busy())
 }
 
 /// The run's diagnostics as the record lists them: each kept by its action, by its name
@@ -848,7 +848,11 @@ fn diagnostics_json(record: &RunRecord) -> Vec<Json> {
 /// What the run's tool measured, as its report states it: each of the `measurements`
 /// of the diagnostic `<action>.json` that has a name, a number and a unit, in its order,
 /// the words escaped. Empty when the run kept no such report.
-fn measurements_json(store: &Store, run: &RunId, record: &RunRecord) -> Vec<Json> {
+pub(crate) fn measurements_json(
+    store: &dyn Contents,
+    run: &RunId,
+    record: &RunRecord,
+) -> Vec<Json> {
     let Some(action) = record.asked().action.as_deref() else {
         return Vec::new();
     };
@@ -878,7 +882,7 @@ fn measurements_json(store: &Store, run: &RunId, record: &RunRecord) -> Vec<Json
 
 /// What a fill run measured in its report `fill.json`: its `painted_share` and its
 /// `painted_px`, when it kept the report.
-fn fill_measured(store: &Store, record: &RunRecord) -> Option<(f64, f64)> {
+fn fill_measured(store: &dyn Contents, record: &RunRecord) -> Option<(f64, f64)> {
     if record.asked().action.as_deref() != Some(whizbang_rascal::fill::NAME) {
         return None;
     }
@@ -899,7 +903,7 @@ fn fill_measured(store: &Store, record: &RunRecord) -> Option<(f64, f64)> {
 /// the fill run in its tree that made its output image; and when none made it but one
 /// fill ran (`seam`, which fills a window cut from the picture and puts it back), that
 /// fill's pixels over the output image's. None when no fill made the result.
-pub fn painted_share(store: &Store, records: &[RunRecord]) -> Option<f64> {
+pub fn painted_share(store: &dyn Contents, records: &[RunRecord]) -> Option<f64> {
     let top = records.first()?;
     if let Some((share, _)) = fill_measured(store, top) {
         return Some(share);
@@ -934,7 +938,7 @@ pub fn painted_share(store: &Store, records: &[RunRecord]) -> Option<f64> {
 
 /// The run's evidence picture, when its tool kept one: the diagnostic's name and what its
 /// colours mean.
-fn evidence_json(record: &RunRecord) -> Json {
+pub(crate) fn evidence_json(record: &RunRecord) -> Json {
     let Some(action) = record.asked().action.as_deref() else {
         return Json::Null;
     };
