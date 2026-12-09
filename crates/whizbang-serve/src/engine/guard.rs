@@ -603,7 +603,7 @@ fn call(shared: &Arc<Shared>, id: Json, params: &Map<String, Json>) -> Result<As
     let tool = tool.to_owned();
     let (call, request_id) = match door.call(&tool, &arguments) {
         Ok(asked) => asked,
-        Err(why) => return Err(answered(tool_answer(&id, &why, true, None))),
+        Err(why) => return Err(answered(tool_answer(&id, &why, true, None, None))),
     };
     let request = match request_id {
         None => None,
@@ -614,7 +614,13 @@ fn call(shared: &Arc<Shared>, id: Json, params: &Map<String, Json>) -> Result<As
             let request = match executor.request_id(&text) {
                 Ok(request) => request,
                 Err(refusal) => {
-                    return Err(answered(tool_answer(&id, &refusal.to_string(), true, None)));
+                    return Err(answered(tool_answer(
+                        &id,
+                        &refusal.to_string(),
+                        true,
+                        None,
+                        None,
+                    )));
                 }
             };
             let looked = super::look_up(&*executor, &request, &call);
@@ -622,7 +628,13 @@ fn call(shared: &Arc<Shared>, id: Json, params: &Map<String, Json>) -> Result<As
             let looked = match looked {
                 Ok(looked) => looked,
                 Err(refusal) => {
-                    return Err(answered(tool_answer(&id, &refusal.to_string(), true, None)));
+                    return Err(answered(tool_answer(
+                        &id,
+                        &refusal.to_string(),
+                        true,
+                        None,
+                        None,
+                    )));
                 }
             };
             match looked {
@@ -640,7 +652,7 @@ fn call(shared: &Arc<Shared>, id: Json, params: &Map<String, Json>) -> Result<As
                         "conflict: another request was sent under this request id, as run {}; nothing ran",
                         escaped(run.as_str())
                     );
-                    return Err(answered(tool_answer(&id, &text, true, Some(&run))));
+                    return Err(answered(tool_answer(&id, &text, true, Some(&run), None)));
                 }
             }
         }

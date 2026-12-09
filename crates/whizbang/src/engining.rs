@@ -31,7 +31,7 @@ impl Served {
     /// holds, through which uploads are imported.
     pub fn new(actions: Actions, store: Arc<Store>) -> Served {
         Served {
-            actions,
+            actions: actions.over_http(),
             store: Mutex::new(Some(store)),
         }
     }
@@ -201,6 +201,10 @@ impl Hosted for Served {
             }
             _ => Err(Refused::new(415, "this artifact is no picture or mask")),
         }
+    }
+
+    fn result(&self, run: &RunId, outcome: &Outcome) -> Option<Json> {
+        self.actions.result_of(run, outcome)
     }
 
     fn record(&self, run: &RunId) -> Option<Json> {

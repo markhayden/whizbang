@@ -253,7 +253,7 @@ impl Bundles for Playground {
     fn bundle_about(&self, run: &RunId) -> Result<Json, Refused> {
         let store = self.store()?;
         let generation = store.snapshot().map_err(|_| busy())?;
-        let top = record_in(&store, &generation, run.as_str())
+        let top = record_in(store.as_ref(), &generation, run.as_str())
             .ok_or_else(|| Refused::new(404, "the store holds no record of that run"))?;
         if let Some(parent) = &top.identity().parent {
             return Err(Refused::new(
@@ -265,7 +265,7 @@ impl Bundles for Playground {
                 ),
             ));
         }
-        let records = crate::play_result::tree(&store, top);
+        let records = crate::play_result::tree(store.as_ref(), top);
         // About the sum of what the store holds of the family: every name of each run, its
         // record, journal, diagnostics, inputs and outputs. Two runs that share a file count
         // it twice, and the bundle carries it once: the size is about, and said so.
@@ -487,7 +487,7 @@ impl Bundles for Playground {
                         ))}));
                         break;
                     };
-                    let Some(made) = record_in(&store, &generation, &new_run) else {
+                    let Some(made) = record_in(store.as_ref(), &generation, &new_run) else {
                         stopped = Some(json!({"why": escaped(&format!(
                             "step {}'s run {new_run} has not ended", link.step + 1
                         )), "run": escaped(&new_run)}));
@@ -602,7 +602,7 @@ impl Bundles for Playground {
         let root = self.root_path()?;
         let store = self.store()?;
         let generation = store.snapshot().map_err(|_| busy())?;
-        let Some(record) = record_in(&store, &generation, run.as_str()) else {
+        let Some(record) = record_in(store.as_ref(), &generation, run.as_str()) else {
             return Err(Refused::new(409, "the replay has not ended"));
         };
         if record.replayed().is_none() {
@@ -612,7 +612,7 @@ impl Bundles for Playground {
             .map_err(|why| Refused::new(422, &escaped(&why)))?;
         let said: Json = serde_json::from_str(&reported.json()).map_err(|_| busy())?;
         // What the replay's own family settled: nothing, offline.
-        let spent: u64 = (crate::play_result::tree(&store, record).iter())
+        let spent: u64 = (crate::play_result::tree(store.as_ref(), record).iter())
             .flat_map(|record| record.spend().requests.iter())
             .map(|paid| paid.settled_micros())
             .sum();

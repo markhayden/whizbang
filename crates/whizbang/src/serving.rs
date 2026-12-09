@@ -28,12 +28,18 @@ use whizbang_squint::job::{Job, JobImage, Role};
 
 use crate::door::{self, Details, Measuring, REFERENCES_LIMIT, printable};
 use crate::pack::OneWorker;
+use crate::result_one::{self, Fetch};
 
 /// The actions of a registry, offered as tools, over the store at `root`.
 pub struct Actions {
     descriptors: Vec<ActionDescriptor>,
     root: PathBuf,
     worker: Option<Arc<OneWorker>>,
+    /// Where a program fetches an output from: the store over stdio, a route over HTTP.
+    fetch: Fetch,
+    /// The config's backends, as `whizbang backends status` lists them: what names a
+    /// backend of a run's cost by the config's name for it.
+    backends: Vec<Json>,
 }
 
 impl Actions {
@@ -48,7 +54,44 @@ impl Actions {
             descriptors,
             root,
             worker,
+            fetch: Fetch::Store,
+            backends: Vec::new(),
         }
+    }
+
+    /// The same, naming the backends of a run's cost by the config's names for them, from
+    /// these rows of `whizbang backends status` ([`crate::backend_status::readiness`]).
+    #[must_use]
+    pub fn with_backends(mut self, rows: &[Json]) -> Actions {
+        self.backends = rows.to_vec();
+        self
+    }
+
+    /// The same, for the engine API: an output of a structured result is fetched from
+    /// `GET /v1/artifacts/<identity>`.
+    #[must_use]
+    pub fn over_http(mut self) -> Actions {
+        self.fetch = Fetch::Http;
+        self
+    }
+
+    /// The structured result (`result/1`, ADR 0054) of the run `run` of the tool `name`,
+    /// which ended with `outcome`.
+    pub fn result(&self, name: &str, run: &RunId, outcome: &Outcome) -> Json {
+        let descriptor = self.descriptors.iter().find(|d| d.name() == name);
+        let resolve = |capability: &str, kind: &str, model: &str| {
+            crate::playing::resolved(&self.backends, capability, kind, model)
+        };
+        result_one::of(
+            &self.root, name, descriptor, run, outcome, self.fetch, &resolve,
+        )
+    }
+
+    /// The structured result of a run that ended so, its tool named as its record names
+    /// the action it was a call of; none when the store holds no record of it.
+    pub fn result_of(&self, run: &RunId, outcome: &Outcome) -> Option<Json> {
+        let name = result_one::action_of(&self.root, run)?;
+        Some(self.result(&name, run, outcome))
     }
 }
 
@@ -71,6 +114,7 @@ pub fn check_tool() -> Tool {
     Tool {
         name: CHECK.to_owned(),
         description: "Have the configured judge check a picture under a use case: pass, fail or unsure, with each item of its reason.".to_owned(),
+        output: None,
         schema: json!({
             "type": "object",
             "properties": {
@@ -209,9 +253,13 @@ impl Door for Actions {
         });
         descriptors
             .into_iter()
-            .map(|descriptor| match descriptor.name() {
-                CHECK => check_tool(),
-                _ => tools::tool_of(descriptor),
+            .map(|descriptor| {
+                let mut tool = match descriptor.name() {
+                    CHECK => check_tool(),
+                    _ => tools::tool_of(descriptor),
+                };
+                tool.output = Some(result_one::schema(descriptor));
+                tool
             })
             .collect()
     }
@@ -253,11 +301,16 @@ impl Door for Actions {
                     let port = printable(output.port());
                     text.push_str(&format!("{port} {}\n", output.id().0));
                 }
-                Said { text, error: false }
+                Said {
+                    text,
+                    error: false,
+                    structured: Some(self.result(name, run, outcome)),
+                }
             }
             Err(text) => Said {
                 text: planned(text),
                 error: true,
+                structured: Some(self.result(name, run, outcome)),
             },
         }
     }

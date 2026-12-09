@@ -6,10 +6,10 @@
 //! through [`start`]; run as a program, it serves until its input ends.
 //!
 //! **Its backends** are the test kit's `playkit` (`whizbang_testkit::playkit`), under a
-//! config it writes beside the store: a segmenter that costs nothing, `local-seg`, and a
-//! filler, `cloud-fill`, at an address of the reserved `.example` domain, which nothing
-//! contacts, its key a made-up one in an env file written beside the store. The store's
-//! allowance is set to ten dollars. Nothing a test does reaches a model or leaves the
+//! config it writes beside the store: a segmenter that costs nothing, `local-seg`, a
+//! filler, `cloud-fill`, and a judge, `cloud-judge`, at addresses of the reserved
+//! `.example` domain, which nothing contacts, the filler's key a made-up one in an env file
+//! written beside the store. The store's allowance is set to ten dollars. Nothing a test does reaches a model or leaves the
 //! machine. **User story 1** (plan m6, task D1, item 4) starts it with backends of the
 //! test's own instead ([`start_with`]): a config, an env file, the kinds that serve it (the
 //! kind `remote` at the fake host, and fal's filler at a server on loopback) and the root
@@ -60,10 +60,15 @@ pub fn config_text(models: Option<&Path>) -> String {
          [backends.fill]\ndefault = \"cloud-fill\"\n\n\
          [backends.fill.cloud-fill]\nkind = \"{KIND}\"\nmodel = \"fill\"\n\
          url = \"https://fill.example.org/v1\"\nkey_env = \"{FILL_KEY}\"\n\n\
+         [backends.judge]\ndefault = \"cloud-judge\"\n\n\
+         [backends.judge.cloud-judge]\nkind = \"{KIND}\"\nmodel = \"judge\"\n\
+         url = \"https://judge.example.org/v1\"\n\n\
          [egress.recipients.segment]\norigin = \"https://segment.example.org\"\n\
          classes = [\"prompts\", \"source_images\"]\n\n\
          [egress.recipients.fill]\norigin = \"https://fill.example.org\"\n\
-         classes = [\"source_images\", \"derived_images\"]\n"
+         classes = [\"source_images\", \"derived_images\"]\n\n\
+         [egress.recipients.judge]\norigin = \"https://judge.example.org\"\n\
+         classes = [\"prompts\", \"source_images\", \"derived_images\", \"evidence\"]\n"
         )
 }
 
@@ -201,7 +206,9 @@ fn serve(
     let registry = wiring::registry_over(&over, false)?;
     let descriptors = registry.descriptors().cloned().collect();
     let executor = wiring::runner(registry, writer.clone(), &over)?;
-    let actions = Actions::new(descriptors, store.to_path_buf(), over.worker().cloned());
+    let backends = whizbang::backend_status::readiness(&over)?;
+    let actions = Actions::new(descriptors, store.to_path_buf(), over.worker().cloned())
+        .with_backends(&backends);
     let door = Served::new(actions, writer);
     let token = Secret::new(TOKEN)?;
     let host = Host::start(Arc::new(executor), Arc::new(door), settings, token)

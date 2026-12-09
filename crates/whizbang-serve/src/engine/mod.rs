@@ -40,7 +40,9 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use serde_json::Value as Json;
-use whizbang_core::contract::{Call, Cancellation, Executor, LookedUp, RequestId, RunId, RunState};
+use whizbang_core::contract::{
+    Call, Cancellation, Executor, LookedUp, Outcome, RequestId, RunId, RunState,
+};
 
 pub use crate::play::Refused;
 pub use guard::Secret;
@@ -241,6 +243,13 @@ pub trait Hosted: Door {
     fn artifact(&self, id: &str) -> Result<(&'static str, Vec<u8>), Refused>;
     /// The record of a run that has ended, as `whizbang runs show --json` gives it.
     fn record(&self, _run: &RunId) -> Option<Json> {
+        None
+    }
+    /// The structured result (`result/1`, ADR 0054) of a run that ended so, when the store
+    /// holds its record: what `GET /v1/runs/<run id>` gives as `result`. The route has no
+    /// tool's name to hand on: the door names the tool as the record names the action the
+    /// run was a call of.
+    fn result(&self, _run: &RunId, _outcome: &Outcome) -> Option<Json> {
         None
     }
     /// Lets go of every upload no run took that is older than `older_than_ms` at

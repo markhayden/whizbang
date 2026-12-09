@@ -26,12 +26,16 @@ pub fn rpc_error(id: &Json, code: i64, message: &str) -> Json {
     json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}})
 }
 
-/// A tool's result: its text, each line escaped, whether it is an error, and the run it
+/// A tool's result: its text, each line escaped, whether it is an error, the run's
+/// structured result when there is one (ADR 0054: none only for an error), and the run it
 /// is of in its `_meta`.
-pub fn tool_result(text: &str, error: bool, run: Option<&RunId>) -> Json {
-    let lines: Vec<String> = text.split('\n').map(escaped).collect();
-    let mut result = json!({"content": [{"type": "text", "text": lines.join("\n")}],
-                            "isError": error});
+pub fn tool_result(
+    text: &str,
+    error: bool,
+    run: Option<&RunId>,
+    structured: Option<&Json>,
+) -> Json {
+    let mut result = crate::tool_result(text, error, structured);
     if let Some(run) = run {
         result["_meta"] = json!({ RUN_META: run.as_str() });
     }
@@ -39,8 +43,14 @@ pub fn tool_result(text: &str, error: bool, run: Option<&RunId>) -> Json {
 }
 
 /// A tool's result as a JSON-RPC answer.
-pub fn tool_answer(id: &Json, text: &str, error: bool, run: Option<&RunId>) -> Json {
-    rpc_answer(id, tool_result(text, error, run))
+pub fn tool_answer(
+    id: &Json,
+    text: &str,
+    error: bool,
+    run: Option<&RunId>,
+    structured: Option<&Json>,
+) -> Json {
+    rpc_answer(id, tool_result(text, error, run, structured))
 }
 
 /// Writes one JSON answer, naming its run in the header when it is of one.
@@ -69,10 +79,7 @@ pub(crate) fn short(shared: &Arc<Shared>, guarded: Guarded) {
         Asked::Ping { id } => rpc_answer(&id, json!({})),
         Asked::List { id } => {
             let tools: Vec<Json> = (shared.hosted.tools().into_iter())
-                .map(|tool| {
-                    json!({"name": tool.name, "description": tool.description,
-                           "inputSchema": tool.schema})
-                })
+                .map(|tool| crate::listed(tool, true))
                 .collect();
             rpc_answer(&id, json!({ "tools": tools }))
         }
@@ -93,35 +100,39 @@ fn repeated(shared: &Shared, mut conn: TcpStream, id: &Json, tool: &str, run: &R
     let status = executor.status_after(run, u64::MAX);
     drop(executor);
     let shown = escaped(run.as_str());
-    let (text, error) = match status {
+    let (text, error, structured) = match status {
         Ok(watched) => match watched.state() {
             RunState::Ended(outcome) => {
                 let said = shared.hosted.said(tool, run, outcome);
-                (said.text, said.error)
+                (said.text, said.error, said.structured)
             }
             RunState::NotEnded { here: true } if shared.given_up(run) => (
                 format!(
                     "run {shown} is still going here; it was given up on at its stated time, and was cancelled"
                 ),
                 true,
+                None,
             ),
             RunState::NotEnded { here: true } => (
                 format!(
                     "run {shown} was made by this request before and is still going here; nothing ran again; ask GET /v1/runs/{shown} for its end"
                 ),
                 true,
+                None,
             ),
             RunState::Removed { .. } => (
                 format!(
                     "run {shown} was made by this request before and is no longer in the store; nothing ran again"
                 ),
                 true,
+                None,
             ),
             _ => (
                 format!(
                     "run {shown} was made by this request before and will not end here; nothing ran again"
                 ),
                 true,
+                None,
             ),
         },
         Err(CallError::Refused(Refusal::NoSuchRun { .. })) => (
@@ -129,13 +140,14 @@ fn repeated(shared: &Shared, mut conn: TcpStream, id: &Json, tool: &str, run: &R
                 "run {shown} was made by this request before and is no longer in the store; nothing ran again"
             ),
             true,
+            None,
         ),
-        Err(error) => (error.to_string(), true),
+        Err(error) => (error.to_string(), true, None),
     };
     send_json(
         shared,
         &mut conn,
-        &tool_answer(id, &text, error, Some(run)),
+        &tool_answer(id, &text, error, Some(run), structured.as_ref()),
         Some(run),
     );
 }
@@ -266,7 +278,13 @@ pub(crate) fn stream(shared: &Arc<Shared>, guarded: Guarded) {
             let said = shared
                 .hosted
                 .said(&tool, finished.run(), finished.outcome());
-            let answer = tool_answer(&id, &said.text, said.error, Some(finished.run()));
+            let answer = tool_answer(
+                &id,
+                &said.text,
+                said.error,
+                Some(finished.run()),
+                said.structured.as_ref(),
+            );
             send_json(shared, &mut conn, &answer, Some(finished.run()));
         }
         Ok(Answer::Repeat(earlier)) => {
@@ -285,7 +303,7 @@ pub(crate) fn stream(shared: &Arc<Shared>, guarded: Guarded) {
         }
         Err(refused) => {
             drop(place);
-            let answer = tool_answer(&id, &refused.to_string(), true, None);
+            let answer = tool_answer(&id, &refused.to_string(), true, None, None);
             send_json(shared, &mut conn, &answer, None);
         }
     }
@@ -329,7 +347,7 @@ fn follow(shared: &Arc<Shared>, run: &RunId, tool: &str, out: Out, until: Instan
             Ok(watched) => watched,
             Err(refused) => {
                 let follower = shared.ended(run);
-                let result = tool_result(&refused.to_string(), true, Some(run));
+                let result = tool_result(&refused.to_string(), true, Some(run), None);
                 return end_both(shared, run, out, follower, &result);
             }
         };
@@ -371,8 +389,10 @@ fn follow(shared: &Arc<Shared>, run: &RunId, tool: &str, out: Out, until: Instan
                     ),
                     None => said.text,
                 };
+                // Given up and then ended: the run's end is known, and its result is sent.
                 let error = said.error || gave_up.is_some();
-                return out.end(shared, tool_result(&text, error, Some(run)));
+                let result = tool_result(&text, error, Some(run), said.structured.as_ref());
+                return out.end(shared, result);
             }
             RunState::NotEnded { here: true } => match gave_up {
                 None if now >= until => {
@@ -385,7 +405,7 @@ fn follow(shared: &Arc<Shared>, run: &RunId, tool: &str, out: Out, until: Instan
                         "gave up on run {} after its stated time of {wait_s} s; it was cancelled and has not ended",
                         run.as_str()
                     );
-                    let result = tool_result(&text, true, Some(run));
+                    let result = tool_result(&text, true, Some(run), None);
                     return end_both(shared, run, out, follower, &result);
                 }
                 _ => {}
@@ -398,7 +418,7 @@ fn follow(shared: &Arc<Shared>, run: &RunId, tool: &str, out: Out, until: Instan
                     _ => "is not running in this process",
                 };
                 let text = format!("run {} {why}", run.as_str());
-                let result = tool_result(&text, true, Some(run));
+                let result = tool_result(&text, true, Some(run), None);
                 return end_both(shared, run, out, follower, &result);
             }
         }
