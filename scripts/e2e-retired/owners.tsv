@@ -101,11 +101,11 @@ unit	ui/src/components/navigation.test.tsx	SearchPalette	b6
 unit	ui/src/components/navigation.test.tsx	TopBar, Wordmark and BrandArt	b1c
 unit	ui/src/components/pictures.test.tsx	Canvas	b1c,b4a
 unit	ui/src/components/pictures.test.tsx	Compare	b1c,b4a
-unit	ui/src/components/pictures.test.tsx	HistoryRow	b1c
+unit	ui/src/components/pictures.test.tsx	HistoryRow	b1c-2
 unit	ui/src/components/pictures.test.tsx	ModelRow	b1c
-unit	ui/src/components/status.test.tsx	Tag	b1c
-unit	ui/src/components/status.test.tsx	StatusBar	b1c
-unit	ui/src/components/status.test.tsx	VerdictCard	b1c
+unit	ui/src/components/status.test.tsx	Tag	b1c-2
+unit	ui/src/components/status.test.tsx	StatusBar	b1c-2
+unit	ui/src/components/status.test.tsx	VerdictCard	b1c-2
 unit	ui/src/components/status.test.tsx	ProgressBar, SpendMeter, AllowanceBar, CostTable	b1c
 unit	ui/src/components/status.test.tsx	PlanBlock	b1c
 unit	ui/src/components/status.test.tsx	StepList	b1c
