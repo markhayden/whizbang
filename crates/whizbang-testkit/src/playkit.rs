@@ -54,6 +54,11 @@ pub const HOLD_LIMIT: Duration = Duration::from_secs(25);
 /// The model a playkit segmenter is given in its table to declare the feature `labels`.
 pub const FIXED_CLASS: &str = "fixed-class";
 
+/// The classes a [`FIXED_CLASS`] segmenter's declaration lists (plan mU, task B0f), as a
+/// catalogue entry's would: `labels` asks it these, and reports any other name with the
+/// closest of them.
+pub const FIXED_CLASSES: [&str; 4] = ["wall", "sky", "floor", "the cup"];
+
 /// What a request costs, in millionths of a US dollar: a fill four cents, a judge's turn
 /// a fifth of a cent; a segmenter is local and free.
 pub const FILL_MICROS: u64 = 40_000;
@@ -363,6 +368,12 @@ impl Kind for Making {
         };
         let mut declaration = Declaration::new(model, &features)
             .map_err(|_| KindRefused::Table("a playkit backend cannot declare that model"))?;
+        if table.capability() == Capability::Segment && backend.model() == Some(FIXED_CLASS) {
+            let listed: Vec<String> = FIXED_CLASSES.iter().map(|c| (*c).to_owned()).collect();
+            declaration = declaration
+                .listing_classes(&listed)
+                .map_err(|_| KindRefused::Table("a playkit class list is a list of classes"))?;
+        }
         #[allow(clippy::cast_precision_loss)]
         let price = match micros {
             0 => Price::free(),

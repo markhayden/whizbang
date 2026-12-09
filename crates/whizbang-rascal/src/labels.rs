@@ -30,6 +30,13 @@
 //! instance of a class, is an answer no fixed-class segmenter gives: the run fails, and
 //! nothing is committed. A pixel no class asked labels is not one: a call may ask some
 //! classes alone.
+//!
+//! **Names it does not label** (plan mU, task B0f, item 1): when the segmenter's
+//! declaration lists its classes (a catalogue entry's `classes`), only the names on the
+//! list are asked. Every other name is never sent, and is reported with the [`CLOSEST`]
+//! classes nearest to it ([`closest`]) in the measurements' `unknown`, beside `classes`,
+//! and in the typed report [`REPORT`], which every run keeps, failed or not. A call that
+//! names none on the list fails. A segmenter that lists no class is asked every name.
 
 use whizbang_core::artifact::{
     self, Artifact, ArtifactType, ImageRole, Mask, Origin, Source, Step, UseCase,
@@ -60,6 +67,105 @@ pub const REQUESTS_MOST: u64 = CLASSES_MOST.div_ceil(QUERY_LIMIT) as u64;
 
 /// The diagnostic every run that was answered writes.
 pub const DIAGNOSTIC: &str = "labels.txt";
+
+/// The typed diagnostic every run writes, answered or failed (plan mU, task B0f, item
+/// 1): what it measured, each known class with its pixels and score, and each name the
+/// segmenter does not label with the three closest it does. [`report`] says its form.
+pub const REPORT: &str = "labels.json";
+
+/// The most bytes of [`REPORT`]: names the call gave that do not fit are left out of
+/// its `unknown`, from the last, and counted in `unknown_left_out`.
+pub const REPORT_MOST_BYTES: usize = 64 * 1024;
+
+/// How many of a segmenter's classes an unknown name is reported with.
+pub const CLOSEST: usize = 3;
+
+/// The most characters of a name the distance to a class is measured over: a longer
+/// name is measured by its first ones, so the closest classes cost at most this squared
+/// for each class of the list.
+const DISTANCE_CHARS: usize = 64;
+
+/// The [`CLOSEST`] classes of the list nearest to the name, by the edit distance
+/// between their first [`DISTANCE_CHARS`] characters in lower case, ties in the list's
+/// order.
+pub fn closest(name: &str, classes: &[String]) -> Vec<String> {
+    let folded = |text: &str| -> Vec<char> {
+        text.chars()
+            .flat_map(char::to_lowercase)
+            .take(DISTANCE_CHARS)
+            .collect()
+    };
+    let asked = folded(name);
+    let mut measured: Vec<(usize, usize)> = (classes.iter().enumerate())
+        .map(|(at, class)| (distance(&asked, &folded(class)), at))
+        .collect();
+    measured.sort();
+    (measured.iter().take(CLOSEST))
+        .map(|(_, at)| classes[*at].clone())
+        .collect()
+}
+
+/// The edit distance between two lists of characters: the fewest insertions, deletions
+/// and substitutions that make one the other.
+fn distance(one: &[char], other: &[char]) -> usize {
+    let mut row: Vec<usize> = (0..=other.len()).collect();
+    for (i, a) in one.iter().enumerate() {
+        let mut diagonal = row[0];
+        row[0] = i + 1;
+        for (j, b) in other.iter().enumerate() {
+            let above = row[j + 1];
+            row[j + 1] = (above + 1)
+                .min(row[j] + 1)
+                .min(diagonal + usize::from(a != b));
+            diagonal = above;
+        }
+    }
+    row[other.len()]
+}
+
+/// What [`REPORT`] holds: `version` 1; `measurements`, the classes asked, present and
+/// unknown, each `{name, value, unit}` as every tool's report states them; `known`,
+/// each name the segmenter labels that the call gave, in its order, with its `pixels`
+/// (0 when no pixel has it) and its `score` (null then); and `unknown`, each other
+/// name, in its order, with the [`CLOSEST`] classes nearest to it. Held to
+/// [`REPORT_MOST_BYTES`].
+pub fn report(known: &[serde_json::Value], unknown: &[serde_json::Value]) -> Vec<u8> {
+    let present = (known.iter())
+        .filter(|class| class["pixels"].as_u64().is_some_and(|pixels| pixels > 0))
+        .count();
+    let count = |name: &str, value: usize| serde_json::json!({"name": name, "value": value, "unit": "classes"});
+    let measurements = [
+        count("classes_asked", known.len()),
+        count("classes_present", present),
+        count("classes_unknown", unknown.len()),
+    ];
+    let written = |kept: usize| {
+        let mut written = serde_json::json!({
+            "version": 1,
+            "measurements": measurements,
+            "known": known,
+            "unknown": &unknown[..kept],
+        });
+        if kept < unknown.len() {
+            written["unknown_left_out"] = serde_json::json!(unknown.len() - kept);
+        }
+        serde_json::to_vec(&written).unwrap_or_default()
+    };
+    let whole = written(unknown.len());
+    if whole.len() <= REPORT_MOST_BYTES {
+        return whole;
+    }
+    // The most names that fit, found by halves: none fits, at the least.
+    let (mut fits, mut over) = (0, unknown.len());
+    while over - fits > 1 {
+        let middle = fits + (over - fits) / 2;
+        match written(middle).len() <= REPORT_MOST_BYTES {
+            true => fits = middle,
+            false => over = middle,
+        }
+    }
+    written(fits)
+}
 
 /// The classes a call names, from its text: one a line, each kept as it is but for the
 /// line's end, 1 to [`CLASSES_MOST`] of them, none empty, none over [`PHRASE_LIMIT`]
@@ -190,11 +296,40 @@ impl Action for Labels {
             )
         };
 
-        // Each class some pixel has, in the order named: its plane, score and pixels.
+        // The names the segmenter labels are asked; any other is never sent, and is
+        // reported with the closest it labels (plan mU, task B0f, item 1). A segmenter
+        // whose declaration lists no class is asked every name.
+        let declared = segment.declaration().classes();
+        let listed: std::collections::HashSet<&str> = (declared.iter())
+            .flat_map(|list| list.iter().map(String::as_str))
+            .collect();
+        let (asked, unknown): (Vec<&String>, Vec<&String>) =
+            (classes.iter()).partition(|name| declared.is_none() || listed.contains(name.as_str()));
+        let unknown: Vec<serde_json::Value> = (unknown.iter())
+            .map(|name| {
+                let near = closest(name, declared.unwrap_or_default());
+                serde_json::json!({"name": name, "closest": near})
+            })
+            .collect();
+        let keep = |known: &[serde_json::Value]| {
+            context
+                .diagnostics()
+                .write(REPORT, &report(known, &unknown))
+                .map_err(|why| Failure::error("diagnostic", &why))
+        };
+        if asked.is_empty() {
+            keep(&[])?;
+            return Err(Failure::error(
+                "classes",
+                "none of the names is a class this segmenter labels",
+            ));
+        }
+
+        // Each class some pixel has, in the order asked: its plane, score and pixels.
         let mut found: Vec<(usize, Vec<u8>, f64, u64)> = Vec::new();
         let mut covered: Vec<bool> = Vec::new();
         let mut said = String::new();
-        for (batch, names) in classes.chunks(QUERY_LIMIT).enumerate() {
+        for (batch, names) in asked.chunks(QUERY_LIMIT).enumerate() {
             let queries = (names.iter())
                 .map(|name| Query::phrase(name))
                 .collect::<Result<Vec<_>, _>>()
@@ -207,6 +342,7 @@ impl Action for Labels {
                 Err(fault) => {
                     let said = format!("failed {}: {}\n", fault.kind().name(), fault.sentence());
                     let _ = context.diagnostics().write(DIAGNOSTIC, said.as_bytes());
+                    let _ = keep(&[]);
                     return Err(Failure::error("segment", fault.sentence()));
                 }
             };
@@ -242,11 +378,14 @@ impl Action for Labels {
             }
         }
 
+        let mut known: Vec<serde_json::Value> = (asked.iter())
+            .map(|name| serde_json::json!({"name": name, "pixels": 0, "score": null}))
+            .collect();
         let mut produced = Produced::nothing();
         let mut listed = Vec::new();
         let mut lines = format!("classes {} present {}\n", classes.len(), found.len());
         for (index, plane, score, count) in found {
-            let name = &classes[index];
+            let name = asked[index];
             let step = Step::new(NAME, VERSION)
                 .argument("class", name)
                 .input("image", image.id().0);
@@ -269,20 +408,36 @@ impl Action for Labels {
                 mask.id().0,
                 text_of(score)
             ));
+            known[index] = serde_json::json!({"name": name, "pixels": count, "score": score});
             listed.push(serde_json::json!({"name": name, "score": score, "pixels": count}));
             produced = produced.with("mask", mask);
+        }
+        for unknown in &unknown {
+            let near: Vec<String> = (unknown["closest"].as_array().into_iter().flatten())
+                .filter_map(|class| class.as_str().map(text_of_name))
+                .collect();
+            lines.push_str(&format!(
+                "unknown {} closest {}\n",
+                text_of_name(unknown["name"].as_str().unwrap_or_default()),
+                near.join(" ")
+            ));
         }
         lines.push_str(&said);
         context
             .diagnostics()
             .write(DIAGNOSTIC, lines.as_bytes())
             .map_err(|why| Failure::error("diagnostic", &why))?;
+        keep(&known)?;
         context.events().progress(&format!(
             "labels: {} of {} classes in the picture",
             listed.len(),
             classes.len()
         ));
-        Ok(produced.with_measurements(serde_json::json!({ "classes": listed })))
+        let mut measured = serde_json::json!({ "classes": listed });
+        if !unknown.is_empty() {
+            measured["unknown"] = serde_json::json!(unknown);
+        }
+        Ok(produced.with_measurements(measured))
     }
 }
 
@@ -296,7 +451,8 @@ fn text_of_name(name: &str) -> String {
 pub const ABOUT: &str = "Ask a fixed-class segmenter which pixels of a picture it labels with each class \
 named: one mask for each class some pixel has, in the order the classes are named, committed to the \
 store, and each mask's identity printed. Each class's confidence and count of pixels are in the \
-run's diagnostic labels.txt (`whizbang runs show <run> --diagnostic diagnostics/labels.txt`).";
+run's diagnostic labels.txt (`whizbang runs show <run> --diagnostic diagnostics/labels.txt`); a \
+name the segmenter does not label is not asked, and labels.json names the closest classes it does.";
 
 /// What `whizbang rascal labels` takes beside what every operation's command does.
 #[derive(clap::Args, Debug)]

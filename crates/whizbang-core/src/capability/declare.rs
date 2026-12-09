@@ -52,6 +52,9 @@ pub struct Declaration {
     /// The kind's sending contract: the classes of what its requests carry, by shape
     /// (plan mU, task B0a).
     sends: Option<Sends>,
+    /// The classes a fixed-class segmenter labels, in its own order, when its kind lists
+    /// them (plan mU, task B0f, item 1).
+    classes: Option<std::sync::Arc<[String]>>,
 }
 
 impl Declaration {
@@ -90,7 +93,35 @@ impl Declaration {
             price: None,
             recipient: None,
             sends: None,
+            classes: None,
         })
+    }
+
+    /// The same declaration, listing the classes the model labels, in its own order
+    /// (plan mU, task B0f, item 1): a fixed-class segmenter's closed list, from its
+    /// catalogue entry. `labels` asks it only the names on the list, and says of every
+    /// other name the closest it knows. At most [`CLASSES_LIMIT`] names, each a phrase
+    /// of 1 to [`PHRASE_LIMIT`](super::PHRASE_LIMIT) bytes, none twice. Listed again,
+    /// the later list is the list.
+    pub fn listing_classes(mut self, classes: &[String]) -> Result<Declaration, DeclarationError> {
+        if classes.len() > CLASSES_LIMIT {
+            return Err(DeclarationError::Classes);
+        }
+        let mut seen = BTreeSet::new();
+        for class in classes {
+            let phrase = !class.trim().is_empty() && class.len() <= super::PHRASE_LIMIT;
+            if !phrase || !seen.insert(class.as_str()) {
+                return Err(DeclarationError::Classes);
+            }
+        }
+        self.classes = Some(classes.into());
+        Ok(self)
+    }
+
+    /// The classes the model labels, in its own order, when its declaration lists them:
+    /// none for a backend that lists none (a tool file's segmenter, a remote host).
+    pub fn classes(&self) -> Option<&[String]> {
+        self.classes.as_deref()
     }
 
     /// The same declaration, naming who receives the backend's requests (ADR 0012).
@@ -195,6 +226,9 @@ impl Declaration {
 /// The most characters of the name of a backend, of a model and of a model's version.
 pub const MODEL_NAME_LIMIT: usize = 128;
 
+/// The most classes a declaration lists.
+pub const CLASSES_LIMIT: usize = 1024;
+
 /// Why a declaration could not be made.
 #[derive(Clone, PartialEq, Eq)]
 pub enum DeclarationError {
@@ -206,6 +240,9 @@ pub enum DeclarationError {
     Name { feature: String },
     /// The feature is declared twice.
     Twice { feature: String },
+    /// The list of classes is over [`CLASSES_LIMIT`], names one twice, or names one that
+    /// is not a phrase. No class is shown.
+    Classes,
 }
 
 impl std::fmt::Display for DeclarationError {
@@ -226,6 +263,10 @@ impl std::fmt::Display for DeclarationError {
             DeclarationError::Twice { feature } => {
                 write!(f, "the feature {} is declared twice", Shown(feature))
             }
+            DeclarationError::Classes => write!(
+                f,
+                "the classes are not at most {CLASSES_LIMIT} phrases, each named once"
+            ),
         }
     }
 }
@@ -236,6 +277,7 @@ impl std::fmt::Debug for DeclarationError {
             DeclarationError::Model { what } => {
                 return f.debug_struct("Model").field("what", what).finish();
             }
+            DeclarationError::Classes => return f.write_str("Classes"),
             DeclarationError::Name { feature } => ("Name", feature),
             DeclarationError::Twice { feature } => ("Twice", feature),
         };

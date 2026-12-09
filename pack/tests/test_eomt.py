@@ -25,6 +25,7 @@ OTHER = "sha256:" + "a1" * 32
 WIDTH, HEIGHT = 8, 6
 SKY, FLOOR = eomt_ade20k.CLASSES.index("sky"), eomt_ade20k.CLASSES.index("floor")
 WIRING_RS = os.path.join(os.path.dirname(kit.PACK), "crates", "whizbang", "src", "wiring.rs")
+CATALOGUE_JSON = os.path.join(os.path.dirname(kit.PACK), "crates", "whizbang", "src", "catalogue.json")
 
 
 def picture():
@@ -275,6 +276,16 @@ class Layout(unittest.TestCase):
             ],
         )
         self.assertEqual(runtime.device, "mps")
+
+
+class Catalogue(unittest.TestCase):
+    def test_the_catalogue_classes_are_the_adapters(self):
+        # Plan mU, task B0f, item 1: the binary's catalogue lists the classes the adapter
+        # labels, in its order, so that `labels` asks only those.
+        with open(CATALOGUE_JSON, encoding="utf-8") as file:
+            catalogue = json.load(file)
+        (entry,) = [model for model in catalogue["models"] if model["name"] == "eomt-ade20k"]
+        self.assertEqual(tuple(entry["classes"]), eomt_ade20k.CLASSES)
 
 
 class Revision(unittest.TestCase):

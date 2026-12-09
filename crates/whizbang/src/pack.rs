@@ -384,17 +384,19 @@ impl OneWorker {
         Ok(())
     }
 
-    /// The features the catalogue's entry for this model states: none when the
-    /// worker was told no models directory, where no local backend is ready
-    /// whatever it declares; and nothing at all when the catalogue does not hold
+    /// The features the catalogue's entry for this model states, and the classes it
+    /// lists (plan mU, task B0f, item 1; none of a model that is not a fixed-class one):
+    /// none when the worker was told no models directory, where no local backend is
+    /// ready whatever it declares; and nothing at all when the catalogue does not hold
     /// the model.
-    fn features(&self, model: &str) -> Option<Vec<String>> {
+    fn stated(&self, model: &str) -> Option<(Vec<String>, Vec<String>)> {
         let held = self.held();
         let Some(place) = held.place.as_ref() else {
-            return Some(Vec::new());
+            return Some((Vec::new(), Vec::new()));
         };
         let entry = place.catalogue.entry(model)?;
-        Some(entry.features().map(str::to_owned).collect())
+        let features = entry.features().map(str::to_owned).collect();
+        Some((features, entry.classes().to_vec()))
     }
 
     /// The supervisor, made now if no request made it before.
@@ -717,14 +719,21 @@ impl Kind for PackKind {
         let model =
             ModelName::new(model, table.secrets()).map_err(|_| KindRefused::Table(BAD_MODEL))?;
         let taken = Taken::of(backend.settings())?;
-        let features = self
+        let (features, classes) = self
             .worker
-            .features(model.as_str())
+            .stated(model.as_str())
             .ok_or(KindRefused::Table(NOT_IN_CATALOGUE))?;
         let features: Vec<&str> = features.iter().map(String::as_str).collect();
         let identity = ModelIdentity::new(KIND, model.as_str(), VERSION);
-        let declaration =
+        let mut declaration =
             Declaration::new(identity, &features).map_err(|_| KindRefused::Table(NOT_DECLARED))?;
+        // A fixed-class model's entry lists its classes, which `labels` splits the names
+        // it is given by (plan mU, task B0f, item 1).
+        if !classes.is_empty() {
+            declaration = declaration
+                .listing_classes(&classes)
+                .map_err(|_| KindRefused::Table(NOT_DECLARED))?;
+        }
         Ok(Made::Segment(Arc::new(Local {
             declaration,
             model,

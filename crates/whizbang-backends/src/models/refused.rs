@@ -97,6 +97,8 @@ pub enum Rule {
     State,
     /// A status record counts more files staged than there are.
     Progress,
+    /// Not a class's name.
+    Class,
 }
 
 impl std::fmt::Display for Rule {
@@ -161,6 +163,12 @@ impl std::fmt::Display for Rule {
             ),
             Rule::State => f.write_str("is not a state an install is in or ended in"),
             Rule::Progress => f.write_str("counts more files staged than there are"),
+            Rule::Class => write!(
+                f,
+                "is not a class's name: 1 to {} bytes, with no control character and no \
+                 space at either end",
+                super::catalogue::CLASS_NAME_LIMIT
+            ),
         }
     }
 }
