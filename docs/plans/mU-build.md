@@ -359,6 +359,7 @@ seam its section names, and the owner is told the count.
 | B7 | History and Report, with export | L | B4b |
 | B9a | Bundles, replay of one run, chain replay with the output-count guard | L | B4b |
 | B9b | Compare two saved runs, saved examples, tool pages, Quit | L | B4b |
+| C1 | Lighter checks during initial development (the owner's decisions of 2026-12-09): the tests of what changed while working and one full `just check` before a push; reviewers rely on a green CI; CI's macOS script tests and release archive on a push to `main` only; docs-only and ui-next-only pull requests skip the jobs they cannot affect (`scripts/ci-plan.sh`); ui-next's Chrome cases on Linux alone; `just ui-baselines` for the screenshot baselines without a second CI run. S decides each again (`docs/carry-over.md`) | M | `main` |
 | S | Switch-over | L | every task above; appendix B all green |
 | N1 | The note | S | S |
 
