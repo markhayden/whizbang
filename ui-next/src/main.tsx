@@ -11,6 +11,7 @@ import { takeToken } from "./shell/token";
 import "./tokens.css";
 import "./base.css";
 import "./components/components.css";
+import "./components/board.css";
 import "./shell/shell.css";
 
 const root = document.getElementById("app");

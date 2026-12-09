@@ -1,6 +1,7 @@
 // The gallery (plan mU, task B1c; the design file's "Components · dark · v1.0 · frozen"):
 // every component of the shell and of the states every page has, in each of its states,
-// from fixture objects. The headings and the samples are the Components page's own; the
+// from fixture objects, and the board's sections 2–5 and 7 (./Board.tsx, task B1c-2). The
+// headings and the samples are the Components page's own; the
 // samples' words are the frames' examples, not the app's copy.
 import type { ComponentChildren } from "preact";
 import { Badge, BADGE_KINDS } from "../components/Badge";
@@ -19,6 +20,7 @@ import { TopBar } from "../components/TopBar";
 import { Where } from "../components/Where";
 import type { PageView } from "../pages/route-registry";
 import { meterOf, type SpendAnswer } from "../shell/money";
+import { BoardSections, ReportSection } from "./Board";
 
 const sum = (usd: number) => ({ usd });
 
@@ -74,6 +76,7 @@ export function Gallery() {
               meter={meterOf(SPEND.exact!)}
               meterHref="#/components"
               menu={[]}
+              mac
             />
           </div>
           <div class="gallery__frame">
@@ -85,6 +88,7 @@ export function Gallery() {
               meter={meterOf(SPEND.atLeast!)}
               meterHref="#/components"
               menu={[]}
+              mac
             />
           </div>
           <div class="gallery__row">
@@ -126,6 +130,8 @@ export function Gallery() {
           </span>
         </div>
       </Section>
+
+      <BoardSections />
 
       <Section title="6 · STATES · error with action, lost connection band, not ready, empty, skeleton rows (D4)">
         <div class="gallery__stack">
@@ -172,6 +178,8 @@ export function Gallery() {
           </div>
         </div>
       </Section>
+
+      <ReportSection />
 
       <Section title="D4 · 07 · NOT CONNECTED · STATUS BAR (D3.1)">
         <div class="gallery__stack">

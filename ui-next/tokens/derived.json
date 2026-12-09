@@ -5,6 +5,11 @@
     { "name": "--color-volt-wash", "from": "--color-volt", "alpha": "24", "description": "The fill of MEASURED, and of a rail's current mark." },
     { "name": "--color-unsure-wash", "from": "--color-unsure", "alpha": "29", "description": "The fill of NOT SURE." },
     { "name": "--color-edge", "from": "--color-ink", "alpha": "0F", "description": "The hairline edge of a card or a callout." },
-    { "name": "--color-brass-edge", "from": "--color-brass", "alpha": "59", "description": "The edge of the lost-connection band and of its button." }
+    { "name": "--color-brass-edge", "from": "--color-brass", "alpha": "59", "description": "The edge of the lost-connection band and of its button." },
+    { "name": "--color-edge-strong", "from": "--color-ink", "alpha": "14", "description": "The ring of a dialog, a menu and a raised card (D3.5b, D3.4, D3b.3)." },
+    { "name": "--color-brass-wash", "from": "--color-brass", "alpha": "0D", "description": "The ground of a row that asks to be approved (D3.5)." },
+    { "name": "--color-pass-tint", "from": "--color-pass", "alpha": "14", "description": "The ground of a replay that reproduced its run (D3.8)." },
+    { "name": "--color-pass-edge", "from": "--color-pass", "alpha": "4D", "description": "The edge of a replay that reproduced its run (D3.8)." },
+    { "name": "--color-ink-wash", "from": "--color-ink", "alpha": "04", "description": "The ground of the drop zone (D3.6)." }
   ]
 }

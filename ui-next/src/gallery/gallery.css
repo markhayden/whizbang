@@ -18,3 +18,14 @@
 .gallery__panel-line { margin: 0; color: var(--color-ink-2); font-size: var(--text-md); }
 .gallery__canvas { height: 100%; }
 .gallery__rail-title { color: var(--color-ink-2); }
+/* The board's sections 2–5 and 7 (task B1c-2), at the board's widths. */
+.gallery__stack--answer { width: 740px; gap: 12px; }
+.gallery__row--panels { gap: 12px; }
+.gallery__row--panels > .list-panel:first-child { flex: 1 1 0; }
+.gallery__row--panels > .list-panel:last-child { flex-shrink: 0; width: 300px; }
+.gallery__stack--bundles { flex-shrink: 0; width: 740px; gap: 16px; }
+.gallery__stack--dock { flex-shrink: 0; width: 420px; gap: 16px; }
+.gallery__row--report { gap: 24px; }
+.gallery__column { flex-shrink: 0; width: 440px; }
+.gallery__column--grow { flex: 1 1 440px; }
+.gallery__stack--replay { flex-shrink: 0; width: 420px; gap: 12px; }

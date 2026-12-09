@@ -130,7 +130,7 @@ describe("TopBar and StatusBar", () => {
   it("lays out the wordmark, where you are, search, the links, the meter and ⋯ with its pages", () => {
     const onSearch = vi.fn();
     const view = render(
-      <TopBar homeHref="#/" where={<Where kit={{ name: "Rascal", tone: "copper" }} task="Remove at a place" />} links={[{ label: "History", href: "#/history", current: true }]} meter={meterOf(SPEND.exact!)} menu={[{ label: "Models", href: "#/models" }]} onSearch={onSearch} />,
+      <TopBar homeHref="#/" where={<Where kit={{ name: "Rascal", tone: "copper" }} task="Remove at a place" />} links={[{ label: "History", href: "#/history", current: true }]} meter={meterOf(SPEND.exact!)} menu={[{ label: "Models", href: "#/models" }]} onSearch={onSearch} mac />,
     );
     expect(view.text()).toBe("whizbangRascal▾/Remove at a place ▾Search⌘KHistory$0.37of $100⋯");
     expect(view.get(".top-bar__link--current").getAttribute("aria-current")).toBe("page");

@@ -105,7 +105,7 @@ rows "$owners" | cut -f 1-3 | sort >"$tmp/owned"
 cmp -s "$tmp/old" "$tmp/owned" ||
   { diff "$tmp/old" "$tmp/owned" >&2 || true; fail "$owners must name every old case and unit group exactly once (< the old tree, > $owners)"; }
 [ -z "$(cut -f 3 "$tmp/old-units" | sort | uniq -d)" ] || fail "an old unit group's title is in two files; scripts/ui.sh leaves groups out by title"
-tasks='b1a b1b b1c b0a b0b b0c b0d b0e b0f h1 h2 b2a b2b b3 b4a b4b b5a b5b b6 b7 b8 b9a b9b s'
+tasks='b1a b1b b1c b1c-2 b0a b0b b0c b0d b0e b0f h1 h2 b2a b2b b3 b4a b4b b5a b5b b6 b7 b8 b9a b9b s'
 rows "$owners" | while IFS=$'\t' read -r kind file title owned; do
   [ -n "$owned" ] || fail "$owners: no task for $file · $title"
   for task in ${owned//,/ }; do
