@@ -194,9 +194,10 @@ outputs of the step `until` named were held outside runs, as the recipe's own.
   from there to the stretch's end takes what an earlier step measured, which no artifact
   holds and nobody can give, from the earliest such measuring step, again until none does.
   A start at the recipe's first step is no continuation: the run is run again.
-- **What crosses** (`Shape::crossing`). Every output of a step before the start that a
-  step of the stretch takes, and, when the stretch reaches the last step, that an output
-  of the recipe takes.
+- **What crosses** (`Shape::crossing`). Every output of a step before the start that any
+  step from the start to the recipe's last takes, or that an output of the recipe takes:
+  to the last step even for a run with its own `until`, since its continuation, which
+  keeps that `until`, stops there and is continued again, and binds what crossed into it.
 - **What is kept.** A recipe's run that nothing called and that ends before its last
   step, by `until` or by a failure or a cancellation at a step, asks that each output its
   own steps committed that crosses into a continuation from where it ended be held

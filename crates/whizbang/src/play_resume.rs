@@ -10,8 +10,10 @@
 //! no artifact holds, the start moves back to that step, which runs again, and the draft
 //! says so ([`Shape::resumes`]).
 //!
-//! **What crosses** ([`Shape::crossing`]). Each output of a step before the start that a
-//! step of the stretch, or an output of the recipe, takes, bound at its
+//! **What crosses** ([`Shape::crossing`]). Each output of a step before the start that
+//! any step from the start to the recipe's last, or an output of the recipe, takes, the
+//! run's own `until` or not (a continuation that stops at it is continued again), bound
+//! at its
 //! `from_<step>_<port>` to the identity the run had for it: what its own step made, as
 //! that step's record says, or, for a step it did not run because it was itself a
 //! continuation, what it was given there, as its `Started.given` says. Every other input
@@ -20,7 +22,7 @@
 //!
 //! **No draft** when the run's recipe is not this build's text of it (its digest), when
 //! the start would move back before the run's own start, when an identity cannot be
-//! read, when the run is a continuation whose source is gone, and for any run that is
+//! read or a step before the run's own start that must make something was given nothing, when the run is a continuation whose source is gone, and for any run that is
 //! not a recipe's, nothing called, in one of the three cases.
 //!
 //! **The start, checked** ([`checked`]): a start that names `continues: {run, step}`
@@ -91,9 +93,18 @@ fn set_lines(set: Option<&str>, steps: &[&str]) -> Vec<String> {
         .collect()
 }
 
+/// Whether the output `port` of the recipe's step `step` may hand back no artifact, as
+/// its action's descriptor says.
+pub type MayBeNone<'a> = dyn Fn(&str, &str) -> bool + 'a;
+
 /// How the run whose record this is ended, and what its continuation is given, when it
 /// offers one; `text` is this build's text of its recipe.
-pub fn ended(store: &Store, record: &RunRecord, text: &str) -> Option<Ended> {
+pub fn ended(
+    store: &Store,
+    record: &RunRecord,
+    text: &str,
+    may_be_none: &MayBeNone<'_>,
+) -> Option<Ended> {
     let generation = store.snapshot().ok()?;
     // A recipe's run nothing called, that ended by itself, of this build's recipe.
     if record.identity().parent.is_some() || !record.outcome().lost.is_empty() {
@@ -162,8 +173,11 @@ pub fn ended(store: &Store, record: &RunRecord, text: &str) -> Option<Ended> {
     if from == 0 || from < first {
         return None;
     }
+    // What crosses is what any step to the recipe's last takes, `until` or not: a
+    // continuation that stops at its own `until` is continued again from there, and its
+    // own continuation binds what crossed into it.
     let mut crossing = Vec::new();
-    for (of, port) in shape.crossing(from, to) {
+    for (of, port) in shape.crossing(from, final_step) {
         let place = shape.place(&of)?;
         let bound: Vec<(ArtifactType, Digest)> = if place >= first {
             // What its own step made, as that step's record says.
@@ -185,6 +199,11 @@ pub fn ended(store: &Store, record: &RunRecord, text: &str) -> Option<Ended> {
                 .collect()
         };
         let Some((kind, _)) = bound.first() else {
+            // A step before the run's own start that it was given nothing for: none is
+            // right only where that step may make none; else what it made is unknown.
+            if place < first && !may_be_none(&of, &port) {
+                return None;
+            }
             continue;
         };
         let kind = *kind;
@@ -224,7 +243,8 @@ pub fn draft(
     if descriptor.kind() != Kind::Recipe {
         return None;
     }
-    let ended = ended(store, record, tasks.recipes.get(&action)?)?;
+    let text = tasks.recipes.get(&action)?;
+    let ended = ended(store, record, text, &may_be_none_of(tasks, text))?;
     let mut arguments: Vec<record::Argument> = (record.asked().arguments.iter())
         .filter(|argument| argument.name != FROM && argument.name != UNTIL)
         .cloned()
@@ -284,6 +304,24 @@ pub fn draft(
     Some(Json::Object(draft))
 }
 
+/// [`MayBeNone`] for this build's text of a recipe, by its steps' actions' descriptors:
+/// an output this build cannot say of is taken as one that cannot be none.
+fn may_be_none_of<'a>(tasks: &'a Tasks<'a>, text: &str) -> impl Fn(&str, &str) -> bool + 'a {
+    let ops: BTreeMap<String, String> = whizbang_core::recipe::Recipe::read(text)
+        .map(|recipe| {
+            (recipe.steps.into_iter())
+                .map(|step| (step.id, step.op))
+                .collect()
+        })
+        .unwrap_or_default();
+    move |step: &str, port: &str| {
+        (ops.get(step))
+            .and_then(|op| tasks.descriptor(op))
+            .and_then(|descriptor| descriptor.output(port))
+            .is_some_and(|output| output.count().min() == 0)
+    }
+}
+
 fn conflict(why: &str) -> Refused {
     Refused::new(409, why)
 }
@@ -320,7 +358,7 @@ pub fn checked(
         ));
     }
     let text = recipes.get(call.action()).ok_or_else(refused)?;
-    let ended = ended(store, &record, text).ok_or_else(refused)?;
+    let ended = ended(store, &record, text, &may_be_none_of(tasks, text)).ok_or_else(refused)?;
     if ended.step != step {
         return Err(refused());
     }

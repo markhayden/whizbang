@@ -623,10 +623,12 @@ impl RecipeAction {
 
     /// Keeps, for the run that continues this one, what crosses into it (plan mU, task
     /// B0c, item 3; ADR 0033, "What a stopped run keeps"): this run ended before the step
-    /// at `at`, and was to run from the step at `first` to the one at `last`. Every
-    /// output a step of this run committed that crosses into a continuation from there
-    /// ([`Shape::resumes`], [`Shape::crossing`]) is held outside runs by this run once it
-    /// ends, until it is deleted. What it was given in place of the steps before `first`
+    /// at `at`, and was to run from the step at `first`, and its continuation to the one
+    /// at `last`. Every output a step of this run committed that crosses into a
+    /// continuation from there ([`Shape::resumes`]) is held outside runs by this run once
+    /// it ends, until it is deleted: what any step to the recipe's last takes
+    /// ([`Shape::crossing`]), not only one to `last`, since a continuation that stops at
+    /// its own `until` is continued again from there. What it was given in place of the steps before `first`
     /// it holds already, as it holds every input it takes. A run that ended before its
     /// recipe's second step keeps nothing: it is run again, not continued.
     fn keep_crossing(
@@ -639,7 +641,8 @@ impl RecipeAction {
         if from == 0 {
             return;
         }
-        for (step, port) in self.shape.crossing(from, last) {
+        let to_the_end = self.recipe.steps.len().saturating_sub(1);
+        for (step, port) in self.shape.crossing(from, to_the_end) {
             let Some(place) = self.shape.place(&step).filter(|place| *place >= first) else {
                 continue;
             };

@@ -411,7 +411,14 @@ fn a_continue_whose_inputs_are_not_what_the_run_made_is_refused_409() {
         arguments
     };
     let continues = draft["continues"].clone();
-    let refused: [(&str, Json, Json); 7] = [
+    let refused: [(&str, Json, Json); 8] = [
+        (
+            "no mask at from_feather_mask",
+            changed(&|a| {
+                a.as_object_mut().unwrap().remove("from_feather_mask");
+            }),
+            continues.clone(),
+        ),
         (
             "another mask at from_feather_mask",
             changed(&|a| a["from_feather_mask"] = json!(other)),
@@ -531,11 +538,10 @@ fn two_runs_that_made_identical_artifacts_are_told_apart_by_the_record() {
         one["kept"]["from_feather_mask"],
         two["kept"]["from_feather_mask"]
     );
+    assert_eq!(one["continues"]["run"], first.as_str());
     let run = continued(&kitted, &two);
     let said = record(&kitted, &run);
     assert_eq!(said["continued"]["run"], second.as_str(), "{said}");
-    let run = continued(&kitted, &one);
-    assert_eq!(record(&kitted, &run)["continued"]["run"], first.as_str());
 }
 
 /// The same host started again over its store, with `runs` deleted while none held it.
@@ -784,4 +790,109 @@ fn a_checks_job_is_kept_after_the_example_it_came_from_is_deleted() {
     let said = record(&kitted, &run);
     assert_eq!(said["job_of"], json!({"example": id, "gone": true}));
     assert_eq!(job_given(&kitted, &run), job);
+}
+
+/// A find, a pick of what it found, a fill, a grow of the fill's mask, and, past the
+/// grow, a pick again of what the find found.
+const TAKEN_LATE: &str = r#"version = 1
+name = "taken_late"
+purpose = "Finds, picks, fills, grows, and picks again what it found."
+use = "A test's recipe whose last step takes what its first step made."
+
+[inputs]
+image = { type = "Image" }
+prompt = { type = "Text" }
+
+[[step]]
+id = "find"
+op = "segment"
+inputs = { image = "inputs.image" }
+query = "inputs.prompt"
+
+[[step]]
+id = "pick"
+op = "select"
+inputs = { mask = "find.mask" }
+
+[[step]]
+id = "fill"
+op = "fill"
+inputs = { image = "inputs.image", mask = "pick.mask" }
+
+[[step]]
+id = "grow"
+op = "grow"
+inputs = { mask = "fill.mask" }
+px = 2.0
+
+[[step]]
+id = "last"
+op = "select"
+inputs = { mask = "find.mask" }
+
+[outputs]
+mask = "last.mask"
+"#;
+
+/// A run with its own `until` that failed before it keeps and binds what a step past
+/// that `until` takes, so its continuation, which stops there, is continued again to
+/// the end with every port bound (the review of B0c's pull request).
+#[test]
+fn a_failed_run_with_its_own_until_continues_twice_to_the_end_with_every_port_bound() {
+    let scratch = Scratch::new("resume-late-recipe");
+    let kitted = with_recipe("resume-late", &scratch, "taken_late", TAKEN_LATE);
+    let picture = kitted.picture(111);
+    let arguments = json!({"image": picture, "prompt": "the hose", "until": "grow"});
+    kitted.kit().set("fail-at-fill").unwrap();
+    let failed = ran(&kitted, "taken_late", &arguments);
+    kitted.kit().set("reset").unwrap();
+    let found = made_by(&kitted, &failed, "find", "mask");
+    let draft = draft_of(&kitted, &failed);
+    assert_eq!(draft["kept"]["until"], "grow", "{draft}");
+    // The find's masks cross too, though only a step past the until takes them.
+    assert_eq!(draft["kept"]["from_find_mask"], json!([found]), "{draft}");
+    let middle = continued(&kitted, &draft);
+    let said = record(&kitted, &middle);
+    assert_eq!(said["outcome"], "completed", "{said}");
+    assert_eq!(steps_ran(&kitted, &middle), ["fill", "grow"]);
+    let draft = draft_of(&kitted, &middle);
+    assert_eq!(draft["case"], "stopped", "{draft}");
+    assert_eq!(draft["kept"]["from"], "last");
+    assert_eq!(draft["kept"]["from_find_mask"], json!([found]), "{draft}");
+    let last = continued(&kitted, &draft);
+    assert_eq!(record(&kitted, &last)["outcome"], "completed");
+    assert_eq!(steps_ran(&kitted, &last), ["last"]);
+    let given = stored(&kitted, &last).started().unwrap().given.clone();
+    assert!(
+        given.iter().any(|g| g.port == "mask" && g.step == "find"),
+        "{given:?}"
+    );
+}
+
+/// A run of a recipe whose text changed since offers no continue, and a start that
+/// continues it is refused (the review of B0c's pull request).
+#[test]
+fn a_run_of_a_recipe_changed_since_offers_no_continue_and_is_refused_409() {
+    let scratch = Scratch::new("resume-changed-recipe");
+    let kitted = with_recipe("resume-digest", &scratch, "taken_late", TAKEN_LATE);
+    let picture = kitted.picture(112);
+    kitted.kit().set("fail-at-fill").unwrap();
+    let failed = ran(
+        &kitted,
+        "taken_late",
+        &json!({"image": picture, "prompt": "the hose"}),
+    );
+    kitted.kit().set("reset").unwrap();
+    let draft = draft_of(&kitted, &failed);
+    let file = scratch.path().join("taken_late.toml");
+    let kitted = kitted.restarted_after(|_| {
+        std::fs::write(&file, format!("# changed\n{TAKEN_LATE}")).unwrap();
+    });
+    assert!(record(&kitted, &failed)["continue"].is_null());
+    let arguments = as_the_page_sends(&draft);
+    let body = json!({"action": "taken_late", "arguments": arguments, "request_id": fresh_id(),
+                      "handle": kitted.prepare("taken_late", &arguments)["handle"],
+                      "continues": draft["continues"]});
+    let answer = kitted.api("POST", "/api/runs", Some(&body));
+    assert_eq!(answer.status, 409, "{}", answer.text());
 }
