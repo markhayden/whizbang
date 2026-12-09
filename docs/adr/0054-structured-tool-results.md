@@ -75,8 +75,8 @@ action said when it failed (a path among it, if it named one) is said here as it
 text, and in no more words. No text a model or a person gave that the text does not already
 carry: the verdict's reasons are the words the text prints, and nothing of a judge's turns
 is added. Tests hold every result of the fixtures, completed, failed, invalid and judged,
-to no path and no key (`serve::no_structured_result_holds_a_path_or_key`, and the judged one
-in `serve::mcp_a_tool_result_carries_structured_content_by_result_1`).
+to no path and no key (`serve::mcp_a_tool_result_carries_structured_content_by_result_1`,
+which holds all four).
 
 **Its schema, from the descriptor.** Each tool's `outputSchema` is generated from its
 action's descriptor by the same module, and handed to the server with the tool
@@ -127,7 +127,8 @@ action the run was a call of.
 
 **The text stays as it is.** The text block is the same, byte for byte, as before this ADR,
 under every revision, so a client that reads text reads what it read before
-(`serve::a_client_reading_text_reads_what_it_read_before`). The serialized object is not
+(`serve::mcp_a_tool_result_carries_structured_content_by_result_1`, a client under each
+revision; the words themselves held by the older tests of the text). The serialized object is not
 added as a second text block.
 
 **The version word.** `format` is `result/1`. Any change a reader could notice, a key added,

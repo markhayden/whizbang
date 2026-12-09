@@ -1030,8 +1030,10 @@ GitHub redirects; the old name must never be reused.
   from 180 to 300 seconds?" with "that is ok also i think". One test stays limited to
   30 s (`.config/nextest.toml`).
 - The fast tests run in two parts, each held to the same 300 s: the sweeps (the test group
-  `crash-sweeps`, which runs two at a time, and squint's check of every use case; named
-  once in `scripts/timing.sh`), and every other fast test. In CI each part is a job of its
+  `crash-sweeps`, which runs two at a time, squint's check of every use case, and slow
+  end-to-end modules of finished tools, none starting the pack's worker, moved there in
+  December 2026 to use the core the sweeps left idle (plan mU, task T1); named once in `scripts/timing.sh`), and every other
+  fast test. Past 250 s a part still passes and says so, in CI as a warning. In CI each part is a job of its
   own on both runners: `sweeps (<runner>)` and `check (<runner>)`. With all of them in one
   job the hosted macOS runner's test time came to 225 to 271 s of its 300 in November
   2026, most of it the sweeps. `just check` runs the same two parts, one after the other.

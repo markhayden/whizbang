@@ -43,7 +43,8 @@
 # each held to the limit: the owner's decision of 2026-11-24, since the whole on the
 # owner's Mac came near the 300 too. `sweeps` is the tests
 # that $SWEEPS below names: the test group `crash-sweeps` of .config/nextest.toml (a test
-# joins it by its name) and squint's check of every use case through its recipe; `fast`
+# joins it by its name), squint's check of every use case through its recipe, and the
+# steady slow modules ($STEADY); `fast`
 # is every other test, `not` the same expression, so the two parts are the whole by
 # construction. The interface's unit tests are counted in `fast` and in the whole, never
 # in `sweeps`. The line with the total names the part.
@@ -74,7 +75,25 @@ while [ $# -gt 0 ]; do
 done
 # The one place the split is named. `group()` is not allowed in a profile's default
 # filter, so the expression is given to nextest here, with -E.
-SWEEPS='group(crash-sweeps) | (package(whizbang-squint) & test(/^check::each_use_case_/))'
+#
+# $STEADY is the third member of the sweeps (plan mU, task T1): slow end-to-end modules of
+# finished tools that had not changed since 2026-11-20, moved out of the part fast when the
+# hosted macOS runner's part fast had grown to 244 to 295 seconds of its 300 (December
+# 2026). The part sweeps there left one of its three cores idle beside the crash sweeps'
+# two, so they run in time that was spare. Nothing is dropped: both parts run in every
+# `just check` and on every pull request. By binary and module, summed seconds on the
+# hosted macOS runner: whizbang's `located` (about 19), `table` (10), `baseline` (9) and
+# `select` (7); the test kit's `spend`, generated histories (14);
+# rascal's `tool_records` (8); squint's `replay` (8) and `align` (6). None starts the
+# pack's worker: the job `sweeps` installs no Python (whizbang's `models` does, and stays).
+STEADY='(binary_id(whizbang::it) & test(/^(located|table|baseline|select)::/))'
+STEADY+=' | (binary_id(whizbang-testkit::it) & test(/^spend::/))'
+STEADY+=' | (binary_id(whizbang-rascal::it) & test(/^tool_records::/))'
+STEADY+=' | (binary_id(whizbang-squint::it) & test(/^(replay|align)::/))'
+SWEEPS="group(crash-sweeps) | (package(whizbang-squint) & test(/^check::each_use_case_/)) | $STEADY"
+# The mark (plan mU, task T1): past it a part still passes, and says that it is near its
+# limit, so that the next task looks at coverage before it adds tests.
+mark=250
 case "$part" in
   "") filter=(); what="every fast test" ;;
   fast) filter=(-E "not ($SWEEPS)"); what="the part fast, every fast test but the sweeps" ;;
@@ -182,6 +201,10 @@ if [ -n "$ui" ]; then
 fi
 echo "tests run: ${what}"
 echo "test time ${total}s, limit ${limit}s: ${why} (compilation not counted)"
+if awk -v t="$total" -v m="$mark" 'BEGIN { exit !(t + 0 > m + 0) }'; then
+  echo "timing: test time ${total}s is past the mark of ${mark}s: look at coverage before adding tests (plan mU, task T1)"
+  [ "${GITHUB_ACTIONS:-}" != true ] || echo "::warning title=Test time past ${mark}s::${what}: test time ${total}s of ${limit}s"
+fi
 
 if [ "$test_status" -ne 0 ]; then
   echo "timing: a test failed" >&2

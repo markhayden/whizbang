@@ -213,6 +213,13 @@ shard. A change to any of them is the owner's ("Open questions").
   or remove a test whose behaviour is covered elsewhere) and stops before merging; if it
   cannot get under 270 without testing less, the owner is asked with the numbers. At S the
   old tree's unit tests go.
+- **The mark of 250 s** (task T1): `scripts/timing.sh` says when a part passes 250 s, and
+  in CI it is a warning on the run. A task whose `check (macos-15)` shows it looks at
+  coverage before it adds tests. T1 found the part `fast` at 244 and 260 s on main's last
+  runs (and 259 to 295 s on one unchanged pull request), most of the growth host tests, and
+  moved the steady slow modules that `$STEADY` in `scripts/timing.sh` names into the part
+  `sweeps`, whose macOS runs left one of three cores idle beside the crash sweeps. The job
+  `sweeps` installs no Python, so a module that starts the pack's worker stays in `fast`.
 
 **The Chrome tier.**
 
@@ -334,6 +341,7 @@ seam its section names, and the owner is told the count.
 | B1c-1 | The shell, its D4 states, and the gallery with their components and its build test | L | B1b |
 | B1c-2 | The gallery: the v1.0 board's sections 2–5 and 7 | L | B1c-1 |
 | B1c-3 | The gallery: section 8's components kept by reference (the v0.3 board, D1.1b, D1.2, D1.3, D2.1, 05a/05b) | L | B1c-1 |
+| T1 | The macOS part `fast` back under budget: overlapping `play_resume` and B5a's `serve` tests merged, steady slow modules moved to the part `sweeps`, a warning past 250 s | S | B0c, B5a |
 | B0c | Resume from a stop, a failure or a cancel (D-02), with its provenance in the record | L | B0b |
 | B5a | D-03: structured tool results on MCP and the engine API | M | B0d |
 | B0e | Engine wording and the seam: the rename, the attempt line, the loop's offline replay, a run needs only what it runs | M | B0c |
@@ -719,8 +727,8 @@ interface can rely on, and the new run records durably what it continued.
   `play_resume::a_checks_job_of_is_recorded_and_part_of_its_fingerprint`,
   `play_resume::two_removals_with_identical_outputs_after_a_reopen_the_check_names_the_one_it_was_sent_from`,
   `play_resume::a_checks_job_source_deleted_reads_gone_and_its_job_unchanged`,
-  `play_resume::a_saved_check_reopened_and_run_after_its_original_run_is_deleted_records_job_of_its_example`,
-  `play_resume::a_checks_job_is_kept_after_the_example_it_came_from_is_deleted` pass;
+  `play_resume::a_saved_check_run_after_its_original_run_is_deleted_records_job_of_its_example_and_keeps_its_job_once_it_is_deleted`
+  (the two example tests merged by task T1) pass;
   `docs/adr/0041/b0c.md`, ADR 0005 ("run/9") and ADR 0033 amended.
 
 Rows: P5 (resume half). Frames: 03b, 04, D4 error with its action.
@@ -1282,9 +1290,9 @@ result ADR 0054 states, beside today's text.
 
 - [x] Done when: `serve::mcp_a_tool_result_carries_structured_content_by_result_1`,
   `serve::mcp_each_tool_lists_an_output_schema_from_its_descriptor`,
-  `serve_http::a_runs_result_is_result_1_with_outputs_measurements_and_verdict`,
-  `serve::no_structured_result_holds_a_path_or_key`,
-  `serve::a_client_reading_text_reads_what_it_read_before` pass; `docs/guides/serve.md`
+  `serve_http::a_runs_result_is_result_1_with_outputs_measurements_and_verdict`
+  pass (task T1 folded `serve::no_structured_result_holds_a_path_or_key` and
+  `serve::a_client_reading_text_reads_what_it_read_before` into the first); `docs/guides/serve.md`
   and `docs/guides/engine-api.md` show one result each.
 
 Rows: spec section 2, item 9 (D-03). Files likely touched: `crates/whizbang-serve/src/{tools,server}.rs`,

@@ -1258,4 +1258,32 @@ mod step_tests {
         );
         assert_eq!(step, Request::new(call).from_step(bundle, 0).fingerprint());
     }
+
+    /// A check's job source and the run a request continues are part of its fingerprint
+    /// (plan mU, task B0c, items 4 and 5a): the same call from another source, or from
+    /// none, is another request; so is the same call continuing another run. The host's
+    /// half, a request id sent again from another removal answered 409, is
+    /// `play_resume::a_checks_job_of_is_recorded_and_part_of_its_fingerprint`.
+    #[test]
+    fn a_job_source_and_a_continued_run_are_part_of_the_fingerprint() {
+        use crate::contract::record::{Continued, ContinuedCase, JobSource};
+        let call = Call::new("source-fidelity");
+        let of = |run: &str| JobSource::Run {
+            run: run.to_owned(),
+        };
+        let none = Request::new(call.clone()).fingerprint();
+        let one = Request::new(call.clone()).job_from(of("1-1")).fingerprint();
+        let other = Request::new(call.clone()).job_from(of("1-2")).fingerprint();
+        assert!(none != one && one != other && none != other);
+        let continuing = |run: &str| {
+            Request::new(call.clone())
+                .continuing(Continued {
+                    run: run.to_owned(),
+                    step: "fill".to_owned(),
+                    case: ContinuedCase::Failed,
+                })
+                .fingerprint()
+        };
+        assert!(continuing("1-1") != continuing("1-2") && continuing("1-1") != none);
+    }
 }
