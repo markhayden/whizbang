@@ -1809,21 +1809,11 @@ impl Kitted {
     /// variable's name.
     fn holds_no_path_or_key(&self, results: &[Json]) {
         let world = self;
-        // The home folder and the platform's models directory, anywhere in a string.
-        let home = std::env::var_os("HOME");
-        let models = whizbang::wiring::platform_models_dir(
-            cfg!(target_os = "macos"),
-            home.as_deref(),
-            std::env::var_os("XDG_DATA_HOME").as_deref(),
-        );
-        let mut places = vec![
+        let places = [
             world.dir.path().to_string_lossy().into_owned(),
             world.root.to_string_lossy().into_owned(),
             std::env::temp_dir().to_string_lossy().into_owned(),
         ];
-        places.extend(home.map(|home| home.to_string_lossy().into_owned()));
-        places.extend(models.map(|dir| dir.to_string_lossy().into_owned()));
-        places.retain(|place| place.len() > 1);
         for result in results {
             let structured = &result["structuredContent"];
             assert_eq!(structured["format"], "result/1", "{result}");
@@ -1833,13 +1823,16 @@ impl Kitted {
             for place in &places {
                 assert!(!said.contains(place.as_str()), "{said}");
             }
-            // No text in it reads as a path: none starts at a root or a home, or names a
-            // drive or a file address.
+            // No text in it reads as a path: no word of it, anywhere in the text, starts at
+            // a root or a home (so neither the home folder nor the models directory under
+            // it), and none names a drive or a file address.
             let mut texts = Vec::new();
             strings(structured, &mut texts);
             for text in texts {
-                let pathlike = text.starts_with('/')
-                    || text.starts_with('~')
+                let rooted = text
+                    .split(|c: char| c.is_whitespace() || "\"'`(=,".contains(c))
+                    .any(|word| word.starts_with('/') || word.starts_with('~'));
+                let pathlike = rooted
                     || text.contains(":\\")
                     || text.contains("file:")
                     || text.contains(".toml")
