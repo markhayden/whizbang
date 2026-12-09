@@ -23,7 +23,11 @@ that git ignores. Change into it in every shell call: a call does not keep the f
 the call before. Nothing is committed or pushed by you. A scratch clone in the system temp
 folder is allowed when you need a second copy, and is deleted afterwards.
 
-You run `just check` and `just scan-range <base> <head>` yourself,
+You run `just scan-range <base> <head>` yourself, and the tests of what you probe. When CI
+is green on the exact head you review, you do not run the full `just check` or `just e2e`:
+CI ran them (the owner's decision of 2026-12-09, until milestone U's switch-over; `AGENTS.md`,
+"What must pass, and who does it"). When CI is not green on that head, you wait for it, or
+run the full `just check`. The range scan is yours in every case,
 so you need `WHIZBANG_WORDLIST` in your environment. It is set where it lasts (`AGENTS.md`,
 "On a fresh clone"), or the orchestrator gives you its path; a command with that path set
 in front of it is not one of the exact allowed commands and asks first.
@@ -44,10 +48,10 @@ git merge-base origin/main HEAD                # <base>
 git diff origin/main...HEAD
 git log origin/main..HEAD
 
-scripts/heavy.sh check just check              # heavy: it waits its turn; it asks first
 just scan-range <base> <head>
 gh run list --commit <head> --json databaseId,headSha,workflowName,status,conclusion
-gh pr checks <pr>                              # check, scripts and release on macos-15 and ubuntu-22.04, secrets, ci
+gh pr checks <pr>                              # changes, the jobs it planned, secrets, ci
+scripts/heavy.sh check just check              # only when CI is not green on <head>; it asks first
 ```
 
 If the worktree is not clean, or the three commits are not one commit, stop and say so: there
@@ -124,8 +128,8 @@ done: `git ls-remote` on the old repos for a tag or a branch, `gh run view` for 
 job took. List what you could not verify, as such; that alone is not a finding that blocks
 the merge.
 
-Report: the full head commit you reviewed; the results of `just check`, the range scan and
-CI for that commit; then findings, those that block first, each with its kind, the file and
+Report: the full head commit you reviewed; the results of the range scan, of CI for that
+commit (each job, and each the plan left out), and of `just check` when you ran it; then findings, those that block first, each with its kind, the file and
 line, what is wrong, and the fix; then each file of item 7 by name, saying you read it. End
 with the verdict, in these words: "may merge at <full head>" when no finding that blocks
 the merge is open, and "may not merge at <full head>" otherwise. Change no file. The

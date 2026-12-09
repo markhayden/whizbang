@@ -934,7 +934,7 @@ Developer commands:
 
 ```
 just setup              # install the git hooks; check the pinned tools
-just check              # fast tier: format check, lint, the crate graph, licences and
+just check              # once before a push; fast tier: format check, lint, the crate graph, licences and
                         # sources, the script tests, the reference against a fresh
                         # copy, then the fast tests with seconds per suite and the
                         # 300-second limit, then the pack's Python tests
@@ -954,7 +954,7 @@ just scan-range-secrets <base> <head>
                         # the same without the clean-room scan: what CI runs over the
                         # commits of a pull request, there with the base branch's copy
                         # of the scan
-just ci                 # what a pull request runs: check, advisories, a smoke of the
+just ci                 # what a push to main runs: check, advisories, a smoke of the
                         # release binary, the example that must not compile, the
                         # secrets scan, and the release archive made and installed
 just package            # the release archive of this machine's target and its line of
@@ -1013,7 +1013,7 @@ GitHub redirects; the old name must never be reused.
 |---|---|---|
 | Fast | Format check and lint; Rust and Python logic against fakes; the real pack speaking the real protocol with fake models; UI type checks and unit tests; a smoke of the release binary | Every change |
 | Model | Real models through the pack | When the pack or a model-using tool changes; before a release |
-| Slow | Chrome end to end; a live call to each provider; install from a release archive | Chrome on every pull request, from milestone 5, in jobs of its own beside the fast tier's (`e2e (<runner>, shard <k>)`), outside its 300 s; the rest before a release |
+| Slow | Chrome end to end; a live call to each provider; install from a release archive | Chrome on every pull request that can change what it covers, from milestone 5, in jobs of its own beside the fast tier's (`e2e (<runner>, shard <k>)`), outside its 300 s; the rest before a release |
 
 **Budgets.**
 
@@ -1039,7 +1039,8 @@ GitHub redirects; the old name must never be reused.
   2026, most of it the sweeps. `just check` runs the same two parts, one after the other.
   The owner decided this on 2026-11-24, answering "may `just check` run the fast tests in
   CI's two parts, each held to 300 seconds?" with "option a is fine". Nothing is dropped:
-  both parts run on every pull request and in every `just check`.
+  both parts run on every pull request that can change them, on every push to `main`, and
+  in every `just check`.
 - Chrome tier's limit (`scripts/e2e.sh`): 240 s of test time for the whole tier, by the
   owner's decision of 2026-11-22 (until then 180 s). In CI it runs in two shards on each
   runner, `e2e (<runner>, shard <k>)`, each held to 120 s, half of the 240. Until milestone
@@ -1049,6 +1050,19 @@ GitHub redirects; the old name must never be reused.
   `scripts (<runner>, shard <k>)`, so that no job passes the 10 minutes: in one job the
   hosted macOS runner took 11 to 12.5 minutes in November 2026. `just test-scripts` still
   runs them all.
+- Lighter checks while milestone U builds what is not shipped yet, by the owner's decisions
+  of 2026-12-09 ("we are doing lots and lots of checks on code that isn't even shipped
+  yet"; "once we get into a better place we can turn things back on and harden as we
+  test"), until the switch-over (task S), which decides each again (`docs/carry-over.md`).
+  A builder runs the tests of what it changed while it works and one full `just check` (and
+  `just e2e`, when the interface or its host changed) before each push; a reviewer relies on
+  CI when it is green on the head under review. In CI a push to `main` runs everything on
+  both runners; a pull request runs the script tests and the release archive on
+  `ubuntu-22.04` alone, none of the Rust check, the sweeps, the release or the Chrome tier
+  when it changes only docs, and only the new interface's own checks and the Chrome tier, on
+  Linux, when it changes only `ui-next/` (`scripts/ci-plan.sh`). The new interface's Chrome
+  cases run on Linux alone, where its screenshot baselines are made; `just ui-baselines`
+  makes them locally as CI's Ubuntu runner draws them.
 
 These are targets, not measurements: squint's Rust tests alone took about 3 minutes a pass.
 Each milestone's note includes a timing report by suite. When a budget is exceeded, coverage
@@ -1147,7 +1161,8 @@ request; any other change gets the two rounds first.
 ## 15. Boundaries
 
 **Always**
-- Run `just check` before a commit, and `just check` and `just scan` before a push. The
+- Run one full `just check`, and `just scan`, before a push; while working, the tests of what
+  changed (the owner's decision of 2026-12-09, until milestone U's switch-over). The
   pre-push hook runs the scans again over what the push publishes.
 - Name the source path and commit in every porting commit.
 - Record the backend, model and version in every result.
