@@ -398,3 +398,10 @@
 .use-it__key { font: var(--text-xs)/14px var(--font-mono); opacity: 0.7; }
 
 .kit-menu__item:focus-visible, .segmented__one:focus-visible, .intro__about:focus-visible, .chain__open:focus-visible, .step-failed__action:focus-visible, .palette__tool:focus-visible, .place-field__edit:focus-visible, .place-field__clear:focus-visible, .place-chip:focus-visible, .views__view:focus-visible, .zoom__button:focus-visible, .layer-key__item:focus-visible, .stepper__step:focus-visible, .tabs__tab:focus-visible, .icon-button:focus-visible, .search__row:focus-visible, .search__picture:focus-visible, .search__more:focus-visible, .send-to__next:focus-visible, .send-to__kit:focus-visible, .send-to__act:focus-visible, .found__pick-all:focus-visible, .use-it__chip:focus-visible, .use-it__guide:focus-visible { outline: 2px solid var(--color-brass); outline-offset: 2px; }
+
+/* A sent draft's first line (D6.2, task B6). */
+.sent-from { display: flex; align-items: center; gap: 8px; color: var(--color-ink-2); font-size: var(--text-sm); line-height: 16px; }
+.sent-from__tone { flex-shrink: 0; width: 8px; height: 8px; border-radius: var(--radius-xs); }
+.sent-from__back { margin-left: auto; padding: 0; border: 0; background: transparent; color: var(--color-muted); font: inherit; cursor: pointer; }
+.sent-from__back:focus-visible { outline: 2px solid var(--color-brass); outline-offset: 2px; }
+.send-to__none { padding: 8px 10px; color: var(--color-muted); font-size: var(--text-sm); }

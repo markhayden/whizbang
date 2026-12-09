@@ -9,7 +9,7 @@ import { OfflineBand } from "../components/OfflineBand";
 import { PanelToggles } from "../components/PanelToggles";
 import { StatusBar, type Reach } from "../components/StatusBar";
 import { TopBar, type TopLink } from "../components/TopBar";
-import { Where } from "../components/Where";
+import { Where, type WhereProps } from "../components/Where";
 import type { PageView } from "../pages/route-registry";
 import { Columns } from "./Columns";
 import type { Meter } from "./money";
@@ -29,6 +29,10 @@ export interface ShellProps {
   panels: Record<Side, Panel>;
   onPanels: (side: Side, panel: Panel) => void;
   onSearch?: () => void;
+  /** The kit chip's menu: the kits, the current one, where picking one goes. */
+  kitMenu?: WhereProps["menu"];
+  /** What opens over the page: search. */
+  overlay?: ComponentChildren;
   /** Home's status bar, with the host's facts. */
   status?: { store?: string; version?: string; backends?: Array<{ name: string; ready: boolean }> };
 }
@@ -51,7 +55,7 @@ export function Shell(props: ShellProps) {
     <div class={`shell${reach === "offline" ? " shell--offline" : ""}`}>
       <TopBar
         homeHref="#/"
-        where={view?.where ? <Where kit={view.where.kit} task={view.where.task} /> : null}
+        where={view?.where ? <Where kit={view.where.kit} task={view.where.task} menu={props.kitMenu} /> : null}
         links={props.links}
         toggles={toggles}
         meter={props.meter}
@@ -63,6 +67,7 @@ export function Shell(props: ShellProps) {
       <div class="shell__body" inert={reach === "offline" ? true : undefined}>
         {body}
       </div>
+      {props.overlay}
       {props.status ? <StatusBar reach={reach} store={props.status.store} version={props.status.version} backends={props.status.backends} /> : null}
     </div>
   );

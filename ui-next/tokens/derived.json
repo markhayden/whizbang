@@ -10,6 +10,7 @@
     { "name": "--color-brass-wash", "from": "--color-brass", "alpha": "0D", "description": "The ground of a row that asks to be approved (D3.5)." },
     { "name": "--color-pass-tint", "from": "--color-pass", "alpha": "14", "description": "The ground of a replay that reproduced its run (D3.8)." },
     { "name": "--color-pass-edge", "from": "--color-pass", "alpha": "4D", "description": "The edge of a replay that reproduced its run (D3.8)." },
-    { "name": "--color-ink-wash", "from": "--color-ink", "alpha": "04", "description": "The ground of the drop zone (D3.6)." }
+    { "name": "--color-ink-wash", "from": "--color-ink", "alpha": "04", "description": "The ground of the drop zone (D3.6)." },
+    { "name": "--color-scrim", "from": "--color-canvas", "alpha": "80", "description": "The dimmed page under search (D6.1)." }
   ]
 }

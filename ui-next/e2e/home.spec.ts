@@ -1,16 +1,19 @@
 // The page reached with its token, and nothing loaded from anywhere but the host: the old
 // tree's cases of ui/e2e/home.spec.ts, each with every assertion it made, on the new page
-// (plan mU, task B1b, item 9; retired in scripts/e2e-retired/b1b.tsv).
+// (plan mU, task B1b, item 9; retired in scripts/e2e-retired/b1b.tsv). The token case shows
+// Home once task B6 has made it (retired in scripts/e2e-retired/b6.tsv).
 import { expect, test } from "./fixtures";
 
 /** The host's state once it has answered: "ready", not the "not connected" a refusal shows. */
 const READY = /(?<!not )ready/;
 
-test("the page loads with the token, removes it from the address and shows the shell", async ({ page, host }) => {
+test("the page loads with the token, removes it from the address and shows Home", async ({ page, host }) => {
   const hello = page.waitForResponse((response) => response.url() === `${host.address}api/hello`);
   await page.goto(host.opening);
   expect((await hello).status()).toBe(200);
   await expect(page.getByRole("banner")).toContainText("whizbang");
+  await expect(page.getByRole("heading", { level: 1, name: "whizbang · Home" })).toBeVisible();
+  await expect(page.locator(".home__page")).toBeVisible();
   await expect(page.getByRole("status")).toContainText(READY);
   expect(page.url()).toBe(`${host.address}#/`);
   expect(page.url()).not.toContain(host.token);
@@ -21,7 +24,10 @@ test("the page loads with the token, removes it from the address and shows the s
   await expect(page.getByRole("alert")).toHaveCount(0);
   const other = await page.context().newPage();
   await other.goto(host.address);
-  await expect(other.getByRole("alert")).toContainText("Run whizbang play again");
+  // What the other tab shows, visibly: not connected, and the command that starts it again.
+  await expect(other.getByRole("heading", { name: "This page isn't connected to whizbang" })).toBeVisible();
+  await expect(other.getByRole("alert").locator("code")).toHaveText("whizbang play");
+  await expect(other.getByRole("alert").locator("code")).toBeVisible();
   await other.close();
 });
 

@@ -1,0 +1,44 @@
+/* A kit's page (frame D3.2): the kit's head, its recipes as cards, its examples. */
+.kit-page { display: flex; flex-direction: column; gap: 28px; padding: 40px 56px 24px; box-sizing: border-box; }
+.kit-page__head { display: flex; align-items: flex-end; justify-content: space-between; }
+.kit-page__lead { display: flex; align-items: center; gap: 18px; }
+.kit-page__mark { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 60px; height: 60px; border-radius: var(--radius-md); }
+.kit-page__glyph { fill: none; stroke: var(--color-canvas); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.kit-page__words { display: flex; flex-direction: column; gap: 4px; }
+.kit-page__names { display: flex; align-items: baseline; gap: 12px; }
+.kit-page__name { margin: 0; color: var(--color-ink); font: 800 48px/52px var(--font-display); letter-spacing: -0.03em; }
+.kit-page__line { font-size: var(--text-lg); font-weight: var(--font-weight-medium); line-height: 18px; }
+.kit-page__said { color: var(--color-ink-2); font-size: var(--text-lg); line-height: 20px; }
+.kit-page__side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.kit-page__counts { color: var(--color-muted); font: var(--text-xs)/14px var(--font-mono); }
+.kit-page__runs { color: var(--color-muted); font-size: var(--text-sm); line-height: 16px; text-decoration: none; }
+.kit-tone--copper, .recipe__kind.kit-tone--copper { color: var(--color-copper); }
+.kit-tone--volt, .recipe__kind.kit-tone--volt { color: var(--color-volt); }
+.kit-tone--unsure, .recipe__kind.kit-tone--unsure { color: var(--color-unsure); }
+
+.kit-page__section { display: flex; flex-direction: column; gap: 12px; }
+.kit-page__section-head { display: flex; align-items: baseline; justify-content: space-between; }
+.kit-page__section-title { margin: 0; color: var(--color-ink); font: 700 var(--text-xl)/22px var(--font-display); letter-spacing: var(--tracking-tight); }
+.kit-page__count { color: var(--color-muted); font: var(--text-xs)/14px var(--font-mono); letter-spacing: 0; }
+.kit-page__note { color: var(--color-muted); font: var(--text-xs)/14px var(--font-mono); }
+.kit-page__none { margin: 0; color: var(--color-muted); font-size: var(--text-md); }
+.kit-page__problem { margin: 6px 0 0; color: var(--color-lacquer); font-size: var(--text-sm); }
+.kit-page__recipes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+
+.recipe { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: var(--radius-md); background: var(--color-panel); box-shadow: 0 0 0 1px var(--color-edge); }
+.recipe__top { display: flex; align-items: center; justify-content: space-between; height: 16px; }
+.recipe__kind { display: flex; align-items: center; gap: 8px; color: var(--color-muted); font: 10px/12px var(--font-mono); letter-spacing: var(--tracking-caps); }
+.recipe__marks { display: flex; gap: 2px; }
+.recipe__mark { width: 6px; height: 6px; }
+.recipe__title { margin: 0; color: var(--color-ink); font: 700 var(--text-xl)/22px var(--font-display); letter-spacing: var(--tracking-tight); }
+.recipe__said { flex: 1 1 auto; min-height: 36px; margin: 0; color: var(--color-muted); font-size: var(--text-md); line-height: 18px; }
+.recipe__foot { display: flex; align-items: center; justify-content: space-between; padding-top: 10px; border-top: 1px solid var(--color-line); }
+.recipe__shape { color: var(--color-ink-2); font: var(--text-xs)/14px var(--font-mono); }
+.recipe__start { font-size: var(--text-md); font-weight: 600; line-height: 16px; text-decoration: none; }
+.recipe__uses { margin: -4px 0 0; color: var(--color-muted); font: 10px/14px var(--font-mono); }
+.recipe__tool { color: var(--color-muted); text-decoration: underline 1px; }
+.recipe__start:focus-visible, .recipe__tool:focus-visible, .kit-page__runs:focus-visible { outline: 2px solid var(--color-brass); outline-offset: 2px; }
+
+.kit-page__examples { max-width: 720px; }
+.kit-page__example-row { display: flex; gap: 12px; }
+.kit-page__example { width: 208px; }

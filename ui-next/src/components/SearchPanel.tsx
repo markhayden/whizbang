@@ -2,7 +2,8 @@
 // and the likely next step first. Search's answers are tasks (in their kit's tone), pictures
 // (small copies, the rest counted), examples (with the kit that tries them) and tools (by
 // their code names); the row picked with the arrows says ↵. Send to puts the suggested next
-// tasks first, then each kit's other tasks counted, then saving, copying and downloading.
+// tasks first, then each kit's other tasks counted, then saving, copying and downloading; or,
+// when no task takes the result, says so above them (task B6).
 import type { ComponentChildren } from "preact";
 import { COPY } from "../copy/glossary";
 import type { Tone } from "./kitTone";
@@ -105,7 +106,7 @@ export interface SendToProps {
 export function SendTo({ suggested, kits, onSave, onCopy, onDownload }: SendToProps) {
   return (
     <div class="send-to" role="menu" aria-label={COPY.sendTo.label}>
-      <span class="send-to__suggested">{COPY.sendTo.suggested}</span>
+      {suggested.length === 0 && kits.length === 0 ? <span class="send-to__none">{COPY.sendToNone}</span> : <span class="send-to__suggested">{COPY.sendTo.suggested}</span>}
       {suggested.map((one, index) => (
         <a class={`send-to__next${index === 0 ? " send-to__next--first" : ""}`} role="menuitem" href={one.href} key={one.href}>
           <span class={`send-to__tone tone--${one.tone}`} />
