@@ -276,9 +276,10 @@ deletes that file: remove it when you no longer want it. If another program save
 config while the dialog was open, nothing is saved and you are asked to review again; if
 the other program saved in the instant of the save, its file is put back or left where it
 is, and every file is kept and named; a file put back is also kept as a copy of its own
-under the name said, which a later edit of the config does not change. The save needs a
-folder that can make hard links: on one that cannot, it refuses before anything is moved,
-and the config is as it was; edit it by hand. If the system refuses a step after the
+under the name said, which a later edit of the config does not change (or, when that copy
+cannot be written, as a second name of the config, which such an edit does change). The
+save needs a folder that can make hard links: on one that cannot, it refuses before
+anything is moved, and the config is as it was; edit it by hand. If the system refuses a step after the
 config was moved aside and then refuses to put it back, the answer says that the config is
 not at its place and names the file it is kept as: move that file back by hand. Programs
 that do not take the config's lock (an editor) are not kept out: an edit such a program writes through a file it opened before the

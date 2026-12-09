@@ -21,8 +21,9 @@
 //! moved; the file at the path is renamed, whoever wrote it, to `<config>.aside-<id>` and
 //! linked from there to `<config>.replaced-<UTC>-<first 8 of id>`, never over a file there;
 //! that file's bytes are read and must be the ones checked, else it is linked back to the
-//! path (never over a file there), kept as a copy of its own, and the save is refused; and
-//! the new file is linked to the path, which never overwrites one that appeared there. A
+//! path (never over a file there), kept as a copy of its own when one can be written, and
+//! the save is refused; and the new file is linked to the path, which never overwrites one
+//! that appeared there. A
 //! step refused after the move puts the config back; when even that is refused, the answer
 //! says that the config is not at its place and names the file it is kept as. **No outcome
 //! deletes the file that was moved aside**: it is the person's, and each answer names it.
