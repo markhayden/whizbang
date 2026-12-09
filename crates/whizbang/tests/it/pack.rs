@@ -103,10 +103,17 @@ fn entry_at(
     )
 }
 
+/// The classes the catalogue's entry for [`OK`] lists, as a fixed-class model's lists
+/// them (plan mU, task B0f, item 1).
+const OK_CLASSES: [&str; 3] = ["wall", "sky", "floor"];
+
 /// The fake models of the tests' catalogue.
 fn entries() -> Vec<(Entry, FakeDownloader)> {
+    let (ok, served) = entry(OK, &["box", "phrase", "point"]);
+    let classes = OK_CLASSES.iter().map(|class| (*class).to_owned()).collect();
+    let ok = ok.listing_classes(classes, &Secrets::none()).unwrap();
     vec![
-        entry(OK, &["box", "phrase", "point"]),
+        (ok, served),
         entry(WAIT, &["phrase"]),
         entry(MPS, &["phrase"]),
     ]
@@ -608,6 +615,30 @@ fn a_run_that_needs_no_local_model_starts_no_worker() {
     assert!(local.worker.status().is_none());
     assert!(kit::pack_children().is_empty());
     assert!(local.journal().is_empty());
+}
+
+#[test]
+fn a_catalogue_entrys_classes_reach_its_backends_declaration() {
+    // A follow-up of plan mU, task B0f, item 1: the kind hands the classes the
+    // catalogue's entry lists to the backend it makes, which `labels` splits names by.
+    // Made, not asked: no worker starts.
+    let local = Local::new("pack-classes");
+    let text = one(OK, "");
+    let _over = local.over(&text);
+    let config = whizbang_core::config::Config::parse(text.as_bytes(), &Secrets::none());
+    let offers = whizbang_core::config::Offers::of(
+        &config.unwrap(),
+        &whizbang_core::config::Credentials::none(),
+        &wiring::kinds(&local.worker),
+    )
+    .unwrap();
+    let resolved = offers.resolve(Capability::Segment, None, &[]).unwrap();
+    let classes: Vec<&str> = (resolved.declaration().classes().unwrap().iter())
+        .map(String::as_str)
+        .collect();
+    assert_eq!(classes, OK_CLASSES);
+    assert!(local.worker.status().is_none());
+    assert!(kit::pack_children().is_empty());
 }
 
 #[test]
