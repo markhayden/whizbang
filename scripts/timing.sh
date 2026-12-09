@@ -82,10 +82,11 @@ done
 # 2026). The part sweeps there left one of its three cores idle beside the crash sweeps'
 # two, so they run in time that was spare. Nothing is dropped: both parts run in every
 # `just check` and on every pull request. By binary and module, summed seconds on the
-# hosted macOS runner: whizbang's `located` (about 19), `models` (12), `table` (10),
-# `baseline` (9) and `select` (7); the test kit's `spend`, generated histories (14);
-# rascal's `tool_records` (8); squint's `replay` (8) and `align` (6).
-STEADY='(binary_id(whizbang::it) & test(/^(located|models|table|baseline|select)::/))'
+# hosted macOS runner: whizbang's `located` (about 19), `table` (10), `baseline` (9) and
+# `select` (7); the test kit's `spend`, generated histories (14);
+# rascal's `tool_records` (8); squint's `replay` (8) and `align` (6). None starts the
+# pack's worker: the job `sweeps` installs no Python (whizbang's `models` does, and stays).
+STEADY='(binary_id(whizbang::it) & test(/^(located|table|baseline|select)::/))'
 STEADY+=' | (binary_id(whizbang-testkit::it) & test(/^spend::/))'
 STEADY+=' | (binary_id(whizbang-rascal::it) & test(/^tool_records::/))'
 STEADY+=' | (binary_id(whizbang-squint::it) & test(/^(replay|align)::/))'
