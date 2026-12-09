@@ -41,6 +41,9 @@ pub struct Playground {
     kits: Vec<Kit>,
     /// The actions each task's steps call, by the task's name.
     steps: BTreeMap<String, Vec<String>>,
+    /// Each recipe's text, by its name: what a continuation is drawn from and checked
+    /// against (`crate::play_resume`).
+    recipes: BTreeMap<String, String>,
     store: Mutex<Option<Arc<Store>>>,
     root: Option<PathBuf>,
     /// What was read and is kept, so that a poll or a page of thumbnails does not read the
@@ -110,6 +113,12 @@ impl Playground {
         texts.extend(over.recipe_files().unwrap_or_default());
         let mut steps: BTreeMap<String, Vec<String>> =
             texts.iter().filter_map(|text| steps_of(text)).collect();
+        let recipes: BTreeMap<String, String> = (texts.iter())
+            .filter_map(|text| {
+                let read = whizbang_core::recipe::Recipe::read(text).ok()?;
+                Some((read.name, text.clone()))
+            })
+            .collect();
         // The loop calls a removal and a check (plan m4, task L1).
         steps.insert(
             whizbang_rascal::checked::NAME.to_owned(),
@@ -121,6 +130,7 @@ impl Playground {
             worker,
             kits: wiring::kits(),
             steps,
+            recipes,
             store: Mutex::new(None),
             root: None,
             kept: Mutex::new(Remembered::default()),
@@ -141,6 +151,7 @@ impl Playground {
         crate::play_result::Tasks {
             descriptors: &self.descriptors,
             kits: &self.kits,
+            recipes: &self.recipes,
         }
     }
 
@@ -396,6 +407,33 @@ impl Play for Playground {
             crate::door::job_held_of(job, &images, "job", root)?;
         }
         Ok((call, said))
+    }
+
+    fn continues(
+        &self,
+        call: &Call,
+        run: &str,
+        step: &str,
+    ) -> Result<whizbang_core::contract::record::Continued, Refused> {
+        let store = self.store()?;
+        let rows = backend_status::readiness(&self.over).unwrap_or_default();
+        let resolve =
+            |capability: &str, kind: &str, model: &str| resolved(&rows, capability, kind, model);
+        let used = |record: &whizbang_core::contract::RunRecord| {
+            let records = crate::play_result::tree(&store, record.clone());
+            crate::play_result::backends_used(&records, &resolve)
+        };
+        crate::play_resume::checked(&store, &self.tasks(), &used, call, run, step)
+    }
+
+    fn job_source(
+        &self,
+        action: &str,
+        arguments: &Map<String, Json>,
+    ) -> Option<whizbang_core::contract::record::JobSource> {
+        crate::play_form::is_use_case(action)
+            .then(|| crate::play_resume::job_source(arguments))
+            .flatten()
     }
 
     fn hello(&self) -> Map<String, Json> {

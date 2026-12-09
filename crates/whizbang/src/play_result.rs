@@ -453,6 +453,9 @@ fn text_of<'a>(arguments: &'a [record::Argument], name: &str) -> Option<&'a str>
 pub struct Tasks<'a> {
     pub descriptors: &'a [ActionDescriptor],
     pub kits: &'a [Kit],
+    /// This build's text of each recipe, by its name: what a continuation is drawn
+    /// from (`crate::play_resume`).
+    pub recipes: &'a BTreeMap<String, String>,
 }
 
 impl Tasks<'_> {
@@ -1065,6 +1068,11 @@ pub fn record_json(
         "reserved": record.spend().reserved_micros.map(dollars),
         "send_to": tasks.send_to(record),
         "again": tasks.again(record, &used),
+        // Continuing a run that stopped, failed or was cancelled (plan mU, task B0c), and
+        // what this run continues and where its job came from (`run/9`).
+        "continue": crate::play_resume::draft(store, record, tasks, &used),
+        "continued": crate::play_resume::continued_json(store, record),
+        "job_of": crate::play_resume::job_of_json(store, record),
         // A replay, or a chain's step: the run it makes again (plan m7, task U2).
         "replayed": crate::play_bundles::replayed_json(record),
         // What it kept beside its outputs, and what its tool measured (finding O1-24).

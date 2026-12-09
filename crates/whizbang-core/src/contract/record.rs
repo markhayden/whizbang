@@ -16,8 +16,11 @@
 //! [`super::seventh`]), which is `run/6` with those two after it, written the same way.
 //! One whose loop said why its attempts ended as a word of a closed set is `run/8` (ADR
 //! 0005, "run/8"; [`super::eighth`]), which is `run/7` with that word in its attempts.
-//! Every record is written in the oldest version that holds all of it, so a store
-//! written before `run/8` reads as it did, and nothing in one is migrated.
+//! One that names the run it continues, or the call a check took its job from, is
+//! `run/9` (ADR 0005, "run/9"; [`super::ninth`]), which is `run/8` with those two after
+//! it, written only where the run has them. Every record is written in the oldest version
+//! that holds all of it, so a store written before `run/9` reads as it did, and nothing
+//! in one is migrated.
 //!
 //! A record is written one way: as JSON on one line, its fields in the order of the
 //! types below, followed by a newline. It is read strictly: a field that is not known, a
@@ -58,9 +61,16 @@ pub const RUN_6: &str = "run/6";
 pub const RUN_7: &str = "run/7";
 
 /// The kind and version of a record whose loop said why its attempts ended as a word
-/// of a closed set (ADR 0005, "run/8"): the newest this build writes, and only for a
-/// record that holds it.
+/// of a closed set (ADR 0005, "run/8"), and that names neither of what [`RUN_9`] adds.
 pub const RUN_8: &str = "run/8";
+
+/// The kind and version of a record that names the run it continues, or the call a
+/// check took its job from (ADR 0005, "run/9"): the newest this build writes, and only
+/// for a record that holds one of them.
+pub const RUN_9: &str = "run/9";
+
+/// The JSON Schema of a `run/9` record, as a document.
+pub const RUN_9_SCHEMA: &str = include_str!("../../schemas/run-9.json");
 
 /// The JSON Schema of a `run/8` record, as a document.
 pub const RUN_8_SCHEMA: &str = include_str!("../../schemas/run-8.json");
@@ -72,6 +82,7 @@ pub const RUN_7_SCHEMA: &str = include_str!("../../schemas/run-7.json");
 pub const RUN_6_SCHEMA: &str = include_str!("../../schemas/run-6.json");
 
 pub use super::eighth::AttemptsEnded;
+pub use super::ninth::{Continued, ContinuedCase, EXAMPLE_ID_LENGTH, JobSource};
 use super::seventh::replayed_wire;
 pub use super::seventh::{BUNDLE_STEPS_LIMIT, FromBundle, ReplayMode, Replayed};
 pub use super::sixth::{
@@ -1494,6 +1505,10 @@ struct RunRecordWire {
     attempts: Option<Attempted>,
     #[serde(default, deserialize_with = "replayed_wire")]
     replayed: Option<Replayed>,
+    #[serde(default)]
+    continued: Option<Continued>,
+    #[serde(default)]
+    job_of: Option<JobSource>,
 }
 
 /// The record of one run. It is written as JSON, and read only by
@@ -1528,6 +1543,12 @@ pub struct RunRecord {
     /// The run this run replays (`run/7`).
     #[serde(skip_serializing_if = "Option::is_none")]
     replayed: Option<Replayed>,
+    /// The run this run continues (`run/9`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    continued: Option<Continued>,
+    /// The call a check took its job from (`run/9`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    job_of: Option<JobSource>,
 }
 
 /// A `run/2` record as it is stored, as the tag `m1a` froze it: what `run/3` added is
@@ -1634,6 +1655,8 @@ impl Frozen {
             findings: None,
             attempts: None,
             replayed: None,
+            continued: None,
+            job_of: None,
         }
     }
 }
@@ -1688,7 +1711,7 @@ impl std::fmt::Display for RecordError {
         match self {
             RecordError::OtherVersion { found } => write!(
                 f,
-                "a record of another version: {}, and this build reads {RUN_8}, {RUN_7}, \
+                "a record of another version: {}, and this build reads {RUN_9}, {RUN_8}, {RUN_7}, \
                  {RUN_6}, {RUN_5}, {RUN_RECORD}, {RUN_3} and {RUN_2}",
                 found.escape_debug()
             ),
@@ -1752,6 +1775,14 @@ pub struct Facts {
     ended: Option<(Option<u32>, String, Option<AttemptsEnded>)>,
     /// The run this run replays, when it said so (`run/7`).
     replayed: Option<Replayed>,
+    /// The run this run continues, and where a check took its job from, when the door
+    /// said so at admission (`run/9`).
+    continued: Option<Continued>,
+    job_of: Option<JobSource>,
+    /// The artifacts the run asks to be held outside runs when it ends, by their
+    /// names: what a recipe's run that stopped early keeps for its continuation
+    /// (plan mU, task B0c, item 3). No record lists them.
+    kept_outside: Vec<String>,
 }
 
 impl Facts {
@@ -1841,6 +1872,43 @@ impl Facts {
             self.replayed = Some(replayed);
         }
         fresh
+    }
+
+    /// Notes the run this run continues (`run/9`). False, and nothing is noted, when
+    /// one is noted already, or a record would not hold it.
+    pub fn continued(&mut self, continued: Continued) -> bool {
+        let fresh = self.continued.is_none() && continued.holds();
+        if fresh {
+            self.continued = Some(continued);
+        }
+        fresh
+    }
+
+    /// Notes where a check took its job from (`run/9`). False, and nothing is noted,
+    /// when one is noted already, or a record would not hold it.
+    pub fn job_of(&mut self, source: JobSource) -> bool {
+        let fresh = self.job_of.is_none() && source.holds();
+        if fresh {
+            self.job_of = Some(source);
+        }
+        fresh
+    }
+
+    /// Notes an artifact, by its name, that the run asks to be held outside runs when
+    /// it ends ([`Facts::kept_outside`]). False, and nothing is noted, when it is
+    /// noted already, or a run's record lists so many artifacts already.
+    pub fn keep_outside(&mut self, name: String) -> bool {
+        let fresh = !self.kept_outside.contains(&name) && self.kept_outside.len() < GIVEN_LIMIT;
+        if fresh {
+            self.kept_outside.push(name);
+        }
+        fresh
+    }
+
+    /// The artifacts, by their names, the run asks to be held outside runs when it
+    /// ends: no record lists them.
+    pub fn kept_outside(&self) -> &[String] {
+        &self.kept_outside
     }
 
     /// Notes which attempt was kept, by its number, and why the attempts ended: in a
@@ -2112,6 +2180,9 @@ impl RunRecord {
             attempts,
             ended,
             replayed,
+            continued,
+            job_of,
+            kept_outside: _,
         } = ran.facts;
         settings.sort_by(|a, b| a.name.cmp(&b.name));
         paid.retain(|paid| paid.request < models.len() as u64);
@@ -2154,12 +2225,17 @@ impl RunRecord {
         let seventh = models.iter().any(|model| model.card.is_some()) || replayed.is_some();
         // What only `run/8` holds: why a loop's attempts ended, as a word.
         let eighth = (attempts.as_ref()).is_some_and(|attempts| attempts.reason.is_some());
-        let version = match (eighth, seventh, sixth, fifth) {
-            (true, _, _, _) => RUN_8,
-            (false, true, _, _) => RUN_7,
-            (false, false, true, _) => RUN_6,
-            (false, false, false, true) => RUN_5,
-            (false, false, false, false) => RUN_RECORD,
+        // What only `run/9` holds: the run it continues, and where a check took its job
+        // from. A run continues another run, never itself.
+        let continued = continued.filter(|continued| continued.run != ran.run);
+        let ninth = continued.is_some() || job_of.is_some();
+        let version = match (ninth, eighth, seventh, sixth, fifth) {
+            (true, _, _, _, _) => RUN_9,
+            (false, true, _, _, _) => RUN_8,
+            (false, false, true, _, _) => RUN_7,
+            (false, false, false, true, _) => RUN_6,
+            (false, false, false, false, true) => RUN_5,
+            (false, false, false, false, false) => RUN_RECORD,
         };
         RunRecord {
             record: version.to_owned(),
@@ -2206,6 +2282,8 @@ impl RunRecord {
             findings,
             attempts,
             replayed,
+            continued,
+            job_of,
         }
     }
 
@@ -2271,6 +2349,8 @@ impl RunRecord {
             findings: None,
             attempts: None,
             replayed: None,
+            continued: None,
+            job_of: None,
         };
         // What the admission said was read from a store. A record its own reader
         // would refuse is not made of it.
@@ -2327,7 +2407,7 @@ impl RunRecord {
         }
         let frozen = match serde_json::from_slice::<Version>(bytes) {
             Ok(Version { record })
-                if ![RUN_8, RUN_7, RUN_6, RUN_5, RUN_RECORD, RUN_3, RUN_2]
+                if ![RUN_9, RUN_8, RUN_7, RUN_6, RUN_5, RUN_RECORD, RUN_3, RUN_2]
                     .contains(&record.as_str()) =>
             {
                 // What it says its version is can be anything: its first 64 characters
@@ -2420,7 +2500,7 @@ impl RunRecord {
         // arguments than a recipe's step sets, and each text cut.
         let of_recipes = self.steps.iter().filter_map(|step| step.recipe.as_ref());
         if of_recipes.clone().count() > RECIPE_STEPS_LIMIT
-            || (![RUN_5, RUN_6, RUN_7, RUN_8].contains(&self.record.as_str())
+            || (![RUN_5, RUN_6, RUN_7, RUN_8, RUN_9].contains(&self.record.as_str())
                 && of_recipes.clone().next().is_some())
         {
             return refuse(
@@ -2687,7 +2767,7 @@ impl RunRecord {
         let (plan, started) = (self.plan.as_ref(), self.started.as_ref());
         let (findings, attempts) = (self.findings.as_ref(), self.attempts.as_ref());
         let sixth = plan.is_some() || started.is_some() || findings.is_some() || attempts.is_some();
-        let has_sixth = [RUN_6, RUN_7, RUN_8].contains(&self.record.as_str());
+        let has_sixth = [RUN_6, RUN_7, RUN_8, RUN_9].contains(&self.record.as_str());
         if (sixth && !has_sixth) || (self.record == RUN_6 && !sixth) {
             return refuse(
                 "a plan, a start, findings or attempts in a record of a version that has \
@@ -2700,7 +2780,7 @@ impl RunRecord {
         let replayed = self.replayed.as_ref();
         let carded = self.models.iter().any(|model| model.card.is_some());
         let seventh = carded || replayed.is_some();
-        let has_seventh = [RUN_7, RUN_8].contains(&self.record.as_str());
+        let has_seventh = [RUN_7, RUN_8, RUN_9].contains(&self.record.as_str());
         if (seventh && !has_seventh) || (self.record == RUN_7 && !seventh) {
             return refuse(
                 "a card or the run replayed in a record of a version that has neither, or a \
@@ -2708,12 +2788,32 @@ impl RunRecord {
             );
         }
         // What `run/8` adds (ADR 0005, "run/8"): why a loop's attempts ended as a
-        // word, in a record of that version alone, which holds it.
+        // word, in a record of that version or a later one, and a record of `run/8`
+        // holds it.
         let reasoned = attempts.is_some_and(|attempts| attempts.reason.is_some());
-        if reasoned != (self.record == RUN_8) {
+        let has_eighth = [RUN_8, RUN_9].contains(&self.record.as_str());
+        if (reasoned && !has_eighth) || (self.record == RUN_8 && !reasoned) {
             return refuse(
                 "why a loop's attempts ended as a word in a record of a version that has \
                  none, or a record of run/8 that does not hold it",
+            );
+        }
+        // What `run/9` adds (ADR 0005, "run/9"): in a record of that version alone,
+        // which holds one of the two at least; the run it continues is another run's
+        // id and names a step, and a job's source is one a record holds.
+        let (continued, job_of) = (self.continued.as_ref(), self.job_of.as_ref());
+        if (continued.is_some() || job_of.is_some()) != (self.record == RUN_9) {
+            return refuse(
+                "the run continued or a job's source in a record of a version that has \
+                 neither, or a record of run/9 that holds neither",
+            );
+        }
+        if continued.is_some_and(|c| !c.holds() || c.run == self.identity.run)
+            || job_of.is_some_and(|source| !source.holds())
+        {
+            return refuse(
+                "the run continued is not another run's id with a step's name, or a job's \
+                 source is not a run, an example or a bundle's step",
             );
         }
         if replayed.is_some_and(|replayed| !replayed.holds() || replayed.run == self.identity.run) {
@@ -2893,6 +2993,16 @@ impl RunRecord {
     /// The run this run replays, when it replays one (`run/7`).
     pub fn replayed(&self) -> Option<&Replayed> {
         self.replayed.as_ref()
+    }
+
+    /// The run this run continues, when it continues one (`run/9`).
+    pub fn continued(&self) -> Option<&Continued> {
+        self.continued.as_ref()
+    }
+
+    /// Where a check took its job from, when the door said so (`run/9`).
+    pub fn job_of(&self) -> Option<&JobSource> {
+        self.job_of.as_ref()
     }
 
     /// A loop's attempts (`run/6`).

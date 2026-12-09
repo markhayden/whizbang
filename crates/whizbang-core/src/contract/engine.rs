@@ -24,8 +24,8 @@ use super::nested::{Added, DESCENDANTS_LIMIT, Family, HeldOpen, Nested, Offer, U
 use super::part::{self, Asking, PartDeclined, PartStep};
 use super::prepare::prepare;
 use super::record::{
-    Diagnostic, Facts, Inside, OUTPUTS_PREFIX, RECORD_KIND, RECORD_MAX_BYTES, RECORD_NAME, Ran,
-    Replayed, RunRecord, Status, StoredRecordError,
+    Continued, Diagnostic, Facts, Inside, JobSource, OUTPUTS_PREFIX, RECORD_KIND, RECORD_MAX_BYTES,
+    RECORD_NAME, Ran, Replayed, RunRecord, Status, StoredRecordError,
 };
 use super::registry::MEASUREMENTS_MAX_BYTES;
 use super::replay::{self, Replay};
@@ -1208,7 +1208,7 @@ impl Engine {
                 return Err(refused.into());
             }
             return match self.admit(request.call(), None, request.expected(), &bounded, None) {
-                Ok(admitted) => Ok(Ok(admitted)),
+                Ok(admitted) => Ok(Ok(admitted.asked_by(request))),
                 Err(Stopped::Refused(error)) => Err(error),
                 // Only a request with an id makes the name that can be taken.
                 Err(Stopped::Taken(error)) => Err(CallError::Store(StoreFailure::new(error))),
@@ -1245,7 +1245,7 @@ impl Engine {
         }
         let asked = Some((id, fingerprint));
         match self.admit(request.call(), asked, request.expected(), &bounded, None) {
-            Ok(admitted) => Ok(Ok(admitted)),
+            Ok(admitted) => Ok(Ok(admitted.asked_by(request))),
             // A refusal that comes after the look is of a request whose id may have
             // been taken since: by then the call may no longer prepare the same, be
             // ready, or fit the allowance, because the request under its id was
@@ -1356,6 +1356,9 @@ pub(super) struct Admitted {
     /// Says that the executor is done with the run, when this is dropped. Executing
     /// the run takes it out, to drop it after everything else the run held.
     over: Option<Over>,
+    /// The run a request from outside continues, and where its check took its job
+    /// from, as its door checked them (`run/9`): none for a run another called.
+    provenance: (Option<Continued>, Option<JobSource>),
 }
 
 /// What a run was admitted under and executes under, whatever the config's source
@@ -1468,6 +1471,13 @@ struct Over {
 }
 
 impl Admitted {
+    /// The same run, of this request from outside: what its door checked of it, the run
+    /// it continues and where its check took its job from, is noted in its record.
+    fn asked_by(mut self, request: &Request) -> Admitted {
+        self.provenance = (request.continued().cloned(), request.job_source().cloned());
+        self
+    }
+
     /// The run was started by this run's action, on a thread of its own.
     pub(super) fn started_under(&mut self, parent: Arc<LiveRun>) {
         if let Some(over) = &mut self.over {
@@ -2040,6 +2050,7 @@ impl Engine {
                 settings,
             },
             over: Some(over),
+            provenance: (None, None),
         };
         if let Some(failure) = unacknowledged {
             // Ended by the publication that ends any run, which closes its reservation
@@ -2265,6 +2276,7 @@ impl Engine {
             deadline,
             under: held,
             over: _,
+            provenance,
         } = admitted;
         // The run writes without the secrets known at its admission, those of its
         // snapshot among them, from its first note to its record.
@@ -2295,6 +2307,15 @@ impl Engine {
         // does (ADR 0048, ADR 0049).
         if let Some(replay) = &self.replay {
             run_facts.replayed(replay.replayed.clone());
+        }
+        // What the door checked of a request from outside: the run it continues and
+        // where its check took its job from (`run/9`).
+        let (continued, job_of) = provenance;
+        if let Some(continued) = continued {
+            run_facts.continued(continued);
+        }
+        if let Some(source) = job_of {
+            run_facts.job_of(source);
         }
         // What the run kept, taken once and held once: a second end, after a panic,
         // writes the same bytes, and neither copies them (plan m7, task R1, item 9 (a)).
@@ -2738,6 +2759,26 @@ impl Engine {
                     let first = family.first().map(RunId::as_str);
                     artifact::commit(&mut publication, run.as_str(), first, &reference, artifact)
                         .map_err(failed)?;
+                }
+                // What a run nothing called asked to keep for its continuation (plan mU,
+                // task B0c, item 3; ADR 0033, "What a stopped run keeps"): each artifact
+                // one of its own calls committed, a name of this run's that only the
+                // runs under it read, is held from here outside runs by this run, until
+                // it is deleted, as what it commits is.
+                if family.first().is_none() && !noted.kept_outside().is_empty() {
+                    let generation = store.snapshot().map_err(failed)?;
+                    if let Some(own) = generation.run(run.as_str()) {
+                        for name in noted.kept_outside() {
+                            let Some(entry) =
+                                own.get(name).filter(|e| e.kind == store::Kind::Output)
+                            else {
+                                continue;
+                            };
+                            publication
+                                .hold_in(run.as_str(), name, entry.clone())
+                                .map_err(failed)?;
+                        }
+                    }
                 }
                 for (diagnostic, bytes) in kept.iter() {
                     publication

@@ -83,6 +83,10 @@ struct Script {
     placed: bool,
     /// Whether the segmenter finds nothing for a phrase.
     nothing: bool,
+    /// Whether a fill is held, as every request is by `hold`, and whether it fails
+    /// (plan mU, task B0c: a run cancelled, or failed, at its step `fill`).
+    hold_fill: bool,
+    fail_fill: bool,
     /// How many times `release` was said: a request held lets go once it changes, so
     /// `release,hold` lets every request held go and holds those that come after.
     released: u64,
@@ -94,6 +98,8 @@ pub struct PlayKit {
     script: Mutex<Script>,
     changed: Condvar,
     requests: AtomicU64,
+    /// How many fills were held by `hold-fill`.
+    fills_held: AtomicU64,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -110,16 +116,20 @@ impl PlayKit {
                 markup: false,
                 placed: false,
                 nothing: false,
+                hold_fill: false,
+                fail_fill: false,
                 released: 0,
             }),
             changed: Condvar::new(),
             requests: AtomicU64::new(0),
+            fills_held: AtomicU64::new(0),
         })
     }
 
     /// Sets the script from its words, comma separated: `hold`, `release`, `pass`,
-    /// `fail`, `unsure`, `markup`, `placed`, `nothing`, `reset`. A word it does not know is
-    /// refused, and nothing is changed.
+    /// `fail`, `unsure`, `markup`, `placed`, `nothing`, `hold-fill` (a fill is held until
+    /// `release`), `fail-at-fill` (every fill fails, until `reset`), `reset`. A word it
+    /// does not know is refused, and nothing is changed.
     pub fn set(&self, words: &str) -> Result<(), String> {
         let words: Vec<&str> = words
             .split(',')
@@ -137,13 +147,15 @@ impl PlayKit {
                 "markup",
                 "placed",
                 "nothing",
+                "hold-fill",
+                "fail-at-fill",
                 "reset",
             ]
             .contains(w)
         }) {
             let _ = unknown;
             return Err(
-                "a script is hold, hold-pictures, release, pass, fail, unsure, markup, placed, nothing or reset"
+                "a script is hold, hold-pictures, release, pass, fail, unsure, markup, placed, nothing, hold-fill, fail-at-fill or reset"
                     .to_owned(),
             );
         }
@@ -152,9 +164,12 @@ impl PlayKit {
             match word {
                 "hold" => script.hold = true,
                 "hold-pictures" => script.hold_pictures = true,
+                "hold-fill" => script.hold_fill = true,
+                "fail-at-fill" => script.fail_fill = true,
                 "release" => {
                     script.hold = false;
                     script.hold_pictures = false;
+                    script.hold_fill = false;
                     script.released += 1;
                 }
                 "pass" => script.answer = Answer::Pass,
@@ -169,6 +184,8 @@ impl PlayKit {
                     script.nothing = false;
                     script.hold = false;
                     script.hold_pictures = false;
+                    script.hold_fill = false;
+                    script.fail_fill = false;
                     script.released += 1;
                     script.answer = Answer::Pass;
                 }
@@ -177,6 +194,11 @@ impl PlayKit {
         drop(script);
         self.changed.notify_all();
         Ok(())
+    }
+
+    /// How many fills `hold-fill` held.
+    pub fn fills_held(&self) -> u64 {
+        self.fills_held.load(Ordering::SeqCst)
     }
 
     /// How many requests its backends were sent.
@@ -215,6 +237,39 @@ impl PlayKit {
             return Err(Fault::new(FaultKind::Cancelled, "the run was cancelled").unresolved());
         }
         Ok((script.answer, script.markup, script.placed))
+    }
+
+    /// What a fill meets before it is answered: held while the script says `hold-fill`,
+    /// until released or [`HOLD_LIMIT`] has passed, and failed, as a backend that refuses
+    /// it, while it says `fail-at-fill`.
+    fn fill_arrives(&self, bounds: &Bounds) -> Result<(), Fault> {
+        let limit = Instant::now() + HOLD_LIMIT;
+        let mut script = lock(&self.script);
+        let arrived = script.released;
+        if script.hold_fill {
+            self.fills_held.fetch_add(1, Ordering::SeqCst);
+        }
+        while script.hold_fill && script.released == arrived && Instant::now() < limit {
+            if bounds.is_cancelled() {
+                return Err(Fault::new(
+                    FaultKind::Cancelled,
+                    "the run was cancelled while the fill was held",
+                )
+                .unresolved());
+            }
+            script = self
+                .changed
+                .wait_timeout(script, Duration::from_millis(20))
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+        if script.fail_fill {
+            return Err(Fault::new(
+                FaultKind::Rejected,
+                "the fixture's filler refuses every fill: its script says fail-at-fill",
+            ));
+        }
+        Ok(())
     }
 
     /// Holds a picture the page asked for while the script says `hold-pictures`: until
@@ -420,6 +475,7 @@ impl Filler for PlayFiller {
     }
 
     fn fill(&self, request: &FillRequest, bounds: &Bounds) -> Result<Painted, Fault> {
+        self.kit.fill_arrives(bounds)?;
         self.kit.arrive(bounds)?;
         self.inner.fill(request, bounds)
     }

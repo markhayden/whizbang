@@ -246,6 +246,21 @@ impl Play for Fixture {
     ) -> Result<(Call, Option<String>), String> {
         self.door.call(action, arguments)
     }
+    fn continues(
+        &self,
+        call: &Call,
+        run: &str,
+        step: &str,
+    ) -> Result<whizbang_core::contract::record::Continued, Refused> {
+        self.door.continues(call, run, step)
+    }
+    fn job_source(
+        &self,
+        action: &str,
+        arguments: &Map<String, Json>,
+    ) -> Option<whizbang_core::contract::record::JobSource> {
+        self.door.job_source(action, arguments)
+    }
     fn hello(&self) -> Map<String, Json> {
         self.door.hello()
     }

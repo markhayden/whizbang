@@ -273,6 +273,18 @@ struct Starting {
     /// the step the run makes again.
     #[serde(default)]
     replay: Option<StepOf>,
+    /// The run this start continues and the step it ended at (plan mU, task B0c, item
+    /// 4): checked against that run before anything is admitted.
+    #[serde(default)]
+    continues: Option<Continues>,
+}
+
+/// The run a start continues, and the step it ended at.
+#[derive(Deserialize, Clone, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Continues {
+    pub run: String,
+    pub step: String,
 }
 
 /// A chain's step a start names: the bundle's digest and the step, from 0.
@@ -288,18 +300,23 @@ pub(crate) struct StepOf {
 fn asked_digest(
     arguments: &Map<String, Json>,
     step: Option<&StepOf>,
+    continues: Option<&Continues>,
 ) -> whizbang_core::identity::Digest {
-    match step {
-        None => arguments_digest(arguments),
-        Some(step) => {
-            let mut with = arguments.clone();
-            with.insert(
-                "\u{0}replay".to_owned(),
-                json!({"bundle": step.bundle, "step": step.step}),
-            );
-            arguments_digest(&with)
-        }
+    let mut with = arguments.clone();
+    if let Some(step) = step {
+        with.insert(
+            "\u{0}replay".to_owned(),
+            json!({"bundle": step.bundle, "step": step.step}),
+        );
     }
+    // The run a start continues is part of what it asked (plan mU, task B0c, item 4).
+    if let Some(continues) = continues {
+        with.insert(
+            "\u{0}continues".to_owned(),
+            json!({"run": continues.run, "step": continues.step}),
+        );
+    }
+    arguments_digest(&with)
 }
 
 pub(crate) fn body<T: for<'d> Deserialize<'d>>(guarded: &Guarded<'_>) -> Result<T, Response> {
@@ -702,7 +719,12 @@ fn start(shared: &Shared, guarded: &Guarded<'_>) -> Response {
     // it started, or a conflict when something else was asked under it.
     let earlier = shared.state().requests.get(&text_id).map(|earlier| {
         let same = earlier.action == asked.action
-            && earlier.arguments == asked_digest(&asked.arguments, asked.replay.as_ref());
+            && earlier.arguments
+                == asked_digest(
+                    &asked.arguments,
+                    asked.replay.as_ref(),
+                    asked.continues.as_ref(),
+                );
         (earlier.run.clone(), same)
     });
     if let Some((run, same)) = earlier {
@@ -771,6 +793,22 @@ fn start(shared: &Shared, guarded: &Guarded<'_>) -> Response {
         Ok(made) => made,
         Err(why) => return Response::refused(422, &escaped(&why)),
     };
+    // A start that continues a run is held to it before anything is admitted, and says
+    // so in its record (plan mU, task B0c, items 4 and 5); a check says where it took its
+    // job from (item 5a).
+    let continued = match &asked.continues {
+        None => None,
+        Some(continues) => {
+            match shared
+                .play
+                .continues(&call, &continues.run, &continues.step)
+            {
+                Ok(continued) => Some(continued),
+                Err(refused) => return refused_by_play(&refused),
+            }
+        }
+    };
+    let job_source = shared.play.job_source(&asked.action, &asked.arguments);
     let age = shared.settings.preparation_age;
     let prepared = asked.handle.as_ref().and_then(|handle| {
         let now = Instant::now();
@@ -795,6 +833,12 @@ fn start(shared: &Shared, guarded: &Guarded<'_>) -> Response {
     if let Some((bundle, at)) = step {
         request = request.from_step(bundle, at);
     }
+    if let Some(continued) = continued {
+        request = request.continuing(continued);
+    }
+    if let Some(source) = job_source {
+        request = request.job_from(source);
+    }
     match executor.start(&request) {
         Ok(Answer::Started(run)) => {
             admitting.made(run.clone());
@@ -802,7 +846,11 @@ fn start(shared: &Shared, guarded: &Guarded<'_>) -> Response {
                 text_id,
                 Asked {
                     run: run.clone(),
-                    arguments: asked_digest(&asked.arguments, asked.replay.as_ref()),
+                    arguments: asked_digest(
+                        &asked.arguments,
+                        asked.replay.as_ref(),
+                        asked.continues.as_ref(),
+                    ),
                     sent: kept_arguments(&asked.arguments),
                     action: asked.action,
                 },

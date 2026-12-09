@@ -116,6 +116,10 @@ pub struct Request {
     /// The step of a bundle the store holds that this request makes again, when it is a
     /// step of a guided chain replay (plan m7, task U2): the bundle's digest and the step.
     step: Option<(Digest, u32)>,
+    /// The run this request continues, and where its check takes its job from, as the
+    /// door checked them (plan mU, task B0c, items 4 and 5a).
+    continued: Option<record::Continued>,
+    job_of: Option<record::JobSource>,
 }
 
 impl Request {
@@ -130,7 +134,36 @@ impl Request {
             cap: None,
             needing: false,
             step: None,
+            continued: None,
+            job_of: None,
         }
+    }
+
+    /// The same request, continuing the run `continued` names from where it ended (plan
+    /// mU, task B0c, item 4; ADR 0005, "run/9"): the door has checked the call against
+    /// that run, and the run this request makes records it as `continued`. It is part
+    /// of the request's fingerprint.
+    pub fn continuing(mut self, continued: record::Continued) -> Request {
+        self.continued = Some(continued);
+        self
+    }
+
+    /// The run this request continues, when it continues one.
+    pub fn continued(&self) -> Option<&record::Continued> {
+        self.continued.as_ref()
+    }
+
+    /// The same request, a check whose job the door read from `source` (plan mU, task
+    /// B0c, item 5a): the run this request makes records it as `job_of`. It is part of
+    /// the request's fingerprint.
+    pub fn job_from(mut self, source: record::JobSource) -> Request {
+        self.job_of = Some(source);
+        self
+    }
+
+    /// Where the request's check took its job from, when the door said so.
+    pub fn job_source(&self) -> Option<&record::JobSource> {
+        self.job_of.as_ref()
     }
 
     /// The same request, as a step of a guided chain replay (plan m7, task U2; ADR 0048,
@@ -241,6 +274,46 @@ impl Request {
 
     /// The fingerprint of the request: see [`request_fingerprint`].
     pub fn fingerprint(&self) -> Digest {
+        let asked = self.asked_fingerprint();
+        if self.continued.is_none() && self.job_of.is_none() {
+            return asked;
+        }
+        // What the run continues and where its job came from, kind `provenance/1`: the
+        // request's fingerprint without them, then each, or that it has none. The same
+        // call continuing another run, or taking its job from another source, is
+        // another request.
+        let mut fields = Encoder::new("provenance/1");
+        fields.digest(&asked);
+        match &self.continued {
+            None => fields.unsigned(0),
+            Some(continued) => {
+                fields.unsigned(1);
+                fields.bytes(continued.run.as_bytes());
+                fields.bytes(continued.step.as_bytes());
+                fields.bytes(continued.case.word().as_bytes());
+            }
+        }
+        match &self.job_of {
+            None => fields.unsigned(0),
+            Some(record::JobSource::Run { run }) => {
+                fields.unsigned(1);
+                fields.bytes(run.as_bytes());
+            }
+            Some(record::JobSource::Example { example }) => {
+                fields.unsigned(2);
+                fields.bytes(example.as_bytes());
+            }
+            Some(record::JobSource::Step { bundle, step }) => {
+                fields.unsigned(3);
+                fields.digest(bundle);
+                fields.unsigned(u64::from(*step));
+            }
+        }
+        fields.finish()
+    }
+
+    /// The fingerprint of the call, and of the chain's step it makes again when it is one.
+    fn asked_fingerprint(&self) -> Digest {
         let call = request_fingerprint(&self.call);
         match self.step {
             None => call,

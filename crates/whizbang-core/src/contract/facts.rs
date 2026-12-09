@@ -13,9 +13,11 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::record::{
-    Attempt, AttemptsEnded, Facts, Handed, Paid, Refused, Replayed, Setting, Started, Went,
+    Attempt, AttemptsEnded, Continued, Facts, Handed, JobSource, Paid, Refused, Replayed, Setting,
+    Started, Went,
 };
 use super::{RefusalKind, Secrets, Value};
+use crate::artifact::{self, ArtifactId, ArtifactType};
 use crate::egress::{Account, Classes, DataClass, Origin};
 
 /// Where a refusal of a request goes: among the refusals of the run, which the
@@ -195,6 +197,29 @@ impl RunFacts {
     /// end has begun.
     pub fn replayed(&self, replayed: Replayed) -> bool {
         self.note(|facts| facts.replayed(replayed))
+    }
+
+    /// Notes the run this run continues (`run/9`). False, and nothing is noted: when
+    /// one is noted already, when a record would not hold it, and when the run's end
+    /// has begun.
+    pub fn continued(&self, continued: Continued) -> bool {
+        self.note(|facts| facts.continued(continued))
+    }
+
+    /// Notes where a check took its job from (`run/9`). False, and nothing is noted:
+    /// when one is noted already, when a record would not hold it, and when the run's
+    /// end has begun.
+    pub fn job_of(&self, source: JobSource) -> bool {
+        self.note(|facts| facts.job_of(source))
+    }
+
+    /// Asks that an artifact one of the run's own calls committed be held outside runs
+    /// by this run once it ends, until it is deleted (plan mU, task B0c, item 3): what a
+    /// recipe's run that stopped before its last step keeps for the run that continues
+    /// it. Only a run that nothing called is heard. False, and nothing is noted, as
+    /// [`Facts::keep_outside`] says, and when the run's end has begun.
+    pub fn keep_outside(&self, artifact: ArtifactType, id: ArtifactId) -> bool {
+        self.note(|facts| facts.keep_outside(artifact::name(artifact, id)))
     }
 
     /// Notes a loop's next attempt (`run/6`): the reason it has no verdict, when it
