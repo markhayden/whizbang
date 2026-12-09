@@ -34,8 +34,8 @@ use super::snapshot::Known;
 use super::{
     ADMITTED_NAME, Action, ActionDescriptor, Admission, AdmissionPart, Allowance, Answer, Backends,
     Call, CallError, Cancel, Cancellation, Capabilities, Clock, Committed, ConfigSource, Context,
-    Diagnostics, Ending, Estimate, Failure, Findings, Finished, Ledger, MESSAGE_LIMIT,
-    ModelIdentity, Outcome, PreparedCall, Produced, Readiness, Refusal, Registry, Request,
+    Diagnostics, Ending, Estimate, Failure, Findings, Finished, Ledger, MESSAGE_LIMIT, Made,
+    Missing, ModelIdentity, Outcome, PreparedCall, Produced, Readiness, Refusal, Registry, Request,
     RequestId, ResultKind, RunFacts, RunId, RunState, Secrets, Snapshot, Stale, StoreFailure,
     SystemClock, Value, Verdict, Watched, request_fingerprint,
 };
@@ -1693,7 +1693,16 @@ impl Engine {
         // snapshot that resolved a model it holds no backend for is one no run is
         // admitted under, and settings a record would not take are not left out: the
         // first is a refusal, the second a failure, and neither makes a run.
-        let handed = snapshot.handed(&prepared).map_err(|missing| {
+        // Offline, a run of a replay is handed the recorded answers for the models its
+        // call resolved, and the snapshot is not asked for a backend under a name: the
+        // handles are the recorded ones, whatever a config names (ADR 0049; plan mU, task
+        // B0e, item 3). A live replay and every other run are handed the snapshot's.
+        let recorded = (self.replay.as_ref()).and_then(|replay| replay.recorded.as_ref());
+        let handed = match recorded {
+            Some(recorded) => recorded_handed(recorded, &prepared).map(Some),
+            None => snapshot.handed(&prepared),
+        };
+        let handed = handed.map_err(|missing| {
             CallError::Refused(Refusal::NotReady {
                 action: prepared.action().to_owned(),
                 missing,
@@ -2952,6 +2961,44 @@ impl Engine {
                 },
             },
         }
+    }
+}
+
+/// What a run of an offline replay is handed (plan mU, task B0e, item 3): for each
+/// capability the call needs and resolved a model for, a handle on the recorded answers
+/// declaring that model. A model whose texts no declaration takes is missing, said so.
+fn recorded_handed(
+    recorded: &Arc<Recorded>,
+    prepared: &PreparedCall,
+) -> Result<Capabilities, Vec<Missing>> {
+    let mut handed = Capabilities::none();
+    let mut missing = Vec::new();
+    let mut seen = Vec::new();
+    for need in prepared.needs() {
+        let capability = need.capability();
+        let Some(model) = need.model() else { continue };
+        if seen.contains(&capability) {
+            continue;
+        }
+        seen.push(capability);
+        handed = match recorded.handle(capability, model) {
+            Some(Made::Segment(backend)) => handed.with_segment(backend),
+            Some(Made::Fill(backend)) => handed.with_fill(backend),
+            Some(Made::Judge(backend)) => handed.with_judge(backend),
+            None => {
+                missing.push(Missing::of(
+                    capability,
+                    need.features(),
+                    "the replay resolved a model for it whose name no backend can declare",
+                ));
+                handed
+            }
+        };
+    }
+    if missing.is_empty() {
+        Ok(handed)
+    } else {
+        Err(missing)
     }
 }
 

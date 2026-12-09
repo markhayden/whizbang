@@ -308,6 +308,14 @@ impl Recorded {
         Arc::new(RecordedOffered(self.clone()))
     }
 
+    /// A handle on these answers declaring `model`, as a run of the offline replay is
+    /// handed one for a capability whose model its call resolved (plan mU, task B0e,
+    /// item 3): by that model, and never by a name a config gives a backend. None only
+    /// when the model's texts are not a declaration's.
+    pub fn handle(self: &Arc<Self>, capability: Capability, model: &ModelIdentity) -> Option<Made> {
+        RecordedOffered(self.clone()).made_for(capability, model.clone())
+    }
+
     fn add(&mut self, record: &RunRecord, root: &str, held: &dyn Held) {
         let run = record.identity().run.clone();
         let action = record.asked().action.as_deref().unwrap_or_default();

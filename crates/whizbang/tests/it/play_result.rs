@@ -878,3 +878,20 @@ fn a_removal_says_each_steps_outputs_as_it_ends_and_the_share_its_fill_repainted
     );
     assert_eq!(record(&kitted, &masked)["painted_share"], Json::Null);
 }
+
+#[test]
+fn each_attempt_gives_the_share_its_fill_repainted() {
+    // Plan mU, task B0e, item 2: each attempt of a loop gives `painted_share`, the share
+    // its own fill run's report states, beside what its retry changed (none for the
+    // first). One attempt that passes: its share is the one the loop's result repainted.
+    let kitted = Kitted::new("result-attempt-share");
+    let arguments = json!({"image": kitted.picture(30), "prompt": "the cup"});
+    let run = ran(&kitted, "remove_checked", &arguments);
+    let said = record(&kitted, &run);
+    let attempts = said["attempts"]["list"].as_array().unwrap();
+    assert_eq!(attempts.len(), 1, "{said}");
+    assert_eq!(attempts[0]["changed"], Json::Null, "{said}");
+    let share = attempts[0]["painted_share"].as_f64().unwrap();
+    assert!(share > 0.0 && share <= 1.0, "{share}");
+    assert_eq!(said["painted_share"].as_f64(), Some(share), "{said}");
+}

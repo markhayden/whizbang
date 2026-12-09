@@ -26,7 +26,7 @@ words stay where they are already the names of formats and code.
 | **kit** | A family of work with one job, shipped in whizbang | Rascal (edits pictures), Squint (checks pictures), later Pixel | formerly "top-level tool" |
 | **tool** | One granular operation | `grow`, `feather`, `segment`, `fill`, `view`, `align` | primitive; squint's evidence tools are tools |
 | **task** | A packaged job made of tools | Remove what you name, Repair a spot, Check an edit, Reality check | recipe; squint's use cases are its tasks |
-| **task that uses another kit** | A task whose steps call a second kit | Remove, checked (Rascal, uses Squint) | loop |
+| **task that uses another kit** | A task whose steps call a second kit | Remove and check (Rascal, uses Squint) | loop |
 | **action** | Anything that can be called: a tool, a task or a loop | | action; never shown in the playground |
 | **model** | What does model work for a tool | SAM 3, Bria through fal, Gemini 3.8 Flash | capability and backend |
 | **run** | One execution: a draft before it starts, an attempt once it runs, then its result | | run |
@@ -50,7 +50,9 @@ words people see, each with its tooltip there:
 - **draft**, **example** and **attempt**: a form filled in and not run; a run's pictures and
   settings kept under a name; one try at a task that checks itself.
 - **Remove and check**: the loop task's title (owner, 2026-12-07), in place of "Remove,
-  checked" in the table above; the engine's title changes in plan mU, task B0e.
+  checked", which the table above said before; the engine's title changed with plan mU,
+  task B0e (`describe::remove_checked_is_titled_remove_and_check`). The action's name
+  stays `remove_checked`.
 
 ## Consequences
 

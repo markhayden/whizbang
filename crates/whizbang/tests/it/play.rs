@@ -1734,7 +1734,7 @@ fn hello_lists_the_kits_and_says_why_beside_an_empty_list_of_backends() {
         .unwrap();
     assert_eq!(
         (loop_["title"].clone(), loop_["uses"].clone()),
-        (json!("Remove, checked"), json!("squint"))
+        (json!("Remove and check"), json!("squint"))
     );
 }
 

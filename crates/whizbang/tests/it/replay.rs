@@ -1953,3 +1953,76 @@ fn an_offline_replay_of_align_reproduces_its_evidence_picture() {
     whizbang::record_inputs::write_these(&world.root, wiring::recovery(), made).unwrap();
     reproduces_its_evidence(&world, &call);
 }
+
+/// A runner over the world's store under no config, as [`bare`], on the disk without the
+/// syncs, which the tests that use it do not test.
+fn bare_unsynced(world: &Looped) -> Engine {
+    let store = Store::open(&world.root, Arc::new(crate::checked::Unsynced)).unwrap();
+    wiring::runner(
+        wiring::registry().unwrap(),
+        Arc::new(store),
+        &Over::nothing(),
+    )
+    .unwrap()
+}
+
+/// The loop, run once in a world that offers a second judge, with that judge named.
+fn looped_with_its_judge(label: &str) -> (Looped, whizbang_core::contract::Finished) {
+    let setup = Setup {
+        dear: true,
+        ..Setup::answering(vec![passes()])
+    };
+    let world = Looped::new(label, &setup.on_disk());
+    let call = world.call().argument(
+        "judge",
+        whizbang_core::contract::Value::text(crate::checked::DEAR),
+    );
+    let original = world.run(&call);
+    assert_eq!(
+        original.outcome().name(),
+        "completed",
+        "{:?}",
+        original.outcome()
+    );
+    assert!(world.kit.dear_requests().1 > 0, "the judge named answered");
+    (world, original)
+}
+
+#[test]
+fn an_offline_replay_of_remove_checked_with_its_judge_reproduces_with_no_backend_configured() {
+    // Plan mU, task B0e, item 3: the loop given its judge by name (`judge`), which it
+    // hands on to its check. Offline, the run and every run it calls are handed the
+    // recorded answers for the models their calls resolved, and admission asks no
+    // config for a backend under a name: under no config at all, nothing is missing.
+    let (world, original) = looped_with_its_judge("replay-loop-judge");
+    let sent = (world.kit.requests(), world.kit.dear_requests());
+    let (run, outcome) = replayed(&bare_unsynced(&world), &of_run(original.run()));
+    assert_eq!(&outcome, original.outcome());
+    assert_eq!((world.kit.requests(), world.kit.dear_requests()), sent);
+    let report = reported(&world, &run);
+    assert!(report.reproduced(), "{}", report.text());
+    for made in family(&world, run.as_str()) {
+        assert!(made.spend().requests.is_empty());
+        assert!(made.egress().is_empty());
+    }
+}
+
+#[test]
+fn a_live_replay_still_needs_a_configured_backend() {
+    // The same loop replayed live is a new run under the config, as any run is: under
+    // no config, the backends it named are not offered, and it is refused before
+    // anything is admitted or asked.
+    let (world, original) = looped_with_its_judge("replay-loop-live");
+    let sent = (world.kit.requests(), world.kit.dear_requests());
+    let refused = bare_unsynced(&world)
+        .start_replay(&of_run(original.run()).live())
+        .unwrap_err();
+    assert!(matches!(refused, CallError::Refused(_)), "{refused:?}");
+    assert!(
+        refused
+            .to_string()
+            .contains("the config no longer offers that model"),
+        "{refused}"
+    );
+    assert_eq!((world.kit.requests(), world.kit.dear_requests()), sent);
+}

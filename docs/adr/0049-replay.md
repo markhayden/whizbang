@@ -101,6 +101,18 @@ source is never asked, so nothing of the config is read for a backend, no backen
 built, no key is read and no worker is started. The snapshot's digest is the root
 record's config's. It records no setting. No other run sees the handles.
 
+**Admission hands the recorded handles by the model, never by a name (amended with plan
+mU, task B0e, item 3).** An ordinary run, and a live replay, is handed the backend the
+snapshot made under the name its call resolved, and is refused as not ready when that
+backend does not declare the model resolved (`Snapshot::handed`). An offline replay's run
+does not ask that: for each capability its call resolved a model for, it is handed a
+handle on the recorded answers declaring that model, whatever name a config, or the
+choices found above, would give it. So a recorded family is not refused for a backend a
+config would hold (`replay::an_offline_replay_of_remove_checked_with_its_judge_reproduces_with_no_backend_configured`),
+and a live replay is still held to the config
+(`replay::a_live_replay_still_needs_a_configured_backend`). A request the handles cannot
+answer is still diverged or unanswerable, as below.
+
 The handles answer from the original family, and from nothing else:
 
 | Capability | Answered from |

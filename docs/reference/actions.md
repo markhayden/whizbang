@@ -189,7 +189,7 @@ Needs, each a capability a backend must be configured for: `judge`, up to 16 req
 
 ## `remove_checked`
 
-Remove, checked: a task of the kit `rascal`, which uses the kit `squint`.
+Remove and check: a task of the kit `rascal`, which uses the kit `squint`.
 
 Removes what a phrase names, has the result checked against its source, and tries again a bounded number of times.
 

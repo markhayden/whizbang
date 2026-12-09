@@ -2553,8 +2553,10 @@ fn rascal_remove_prompt_until_feather_hands_back_the_mask() {
     }
     let mask = lines[8].strip_prefix("mask ").expect("the mask");
     assert!(mask.starts_with("sha256:"), "{mask}");
+    // A call with `until` is planned as the stretch it runs (plan mU, task B0e, item 4),
+    // and a record that holds its plan is `run/6`.
     let stored = record(&root, recipe_run);
-    assert_eq!(stored.version(), "run/5");
+    assert_eq!(stored.version(), "run/6");
     assert_eq!(stored.steps().len(), 7);
 
     // With --until select: the selection, the union of both instances' boxes.
@@ -4069,10 +4071,11 @@ fn rascal_remove_checked_retries_inside_a_named_place_under_a_scripted_judge() {
     assert!(
         shown
             .out
-            .contains("  attempt 2\tpass\t1 crops looked into\t7 runs\t"),
+            .contains("  attempt 2\tpass\t1 crops looked into\trepainted "),
         "{}",
         shown.out
     );
+    assert!(shown.out.contains(" %\t7 runs\t"), "{}", shown.out);
 }
 
 #[test]

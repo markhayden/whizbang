@@ -1643,3 +1643,48 @@ fn export_writes_one_json_object_per_run_and_no_label() {
     let tool = crate::wired::whizbang(&["runs", "export", "--tool", "align"], root);
     assert_eq!(tool.out.lines().count(), 2);
 }
+
+#[test]
+fn a_first_attempt_says_first_attempt_and_the_share_its_fill_repainted() {
+    // Plan mU, task B0e, item 2: `runs show` says what a retry changed only for a retry,
+    // and every attempt says the share of the picture its fill repainted, from that fill
+    // run's own report. One attempt that passes, in a store in memory, read in process
+    // by what `runs show` reads it with; the binary's whole line, and a retry's, are held
+    // by `stats::runs_stats_counts_a_loops_attempts_and_retries`.
+    use crate::checked::{Looped, Setup, passes};
+    let world = Looped::new("runs-attempts", &Setup::answering(vec![passes()]));
+    let looped = world.run(&world.call());
+    let attempted = world.attempts(&looped);
+    let attempt = &attempted.list[0];
+    // The share, as the attempt's one fill run states it in its `fill.json`.
+    let mut runs = attempt.runs.clone();
+    let mut fills = Vec::new();
+    while let Some(run) = runs.pop() {
+        let record = world.record(&run);
+        runs.extend(record.steps().iter().map(|step| step.run().to_owned()));
+        if record.asked().action.as_deref() == Some(whizbang_rascal::fill::NAME) {
+            fills.push(run);
+        }
+    }
+    assert_eq!(fills.len(), 1, "one fill in the attempt");
+    let report = world
+        .diagnostic(&fills[0], whizbang_rascal::fill::REPORT)
+        .unwrap();
+    let report: serde_json::Value = serde_json::from_str(&report).unwrap();
+    assert_eq!(report["measurements"][0]["name"], "painted_share");
+    let share = report["measurements"][0]["value"].as_f64().unwrap();
+    assert!(share > 0.0 && share < 1.0, "{share}");
+    let reader = world.reader();
+    let generation = reader.snapshot().unwrap();
+    let read = whizbang::play_result::attempt_painted_share(&reader, &generation, &attempt.runs);
+    assert_eq!(read, Some(share));
+    assert_eq!(
+        whizbang::play_result::attempt_change(attempt, read),
+        format!("first attempt\trepainted {:.1} %", share * 100.0)
+    );
+    // An attempt whose fill kept no report says so, and never that nothing changed.
+    assert_eq!(
+        whizbang::play_result::attempt_change(attempt, None),
+        "first attempt\tno repaint measured"
+    );
+}
