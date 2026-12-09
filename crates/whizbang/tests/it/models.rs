@@ -2667,3 +2667,61 @@ fn an_adapter_replaced_while_a_call_is_admitted_leaves_that_call_on_the_earlier_
         );
     }
 }
+
+/// A download that, after each piece it hands over, reads the model's status record and
+/// keeps the bytes it says were taken in.
+struct Peeking {
+    inner: Arc<FakeDownloader>,
+    dir: ModelsDir,
+    model: ModelName,
+    seen: Mutex<Vec<Option<u64>>>,
+}
+
+impl whizbang_core::egress::Downloader for Peeking {
+    fn download(
+        &self,
+        request: &whizbang_core::egress::DownloadRequest,
+        cancellation: &whizbang_core::contract::Cancellation,
+        sink: &mut dyn FnMut(&[u8]) -> bool,
+    ) -> Result<whizbang_core::egress::Downloaded, whizbang_core::capability::Fault> {
+        self.inner.download(request, cancellation, &mut |piece| {
+            let go_on = sink(piece);
+            let status = whizbang_backends::models::status(&self.dir, &self.model, &none());
+            let said = status.unwrap().and_then(|status| status.bytes_done());
+            self.seen.lock().unwrap().push(said);
+            go_on
+        })
+    }
+}
+
+#[test]
+fn an_install_reports_bytes_done_of_bytes() {
+    // Plan mU, task B0f, item 5: the status record says the bytes taken in as each piece
+    // comes, of the entry's 2,530; `alpha`'s files are taken in the order of their names,
+    // `LICENSE.txt`'s 30 bytes then `graph.onnx`'s 2,500, in pieces of 1,000.
+    let shelf = Shelf::new("models-bytes");
+    let clock = Hand::new();
+    let fake = Arc::new(serving(&[alpha()]).in_pieces_of(1000));
+    let peeking = Arc::new(Peeking {
+        inner: fake,
+        dir: ModelsDir::at(Arc::new(RealFs), &shelf.models_dir()),
+        model: ModelName::new("alpha", &none()).unwrap(),
+        seen: Mutex::new(Vec::new()),
+    });
+    let given = peeking.clone();
+    let downloads: Downloads = Arc::new(move |_: u64, origins: &[Origin], _: &Secrets| {
+        let inner: Arc<dyn whizbang_core::egress::Downloader> = given.clone();
+        CheckedDownloader::new(inner, origins)
+    });
+    let tools = Tools::of(shelf.models(&[alpha()]), clock.clone(), downloads);
+    let (got, _) = get(&tools, "alpha");
+    got.unwrap();
+    assert_eq!(alpha().bytes(), 2530);
+    assert_eq!(
+        *peeking.seen.lock().unwrap(),
+        [Some(30), Some(1030), Some(2030), Some(2530)]
+    );
+    // Once installed, the row says no install is running.
+    let rows = model_commands::rows(Under::default(), &tools).unwrap();
+    assert_eq!(rows[0].bytes_done, None);
+}

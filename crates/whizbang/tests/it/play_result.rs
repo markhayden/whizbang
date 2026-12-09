@@ -893,5 +893,188 @@ fn each_attempt_gives_the_share_its_fill_repainted() {
     assert_eq!(attempts[0]["changed"], Json::Null, "{said}");
     let share = attempts[0]["painted_share"].as_f64().unwrap();
     assert!(share > 0.0 && share <= 1.0, "{share}");
+    assert_eq!(attempts[0]["fill_failed"], false, "{said}");
     assert_eq!(said["painted_share"].as_f64(), Some(share), "{said}");
+}
+
+/// A mask of the 64 by 48 picture made by `mask_rect` over this box: its identity.
+fn rect_mask(kitted: &Kitted, picture: &str, edges: &str) -> String {
+    let run = ran(
+        kitted,
+        "mask_rect",
+        &json!({"image": picture, "box": edges}),
+    );
+    record(kitted, &run)["outputs"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn each_mask_input_and_output_gives_its_core_and_share() {
+    // Plan mU, task B0f, item 3: the record gives each mask it took or made its core's
+    // pixels and their share of the mask's, read in the one read it makes for `on`. Two
+    // boxes of 16 by 16 and 20 by 16 on the 64 by 48 picture, and select's union of them.
+    let kitted = Kitted::new("result-mask-areas");
+    let picture = kitted.picture(53);
+    let (first, second) = (
+        rect_mask(&kitted, &picture, "4 4 20 20"),
+        rect_mask(&kitted, &picture, "30 30 50 46"),
+    );
+    let run = ran(&kitted, "select", &json!({"mask": [first, second]}));
+    let said = record(&kitted, &run);
+    let all = 64.0 * 48.0;
+    let areas = |side: &str| -> Vec<(u64, f64)> {
+        (said[side].as_array().unwrap().iter())
+            .map(|mask| {
+                assert_eq!(mask["type"], "mask", "{said}");
+                (
+                    mask["core_px"].as_u64().unwrap(),
+                    mask["share"].as_f64().unwrap(),
+                )
+            })
+            .collect()
+    };
+    assert_eq!(
+        areas("inputs"),
+        [(256, 256.0 / all), (320, 320.0 / all)],
+        "{said}"
+    );
+    assert_eq!(areas("outputs"), [(576, 576.0 / all)], "{said}");
+}
+
+#[test]
+fn select_and_tighten_counts_read_through_the_record_after_a_reopen() {
+    // Plan mU, task B0f, item 2: select's and tighten's counts, kept as their reports,
+    // read through the record route by a host over the store reopened.
+    let kitted = Kitted::new("result-counts");
+    let picture = kitted.picture(54);
+    let (first, second) = (
+        rect_mask(&kitted, &picture, "4 4 20 20"),
+        rect_mask(&kitted, &picture, "30 30 50 46"),
+    );
+    let selected = ran(
+        &kitted,
+        "select",
+        &json!({"mask": [first, second], "at": "10 10", "exclude": "4 4 5 5"}),
+    );
+    let stroke = ran(
+        &kitted,
+        "stroke",
+        &json!({"image": picture, "path": "8 8;40 30", "radius_px": 4}),
+    );
+    let stroke = record(&kitted, &stroke)["outputs"][0]["id"].clone();
+    let tightened = ran(
+        &kitted,
+        "tighten",
+        &json!({"stroke": stroke, "image": picture}),
+    );
+    let kitted = kitted.restarted_after(|_| {});
+    let measured = |run: &str| -> Vec<(String, f64, String)> {
+        let said = record(&kitted, run);
+        (said["measurements"].as_array().unwrap().iter())
+            .map(|m| {
+                let text = |key: &str| m[key].as_str().unwrap().to_owned();
+                (text("name"), m["value"].as_f64().unwrap(), text("unit"))
+            })
+            .collect()
+    };
+    let one = |name: &str, value: f64, unit: &str| (name.to_owned(), value, unit.to_owned());
+    assert_eq!(
+        measured(&selected),
+        [
+            one("masks_given", 2.0, "masks"),
+            one("masks_kept", 1.0, "masks"),
+            one("core_px", 255.0, "px"),
+        ]
+    );
+    let said = measured(&tightened);
+    let names: Vec<&str> = said.iter().map(|(name, _, _)| name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "stroke_area_px",
+            "mask_area_px",
+            "samples",
+            "samples_tightened"
+        ]
+    );
+    // The mask's area is its output's core, and no more than the stroke's.
+    let core = record(&kitted, &tightened)["outputs"][0]["core_px"].as_f64();
+    assert_eq!(Some(said[1].1), core);
+    assert!(said[1].1 <= said[0].1 && said[0].1 > 0.0, "{said:?}");
+    assert!(said[2].1 >= said[3].1 && said[2].1 > 0.0, "{said:?}");
+}
+
+#[test]
+fn labels_known_and_unknown_with_closest_read_through_the_record_after_a_reopen() {
+    // Plan mU, task B0f, item 1: over a fixed-class segmenter whose declaration lists its
+    // classes, a mixed call and a call that names no class it labels, each read through
+    // the record route and its `labels.json` after the store is reopened.
+    let text = crate::play::kit_config("filler").replacen(
+        "model = \"seg\"",
+        &format!("model = \"{}\"", whizbang_testkit::playkit::FIXED_CLASS),
+        1,
+    );
+    let kitted = Kitted::configured("result-labels", &text);
+    let picture = kitted.picture(55);
+    let mixed = ran(
+        &kitted,
+        "labels",
+        &json!({"image": picture, "classes": "skie\nsky\n<b>"}),
+    );
+    let none = ran(
+        &kitted,
+        "labels",
+        &json!({"image": picture, "classes": "skie"}),
+    );
+    let kitted = kitted.restarted_after(|_| {});
+    let said = record(&kitted, &mixed);
+    assert_eq!(said["outcome"], "completed", "{said}");
+    assert_eq!(
+        said["labels"],
+        json!({
+            "known": [{"name": "sky", "pixels": 32 * 24, "score": 0.9}],
+            "unknown": [
+                {"name": "skie", "closest": ["sky", "wall", "floor"]},
+                {"name": "<b>", "closest": ["sky", "wall", "floor"]},
+            ],
+            "unknown_left_out": 0,
+        }),
+        "{said}"
+    );
+    let failed = record(&kitted, &none);
+    assert_eq!(failed["outcome"], "error", "{failed}");
+    assert_eq!(failed["labels"]["known"], json!([]), "{failed}");
+    assert_eq!(failed["labels"]["unknown"][0]["name"], "skie", "{failed}");
+    let kept = kitted.api(
+        "GET",
+        &format!("/api/runs/{none}/diagnostics/labels.json"),
+        None,
+    );
+    assert_eq!(kept.status, 200, "{}", kept.text());
+    assert_eq!(kept.json()["unknown"][0]["closest"][0], "sky");
+}
+
+#[test]
+fn edge_similarity_keeps_both_edge_maps_as_diagnostics_served_by_name() {
+    // Plan mU, task B0f, item 4: beside its evidence picture, edge_similarity keeps each
+    // image's edge map alone, listed in the record and served by the diagnostics route.
+    let kitted = Kitted::new("result-edge-maps");
+    let arguments = json!({"frame": kitted.picture(40), "against": kitted.picture(41)});
+    let run = ran(&kitted, "edge_similarity", &arguments);
+    let said = record(&kitted, &run);
+    assert_eq!(said["evidence"]["name"], "edge_similarity-evidence.png");
+    for name in [
+        "edge_similarity-frame-edges.png",
+        "edge_similarity-against-edges.png",
+    ] {
+        let listed = (said["diagnostics"].as_array().unwrap().iter())
+            .find(|d| d["name"] == name)
+            .unwrap_or_else(|| panic!("{name}: {said}"));
+        assert_eq!(listed["kind"], "image");
+        let served = kitted.api("GET", &format!("/api/runs/{run}/diagnostics/{name}"), None);
+        assert_eq!(served.status, 200, "{name}");
+        assert!(served.body.starts_with(b"\x89PNG\r\n\x1a\n"), "{name}");
+    }
 }

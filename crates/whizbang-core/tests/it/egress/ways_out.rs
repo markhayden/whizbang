@@ -914,7 +914,7 @@ fn a_declaration_with_no_recipient_reads_as_local() {
     let shown = format!("{remote:?}");
     assert!(
         shown.ends_with(
-            "recipient: Some(Recipient(https://api.example.com as acct...)), sends: Some(Sends) }"
+            "recipient: Some(Recipient(https://api.example.com as acct...)), sends: Some(Sends), classes: None }"
         ),
         "{shown}"
     );

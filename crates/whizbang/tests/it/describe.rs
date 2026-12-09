@@ -877,8 +877,6 @@ fn each_recipe_and_loop_names_its_kit_and_a_title_held_to_the_rule() {
     }
 }
 
-/// The description is static: the same bytes, kits and titles among them, from one run
-/// to the next and as the reference holds them.
 #[test]
 fn remove_checked_is_titled_remove_and_check() {
     // The loop's title (plan mU, task B0e, item 1; ADR 0040, amended 2026-12-08), in the
@@ -893,6 +891,8 @@ fn remove_checked_is_titled_remove_and_check() {
     assert!(!indented_description().contains("Remove, checked"));
 }
 
+/// The description is static: the same bytes, kits and titles among them, from one run
+/// to the next and as the reference holds them.
 #[test]
 fn the_description_is_static_with_kits_and_titles() {
     // In process, twice, over two registries the build makes; the binary's own bytes

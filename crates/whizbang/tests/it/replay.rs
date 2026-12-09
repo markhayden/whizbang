@@ -2026,3 +2026,31 @@ fn a_live_replay_still_needs_a_configured_backend() {
     );
     assert_eq!((world.kit.requests(), world.kit.dear_requests()), sent);
 }
+
+#[test]
+fn an_offline_replay_of_a_loop_whose_turn_held_an_opaque_part_is_admitted_and_unanswerable() {
+    // Plan mU, task B0e, item 3, held from the other side: a loop whose judge's turns
+    // each held a provider's opaque part beside the verdict. Offline, admission asks no
+    // config for the loop's backends under a name, so the replay is admitted under no
+    // config at all, and it stops where the store cannot give the turn back: unanswerable,
+    // naming the opaque part, with nothing sent. Before ADR 0049's line on offline
+    // replay's handles, it was refused at admission for want of a configured backend.
+    let turn = serde_json::json!({"parts": [
+        {"opaque": {"adapter": "loopkit", "body": "a signature only its provider reads"}},
+        {"tool_call": {"id": "s1", "name": "submit_verdict", "arguments": passes()}}]});
+    let world = Looped::new(
+        "replay-loop-opaque",
+        &Setup::answering(vec![turn; 2]).on_disk(),
+    );
+    let original = world.run(&world.call());
+    let sent = world.kit.requests();
+    let (run, _) = replayed(&bare_unsynced(&world), &of_run(original.run()));
+    assert_eq!(world.kit.requests(), sent, "nothing was sent");
+    let report = reported(&world, &run);
+    assert_eq!(report.report.name(), "unanswerable", "{}", report.text());
+    assert!(
+        report.text().contains("opaque part of loopkit"),
+        "{}",
+        report.text()
+    );
+}

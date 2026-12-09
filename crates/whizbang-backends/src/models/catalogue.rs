@@ -38,6 +38,12 @@ pub const FILES_LIMIT: usize = 64;
 /// The most features an entry states.
 pub const FEATURES_LIMIT: usize = 16;
 
+/// The most classes an entry of a fixed-class model lists (plan mU, task B0f, item 1).
+pub const CLASSES_LIMIT: usize = 1024;
+
+/// The most bytes of one class's name: a phrase's most.
+pub const CLASS_NAME_LIMIT: usize = 512;
+
 /// The most platforms an entry names. There are fewer platforms than this today; a
 /// list is held to its bound before any of its items is looked at.
 pub const PLATFORMS_LIMIT: usize = 8;
@@ -213,6 +219,8 @@ pub struct Entry {
     /// The origin whose downloads need a token, when one does (plan 1C, D12): one of
     /// the origins.
     needs_token: Option<Origin>,
+    /// The classes a fixed-class model labels, in its own order; none for any other.
+    classes: Vec<String>,
 }
 
 impl Entry {
@@ -312,7 +320,52 @@ impl Entry {
             origins,
             files,
             needs_token: None,
+            classes: Vec::new(),
         })
+    }
+
+    /// The same entry, listing the classes its model labels, in the model's order (plan
+    /// mU, task B0f, item 1): what the wiring hands its backend's declaration, so that
+    /// `labels` asks it only the names it knows. At most [`CLASSES_LIMIT`], each 1 to
+    /// [`CLASS_NAME_LIMIT`] bytes with no control character and no space at either end,
+    /// none twice; a class that holds a secret is refused whole.
+    pub fn listing_classes(
+        mut self,
+        classes: Vec<String>,
+        secrets: &Secrets,
+    ) -> Result<Entry, Refused> {
+        if classes.len() > CLASSES_LIMIT {
+            return Err(Refused::at(
+                "classes",
+                Rule::Count {
+                    most: CLASSES_LIMIT,
+                },
+            ));
+        }
+        let mut seen = BTreeSet::new();
+        for (at, class) in classes.iter().enumerate() {
+            if holds_secret(class, secrets) {
+                return Err(Refused::HoldsSecret);
+            }
+            let plain = !class.is_empty()
+                && class.len() <= CLASS_NAME_LIMIT
+                && class.trim() == class
+                && !class.chars().any(char::is_control);
+            if !plain {
+                return Err(Refused::at(&format!("classes[{at}]"), Rule::Class));
+            }
+            if !seen.insert(class.as_str()) {
+                return Err(Refused::at("classes", Rule::NamedTwice));
+            }
+        }
+        self.classes = classes;
+        Ok(self)
+    }
+
+    /// The classes the model labels, in its own order: empty for a model that is not
+    /// a fixed-class one, or whose entry lists none.
+    pub fn classes(&self) -> &[String] {
+        &self.classes
     }
 
     /// The same entry, stating that a download from this origin needs a token (plan
@@ -421,6 +474,8 @@ struct WrittenEntry<'a> {
     files: Vec<WrittenFile<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     needs_token: Option<String>,
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    classes: &'a [String],
 }
 
 #[derive(Serialize)]
@@ -522,6 +577,7 @@ impl Catalogue {
                     })
                     .collect(),
                 needs_token: entry.needs_token.as_ref().map(Origin::to_string),
+                classes: &entry.classes,
             })
             .collect();
         let catalogue = WrittenCatalogue {
@@ -609,6 +665,17 @@ fn entry(json: Json, at: &str, secrets: &Secrets) -> Result<Entry, Refused> {
     for (n, file) in object.list("files", FILES_LIMIT)?.into_iter().enumerate() {
         files.push(catalogue_file(file, &format!("{at}.files[{n}]"), secrets)?);
     }
+    // Left out, the model is not a fixed-class one, or its entry lists no class.
+    let mut classes = Vec::new();
+    if object.has("classes") {
+        for (n, class) in object
+            .list("classes", CLASSES_LIMIT)?
+            .into_iter()
+            .enumerate()
+        {
+            classes.push(json::text(class, &format!("{at}.classes[{n}]"))?);
+        }
+    }
     // Left out, no download of the model needs a token.
     let place = format!("{at}.needs_token");
     let needs_token = match object.text_if_there("needs_token")? {
@@ -629,7 +696,9 @@ fn entry(json: Json, at: &str, secrets: &Secrets) -> Result<Entry, Refused> {
         origins,
         files,
     };
-    let entry = Entry::new(parts, secrets).map_err(|refused| refused.under(at))?;
+    let entry = Entry::new(parts, secrets)
+        .and_then(|entry| entry.listing_classes(classes, secrets))
+        .map_err(|refused| refused.under(at))?;
     match needs_token {
         Some(origin) => entry
             .needing_a_token_at(origin)

@@ -38,6 +38,11 @@ whizbang rascal tighten --stroke <identity> --image <identity> --store <dir>
 Refused: a location that is not a stroke, a path with no direction, a stroke that covers no
 pixel.
 
+**What it measures** (plan mU, task B0f): `stroke_area_px`, the stroke's pixels as drawn at
+its radius; `mask_area_px`, the tightened core's; `samples`, the samples of the path it read;
+and `samples_tightened`, those whose extent it narrowed. They are the run's measurements and
+its report `tighten.json`, in the form every tool's report states them.
+
 ## Examples
 
 The scene of `stroke`'s record, with its dark scratch about two pixels wide from (20, 20) to
@@ -133,4 +138,5 @@ this one does.
 **Gates.** None faced.
 
 **History.** Plan m3, task O4: ported from rascal's `tighten.rs` at the pinned commit.
-Plan m3, task D2: this record.
+Plan m3, task D2: this record. Plan mU, task B0f: its measurements and its report
+`tighten.json`; a replay of a run made before reports that diagnostic as a difference.

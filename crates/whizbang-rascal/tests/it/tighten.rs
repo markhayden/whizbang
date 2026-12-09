@@ -553,3 +553,37 @@ fn the_core_drawn_by_elements_is_the_core_of_the_whole_box_and_grows_with_the_st
     let set = count(&core);
     assert!(set > 9_000 * 12 && set < 10_100 * 13, "{set}");
 }
+
+#[test]
+fn measures_the_strokes_area_against_the_masks() {
+    // Plan mU, task B0f, item 2: tighten hands back, and keeps as its report
+    // `tighten.json`, the stroke's pixels as drawn at its radius, the tightened core's,
+    // and how many samples it read and tightened.
+    use whizbang_core::artifact::Contents as _;
+    use whizbang_core::contract::Executor as _;
+    let shop = Shop::new("tighten-measures", None);
+    let (image, location) = stroked(&scratch_path(), 8.0);
+    let image_id = shop.put(image);
+    let stroke = shop.put(Artifact::Location(location));
+    let call = Call::new("tighten")
+        .input("stroke", stroke)
+        .input("image", image_id);
+    let finished = shop.engine.submit(&call).unwrap();
+    assert_eq!(finished.outcome().name(), "completed");
+    let made = ran(&scratch_smooth(), &scratch_path(), 8.0);
+    let drawn = dilate_path(&pixels_of(&scratch_path()), 8.0, W, H);
+    let measured = serde_json::json!({"measurements": [
+        {"name": "stroke_area_px", "value": count(&drawn), "unit": "px"},
+        {"name": "mask_area_px", "value": count(&made.core), "unit": "px"},
+        {"name": "samples", "value": made.extents.len(), "unit": "samples"},
+        {"name": "samples_tightened", "value": made.tightened(), "unit": "samples"},
+    ]});
+    assert_eq!(finished.measurements(), Some(&measured));
+    assert!(count(&made.core) < count(&drawn));
+    let generation = shop.store.snapshot().unwrap();
+    let held = generation.run(finished.run().as_str()).unwrap();
+    let entry = held.get("diagnostics/tighten.json").unwrap();
+    let kept: serde_json::Value =
+        serde_json::from_slice(&shop.store.read_record(entry).unwrap()).unwrap();
+    assert_eq!(kept, measured);
+}

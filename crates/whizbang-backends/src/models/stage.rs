@@ -27,6 +27,20 @@ use super::{CatalogueFile, Entry, InstalledFile, ModelName, ModelsDir};
 /// The most times one file may be answered with another address before it is refused.
 pub const MOVES_LIMIT: usize = 5;
 
+/// The most bytes a staging takes in between two reports of its progress inside a file
+/// (plan mU, task B0f, item 5): a report is a write of the status record, so a download
+/// of gigabytes is reported every mebibyte, and one of a few kilobytes at every
+/// hundredth of its bytes.
+pub const PROGRESS_STEP_MAX_BYTES: u64 = 1 << 20;
+
+/// How far a staging has come: the files staged whole, and the bytes taken in, of those
+/// files and of the file whose download is going.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Progress {
+    pub files: usize,
+    pub bytes: u64,
+}
+
 /// Why one file was not staged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileRefused {
@@ -257,7 +271,9 @@ impl Stop<'_> {
 }
 
 /// Stages every file of the entry, for one who holds the model's lock. `staged` is
-/// told after each file how many are staged, and its refusal refuses the staging.
+/// told after each file how many are staged and how many bytes, and inside a file as its
+/// bytes come in, once every [`PROGRESS_STEP_MAX_BYTES`] or every hundredth of the
+/// entry's bytes, whichever is fewer; its refusal refuses the staging.
 /// `credential` is attached to each request whose address is at its origin, and to no
 /// other ([`attached`]). With `shares`, a file another installation holds is linked
 /// and not downloaded ([`super::shared`]).
@@ -270,7 +286,7 @@ pub(super) fn stage_locked(
     shares: bool,
     cancellation: &Cancellation,
     secrets: &Secrets,
-    staged: &mut dyn FnMut(usize) -> io::Result<()>,
+    staged: &mut dyn FnMut(Progress) -> io::Result<()>,
 ) -> Result<Vec<InstalledFile>, StageRefused> {
     let fs = dir.fs();
     let staging = dir.staging(entry.name());
@@ -292,6 +308,8 @@ pub(super) fn stage_locked(
         fs.create_dir(&files)?;
         fs.sync_dir(&incoming)?;
         let mut done = Vec::new();
+        let step = (entry.bytes() / 100).clamp(1, PROGRESS_STEP_MAX_BYTES);
+        let (mut bytes, mut said) = (0u64, 0u64);
         for file in entry.files() {
             // Asked before each file: nothing is begun after a cancel, or under a
             // mark.
@@ -299,11 +317,35 @@ pub(super) fn stage_locked(
                 return Err(stopped);
             }
             let carried = (downloader, credential, shares);
-            stage_file(dir, entry, file, &files, carried, &stop)?;
+            let mut refused = None;
+            let mut taken = |kept: u64| {
+                let now = bytes.saturating_add(kept);
+                if now.saturating_sub(said) < step {
+                    return true;
+                }
+                said = now;
+                let progress = Progress {
+                    files: done.len(),
+                    bytes: now,
+                };
+                staged(progress)
+                    .map_err(|error| refused = Some(error))
+                    .is_ok()
+            };
+            let ended = stage_file(dir, entry, file, &files, carried, &stop, &mut taken);
+            if let Some(error) = refused {
+                return Err(error.into());
+            }
+            ended?;
+            bytes = bytes.saturating_add(file.size());
+            said = bytes;
             // Made from what the catalogue states, which the file was just held to.
             let installed = InstalledFile::new(file.name().clone(), file.size(), file.sha256());
             done.push(installed.map_err(|_| StageRefused::Disk(io::ErrorKind::InvalidData))?);
-            staged(done.len())?;
+            staged(Progress {
+                files: done.len(),
+                bytes,
+            })?;
         }
         fs.sync_dir(&files)?;
         Ok(done)
@@ -375,7 +417,9 @@ pub(super) fn attached(
 }
 
 /// Downloads one file into `files`, and holds it to its size and its hash; or, when
-/// the install shares, links it from an installation that holds it.
+/// the install shares, links it from an installation that holds it. `taken` is told
+/// how many of the file's bytes were kept after each piece of a download, and its
+/// `false` stops the download.
 fn stage_file(
     dir: &ModelsDir,
     entry: &Entry,
@@ -383,6 +427,7 @@ fn stage_file(
     files: &Path,
     (downloader, credential, shares): (&dyn Downloader, Option<&Credential>, bool),
     stop: &Stop,
+    taken: &mut dyn FnMut(u64) -> bool,
 ) -> Result<(), StageRefused> {
     let cancellation = stop.cancellation;
     let refused = |why: FileRefused| StageRefused::File {
@@ -437,7 +482,7 @@ fn stage_file(
         // asked for. The mark is read at the same places: a removal stops a
         // download as a cancel does, from any process.
         let ended = downloader.download(&request, cancellation, &mut |piece| {
-            stop.asked().is_none() && received.take(piece)
+            stop.asked().is_none() && received.take(piece) && taken(received.kept)
         });
         if let Some(stopped) = stop.asked() {
             return Err(stopped);

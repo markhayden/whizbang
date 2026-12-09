@@ -1066,6 +1066,9 @@ pub struct Row {
     /// While an install of the model runs, here or in another process: the files it has
     /// staged.
     pub files_done: Option<u64>,
+    /// While an install of the model runs: the bytes it has taken in, of [`Row::bytes`]
+    /// (plan mU, task B0f, item 5). None from a status written before they were counted.
+    pub bytes_done: Option<u64>,
     /// Whether a download of the model needs a token the config does not lead to:
     /// `none` when it needs none or the config names where it is; `not_named` when the
     /// config names none for its origin; `not_set` when the config names a variable of
@@ -1153,10 +1156,12 @@ pub fn rows(under: Under<'_>, tools: &Tools) -> Result<Vec<Row>, String> {
             (Some(dir), Some(inventory)) => state(dir, inventory, entry, secrets),
             _ => absent(&models, entry),
         };
-        let files_done = dir.as_ref().and_then(|dir| {
+        let installing = dir.as_ref().and_then(|dir| {
             let status = whizbang_backends::models::status(dir, entry.name(), secrets).ok()??;
-            (status.state() == State::Installing).then(|| status.files_done())
+            (status.state() == State::Installing).then_some(status)
         });
+        let files_done = installing.map(|status| status.files_done());
+        let bytes_done = installing.and_then(|status| status.bytes_done());
         rows.push(Row {
             name: entry.name().as_str().to_owned(),
             title: secrets.redact(entry.title().as_str()),
@@ -1166,6 +1171,7 @@ pub fn rows(under: Under<'_>, tools: &Tools) -> Result<Vec<Row>, String> {
             state: state_word(&words),
             why: secrets.redact(&words),
             files_done,
+            bytes_done,
             sign_in: sign_in_of(entry, &read, tools),
         });
     }

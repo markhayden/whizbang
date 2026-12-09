@@ -734,12 +734,18 @@ fn attempts_json(store: &Store, record: &RunRecord) -> Json {
             let painted = generation
                 .as_ref()
                 .and_then(|generation| attempt_painted_share(store, generation, &attempt.runs));
+            let (painted, fill_failed) = match painted {
+                Some(Repaint::Share(share)) => (Some(share), false),
+                Some(Repaint::Failed) => (None, true),
+                None => (None, false),
+            };
             json!({
                 "attempt": attempt.attempt,
                 "verdict": attempt.verdict.map(decision_word),
                 "unchecked": attempt.unchecked.as_deref().map(escaped),
                 "changed": changed,
                 "painted_share": painted,
+                "fill_failed": fill_failed,
                 "cost": dollars(attempt.settled_micros),
                 "picture": picture,
                 "diagnostic": true,
@@ -885,6 +891,43 @@ pub(crate) fn measurements_json(
         .collect()
 }
 
+/// What a `labels` run's report `labels.json` says of the names it was given (plan mU,
+/// task B0f, item 1): `known`, each with its pixels and score, and `unknown`, each with
+/// the closest classes, every name escaped; and how many names its report left out.
+/// Null for any other run, and for one that kept no report.
+fn labels_json(store: &dyn Contents, run: &RunId, record: &RunRecord) -> Json {
+    if record.asked().action.as_deref() != Some(whizbang_rascal::labels::NAME) {
+        return Json::Null;
+    }
+    let name = whizbang_rascal::labels::REPORT;
+    let Ok(bytes) = kept(store, run, record, name, DIAGNOSTIC_SHOWN_LIMIT) else {
+        return Json::Null;
+    };
+    let Ok(report) = serde_json::from_slice::<Json>(&bytes) else {
+        return Json::Null;
+    };
+    let text = |value: &Json| value.as_str().map(escaped);
+    let list = |key: &str| report[key].as_array().cloned().unwrap_or_default();
+    let known: Vec<Json> = (list("known").iter())
+        .filter_map(|one| {
+            Some(
+                json!({"name": text(&one["name"])?, "pixels": one["pixels"].as_u64()?,
+                        "score": one["score"].as_f64()}),
+            )
+        })
+        .collect();
+    let unknown: Vec<Json> = (list("unknown").iter())
+        .filter_map(|one| {
+            let closest: Vec<String> = (one["closest"].as_array()?.iter())
+                .filter_map(text)
+                .collect();
+            Some(json!({"name": text(&one["name"])?, "closest": closest}))
+        })
+        .collect();
+    let left_out = report["unknown_left_out"].as_u64().unwrap_or(0);
+    json!({"known": known, "unknown": unknown, "unknown_left_out": left_out})
+}
+
 /// What a fill run measured in its report `fill.json`: its `painted_share` and its
 /// `painted_px`, when it kept the report.
 fn fill_measured(store: &dyn Contents, record: &RunRecord) -> Option<(f64, f64)> {
@@ -941,27 +984,44 @@ pub fn painted_share(store: &dyn Contents, records: &[RunRecord]) -> Option<f64>
     (all > 0.0).then(|| (painted / all).min(1.0))
 }
 
+/// What one attempt of a loop's fill did to the picture ([`attempt_painted_share`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Repaint {
+    /// It repainted this share of the picture, from 0 to 1.
+    Share(f64),
+    /// Its fill run did not complete: the report `fill.json` is written before the filler
+    /// is asked, so the share it states was never painted.
+    Failed,
+}
+
 /// The share of the picture one attempt of a loop repainted, from 0 to 1: the
 /// `painted_share` of the last fill run among the runs the attempt made and the runs they
-/// called ([`tree`]), as its report `fill.json` states it (plan mU, task B0e, item 2).
-/// None when no fill of the attempt kept its report: the attempt ended before its fill,
-/// or its runs are not read.
+/// called ([`tree`]), as its report `fill.json` states it (plan mU, task B0e, item 2);
+/// [`Repaint::Failed`] when that fill run did not complete. None when no fill of the
+/// attempt kept its report: the attempt ended before its fill, or its runs are not read.
 pub fn attempt_painted_share(
     store: &dyn Contents,
     generation: &Generation,
     runs: &[String],
-) -> Option<f64> {
+) -> Option<Repaint> {
     runs.iter().rev().find_map(|run| {
         let made = tree(store, record_in(store, generation, run)?);
-        (made.iter().rev()).find_map(|one| fill_measured(store, one).map(|(share, _)| share))
+        (made.iter().rev()).find_map(|one| {
+            let (share, _) = fill_measured(store, one)?;
+            Some(match one.outcome().status {
+                record::Status::Completed => Repaint::Share(share),
+                _ => Repaint::Failed,
+            })
+        })
     })
 }
 
 /// What `runs show` says of one attempt of a loop between its verdict and its runs, two
 /// fields (plan mU, task B0e, item 2): what its retry changed, or `first attempt` for the
 /// first, which no retry made; then the share of the picture its fill repainted, as
-/// [`attempt_painted_share`] reads it (`repainted 3.9 %`), or that none was measured.
-pub fn attempt_change(attempt: &record::Attempt, painted: Option<f64>) -> String {
+/// [`attempt_painted_share`] reads it (`repainted 3.9 %`), that its fill failed, or that
+/// none was measured.
+pub fn attempt_change(attempt: &record::Attempt, painted: Option<Repaint>) -> String {
     let changed = match &attempt.changed {
         None if attempt.attempt <= 1 => "first attempt".to_owned(),
         None => "no change recorded".to_owned(),
@@ -969,7 +1029,8 @@ pub fn attempt_change(attempt: &record::Attempt, painted: Option<f64>) -> String
         Some(Changed::Located { crops }) => format!("{} crops looked into", crops.len()),
     };
     let repainted = match painted {
-        Some(share) => format!("repainted {:.1} %", share * 100.0),
+        Some(Repaint::Share(share)) => format!("repainted {:.1} %", share * 100.0),
+        Some(Repaint::Failed) => "its fill failed, nothing repainted".to_owned(),
         None => "no repaint measured".to_owned(),
     };
     format!("{changed}\t{repainted}")
@@ -1033,33 +1094,44 @@ pub fn record_json(
         .map(|(_, id)| whizbang_core::artifact::ArtifactId(id))
         .collect();
     let finder = crate::play_kept::Finder::new(store)?;
-    let on = |kind: ArtifactType, id: &whizbang_core::identity::Digest| -> Json {
+    // With the image it lies on, each mask's core pixels and their share of its pixels
+    // (plan mU, task B0f, item 3), from the same one read.
+    let on = |kind: ArtifactType, id: &whizbang_core::identity::Digest| -> (Json, Json, Json) {
         if kind != ArtifactType::Mask {
-            return Json::Null;
+            return (Json::Null, Json::Null, Json::Null);
         }
         let limits = whizbang_core::identity::DecodeLimits::default();
         let id = whizbang_core::artifact::ArtifactId(*id);
         match whizbang_core::artifact::get(store, ArtifactType::Mask, id, &limits) {
-            Ok(whizbang_core::artifact::Artifact::Mask(mask)) => (finder.image_on(&mask, &hints))
-                .map_or(Json::Null, |image| json!(image.to_string())),
-            _ => Json::Null,
+            Ok(whizbang_core::artifact::Artifact::Mask(mask)) => {
+                let image = (finder.image_on(&mask, &hints))
+                    .map_or(Json::Null, |image| json!(image.to_string()));
+                let core = mask.core();
+                let core_px = core.iter().filter(|sample| **sample != 0).count();
+                let share = match core.len() {
+                    0 => Json::Null,
+                    all => json!(core_px as f64 / all as f64),
+                };
+                (image, json!(core_px), share)
+            }
+            _ => (Json::Null, Json::Null, Json::Null),
         }
     };
-    let inputs: Vec<Json> = record
-        .inputs()
-        .iter()
-        .map(|input| {
-            json!({"port": input.port, "type": input.artifact_type.name(),
-                   "id": input.artifact.to_string(), "on": on(input.artifact_type, &input.artifact)})
-        })
+    let port = |port: &str, kind: ArtifactType, id: &whizbang_core::identity::Digest| {
+        let (image, core_px, share) = on(kind, id);
+        let mut said =
+            json!({"port": port, "type": kind.name(), "id": id.to_string(), "on": image});
+        if kind == ArtifactType::Mask {
+            said["core_px"] = core_px;
+            said["share"] = share;
+        }
+        said
+    };
+    let inputs: Vec<Json> = (record.inputs().iter())
+        .map(|input| port(&input.port, input.artifact_type, &input.artifact))
         .collect();
-    let outputs: Vec<Json> = record
-        .outputs()
-        .iter()
-        .map(|output| {
-            json!({"port": output.port, "type": output.artifact_type.name(),
-                   "id": output.artifact.to_string(), "on": on(output.artifact_type, &output.artifact)})
-        })
+    let outputs: Vec<Json> = (record.outputs().iter())
+        .map(|output| port(&output.port, output.artifact_type, &output.artifact))
         .collect();
     let verdict = crate::door::verdict(root, run).map(|stated| {
         let places: Vec<Json> = stated
@@ -1121,6 +1193,8 @@ pub fn record_json(
         // What it kept beside its outputs, and what its tool measured (finding O1-24).
         "diagnostics": diagnostics_json(record),
         "measurements": measurements_json(store, run, record),
+        // A labels run's classes, known and unknown, from its report (plan mU, B0f).
+        "labels": labels_json(store, run, record),
         "evidence": evidence_json(record),
         // The share of the picture a fill repainted, its own or its fill step's.
         "painted_share": painted_share(store, &records),

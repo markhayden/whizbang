@@ -151,3 +151,49 @@ fn every_adapter_the_binarys_table_names_as_shipped_is_an_adapter_the_pack_has()
         assert!(table.iter().any(|adapter| &adapter.name == entry.adapter()));
     }
 }
+
+#[test]
+fn eomt_ade20k_lists_150_classes() {
+    // Plan mU, task B0f, item 1: a fixed-class model's entry lists the classes it labels,
+    // in its own order, which the pack's test holds to the adapter's `CLASSES`; the
+    // wiring hands them to its backend's declaration. Another model lists none.
+    use whizbang_core::contract::Secrets;
+    let catalogue = wiring::catalogue().unwrap();
+    let eomt = catalogue.entry("eomt-ade20k").unwrap();
+    let classes = eomt.classes();
+    assert_eq!(classes.len(), 150);
+    assert_eq!(
+        (classes[0].as_str(), classes[149].as_str()),
+        ("wall", "flag")
+    );
+    assert!(classes.iter().any(|class| class == "chest of drawers"));
+    assert!(sam3().classes().is_empty());
+    // As whizbang writes it, and reads it back.
+    let again =
+        whizbang_backends::models::Catalogue::parse(&catalogue.to_bytes(), &Secrets::none());
+    assert_eq!(
+        again.unwrap().entry("eomt-ade20k").unwrap().classes(),
+        classes
+    );
+    // A list over its bound, a name twice, and a name that is no class's are refused.
+    let none = Secrets::none();
+    let named = |names: &[&str]| names.iter().map(|n| (*n).to_owned()).collect::<Vec<_>>();
+    for refused in [
+        named(&["sky", "sky"]),
+        named(&[""]),
+        named(&[" sky"]),
+        named(&["a\nb"]),
+        (0..=1024).map(|n| n.to_string()).collect(),
+    ] {
+        assert!(eomt.clone().listing_classes(refused, &none).is_err());
+    }
+    let declared = whizbang_core::capability::Declaration::new(
+        whizbang_core::contract::ModelIdentity::new("pack", "eomt-ade20k", "1"),
+        &["phrase", "labels"],
+    )
+    .unwrap();
+    let listed = declared.clone().listing_classes(classes).unwrap();
+    assert_eq!(listed.classes(), Some(classes));
+    assert_eq!(declared.classes(), None);
+    assert!(declared.listing_classes(&named(&["sky", "sky"])).is_err());
+}

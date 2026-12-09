@@ -192,6 +192,7 @@ impl Models for PlayModels {
                     "state": row.state,
                     "why": escaped(&row.why),
                     "files_done": row.files_done,
+                    "bytes_done": row.bytes_done,
                     "sign_in": row.sign_in,
                 })
             })

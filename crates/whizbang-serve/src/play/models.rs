@@ -40,7 +40,7 @@ use crate::escaped;
 pub trait Models: Send + Sync {
     /// `{"models": [...]}`: each model of the catalogue, with `name`, `title`,
     /// `licence`, `bytes`, `files`, `state` (a word) and `why`, and, while an install
-    /// of it runs, `files_done`.
+    /// of it runs, `files_done` and `bytes_done` (of `bytes`).
     fn models(&self) -> Result<Json, Refused>;
     /// `{"backends": [...]}`: each backend the config offers, by capability, with
     /// whether its key is set, and its price as the backend states it.

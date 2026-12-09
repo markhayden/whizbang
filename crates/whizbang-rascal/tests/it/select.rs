@@ -241,3 +241,46 @@ fn a_union_made_one_mask_at_a_time_is_the_selection_of_them_all() {
     };
     assert!(why.contains("none of the 3 masks"), "{why}");
 }
+
+#[test]
+fn measures_masks_given_and_kept_and_its_core() {
+    // Plan mU, task B0f, item 2: run as an action, select hands back, and keeps as its
+    // report `select.json`, the masks given, those kept (holding `at`), and its core's
+    // pixels after the exclude boxes.
+    use serde_json::json;
+    use whizbang_core::artifact::Artifact;
+    use whizbang_core::artifact::Contents as _;
+    use whizbang_core::contract::Executor as _;
+    use whizbang_core::contract::{Call, Value};
+    let (w, h) = (20, 12);
+    let shop = super::shaping::Shop::new("select-measures", None);
+    let left = mask_of(w, h, plane(w, h, |x, y| x < 6 && y < 6), &[0; 240]);
+    let right = mask_of(w, h, plane(w, h, |x, y| x >= 10 && y < 6), &[0; 240]);
+    let wide = mask_of(w, h, plane(w, h, |x, y| x < 14 && y < 2), &[0; 240]);
+    let ids: Vec<_> = [left, right, wide]
+        .into_iter()
+        .map(|mask| shop.put(Artifact::Mask(mask)))
+        .collect();
+    let mut call = Call::new("select")
+        .argument("at", Value::text("1 1"))
+        .argument("exclude", Value::text("0 0 1 1"));
+    for id in &ids {
+        call = call.input("mask", *id);
+    }
+    let finished = shop.engine.submit(&call).unwrap();
+    assert_eq!(finished.outcome().name(), "completed");
+    // `left` and `wide` hold the pixel at 1 1: 36 and 28 pixels, 12 shared, less the one
+    // the box clears.
+    let measured = json!({"measurements": [
+        {"name": "masks_given", "value": 3, "unit": "masks"},
+        {"name": "masks_kept", "value": 2, "unit": "masks"},
+        {"name": "core_px", "value": 36 + 28 - 12 - 1, "unit": "px"},
+    ]});
+    assert_eq!(finished.measurements(), Some(&measured));
+    let generation = shop.store.snapshot().unwrap();
+    let held = generation.run(finished.run().as_str()).unwrap();
+    let entry = held.get("diagnostics/select.json").unwrap();
+    let kept: serde_json::Value =
+        serde_json::from_slice(&shop.store.read_record(entry).unwrap()).unwrap();
+    assert_eq!(kept, measured);
+}

@@ -195,6 +195,11 @@ impl Object {
         }
     }
 
+    /// Whether the object has this field.
+    pub(super) fn has(&self, key: &str) -> bool {
+        self.fields.contains_key(key)
+    }
+
     /// A text that may be left out: none when the object has no such field.
     pub(super) fn text_if_there(&mut self, key: &str) -> Result<Option<String>, Refused> {
         if !self.fields.contains_key(key) {
