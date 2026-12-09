@@ -133,6 +133,18 @@ A condition on the value of `until` (a need for each step it may stop before) wo
 a new kind of condition in the descriptor, which says only whether an argument is given;
 the recipes that fill end in `fill`, so the last step is where the paid need is.
 
+**`until` alone plans its stretch (amended with plan mU, task B0e, item 4).** Not every
+recipe that fills ends in `fill`: `seam` fills, then puts the canvas back, so its filler
+was needed whatever `until` said. A call with `until` and no `from` is now planned as a
+run from a step is (ADR 0004, "A call's plan"; "A run from a step" below): the stretch
+from the first step to `until`, for each capability the requests of its steps alone. So
+a capability no step of the stretch needs is not needed, not resolved and not reserved,
+and `seam` until `ramp` is ready with no filler configured
+(`recipe::a_seam_until_ramp_needs_no_filler_and_reserves_nothing_for_one`); the whole
+recipe, and a stretch that reaches its `fill`, still need one
+(`recipe::a_seam_whole_still_needs_its_filler`). A call with neither `from` nor `until`
+plans nothing, as before.
+
 **What a recipe hands back is its steps'.** An output a step committed is taken as the
 recipe's output by the executor's check of what an action hands back, since a run the
 recipe called committed it (ADR 0008; plan m3, F1's second pull request: a stored
@@ -171,7 +183,8 @@ end but through `until`. So the runner gains `from`, the mirror of `until`.
   steps of the stretch alone, so a capability only skipped steps need is not resolved,
   is not missing where none is configured, and adds nothing to the estimate. The
   features asked of a capability stay those of every step that names it. A call without
-  `from` plans nothing and is prepared as before, `until` included.
+  `from` plans nothing and is prepared as before, `until` included (amended with plan mU,
+  task B0e: a call with `until` alone plans its stretch too, above).
 - **The record** says where the run started and what it was given (`started`, `run/6`,
   ADR 0005), and lists the steps that ran.
 

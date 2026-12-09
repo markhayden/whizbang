@@ -435,7 +435,14 @@ fn show(root: &Path, given: &str, json: bool, diagnostic: Option<&str>) -> Resul
         return Ok(record.to_bytes());
     }
     let called = called_records(&reader, &generation, &record);
-    Ok(text_of(&record, &called).into_bytes())
+    // The share each attempt of a loop repainted, from its fill run's report.
+    let painted: Vec<Option<f64>> = (record.attempts().iter())
+        .flat_map(|attempts| attempts.list.iter())
+        .map(|attempt| {
+            whizbang::play_result::attempt_painted_share(&reader, &generation, &attempt.runs)
+        })
+        .collect();
+    Ok(text_of(&record, &called, &painted).into_bytes())
 }
 
 /// The most runs below one that `runs show` reads to add up what they cost.
@@ -563,9 +570,10 @@ fn admitted_text(admission: &Admission) -> String {
     )
 }
 
-/// A record for a person: every group, the empty ones said to be empty; and, for a run
-/// that called others, what it and they cost together.
-fn text_of(record: &RunRecord, called: &Called) -> String {
+/// A record for a person: every group, the empty ones said to be empty; for a run that
+/// called others, what it and they cost together; and for a loop, the share of the
+/// picture each attempt's fill repainted, `painted`, in the attempts' order.
+fn text_of(record: &RunRecord, called: &Called, painted: &[Option<f64>]) -> String {
     let identity = record.identity();
     let asked = record.asked();
     let outcome = record.outcome();
@@ -848,24 +856,21 @@ fn text_of(record: &RunRecord, called: &Called) -> String {
         ));
     }
     // A loop's attempts (plan m4, task L1): each with its verdict or the reason it has
-    // none, what its retry changed, how many runs it made and what its requests
-    // settled; then which was kept, and why the attempts ended. Only a loop has them.
+    // none, what its retry changed (a first attempt is no retry, and says so), the share
+    // of the picture its fill repainted (plan mU, task B0e, item 2), how many runs it
+    // made and what its requests settled; then which was kept, and why the attempts
+    // ended. Only a loop has them.
     if let Some(attempts) = record.attempts() {
         line(format!("attempts: {}", attempts.list.len()));
-        for attempt in &attempts.list {
+        for (at, attempt) in attempts.list.iter().enumerate() {
             let word = |value: serde_json::Value| value.as_str().unwrap_or("none").to_owned();
             let verdict = match (&attempt.verdict, &attempt.unchecked) {
                 (Some(decision), _) => word(serde_json::to_value(decision).unwrap_or_default()),
                 (None, Some(why)) => format!("not checked ({})", shown(why)),
                 (None, None) => "not checked".to_owned(),
             };
-            let changed = match &attempt.changed {
-                None => "nothing changed".to_owned(),
-                Some(record::Changed::Wider { px }) => format!("a wider mask, grow px {px}"),
-                Some(record::Changed::Located { crops }) => {
-                    format!("{} crops looked into", crops.len())
-                }
-            };
+            let changed =
+                whizbang::play_result::attempt_change(attempt, painted.get(at).copied().flatten());
             line(format!(
                 "  attempt {}\t{verdict}\t{changed}\t{} runs\tsettled {}",
                 attempt.attempt,

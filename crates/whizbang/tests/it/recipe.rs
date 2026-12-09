@@ -14,7 +14,7 @@ use whizbang::wiring::{self, Over};
 use whizbang_core::capability::{Declaration, Price, feature};
 use whizbang_core::config::{Kind, KindRefused, Table};
 use whizbang_core::contract::record::stored;
-use whizbang_core::contract::{Capability, Made, ModelIdentity, RunRecord, Value};
+use whizbang_core::contract::{Call, Capability, Executor, Made, ModelIdentity, RunRecord, Value};
 use whizbang_core::egress::Recipient;
 use whizbang_core::identity::Digest;
 use whizbang_core::store::fs::RealFs;
@@ -334,4 +334,48 @@ image = "removed.image"
     let read = whizbang_core::recipe::Recipe::read(looping).unwrap();
     let error = read.check(&registry).err().unwrap();
     assert!(error.why.starts_with("remove_checked is a loop"), "{error}");
+}
+
+/// A runner under no config, so no backend at all, over a store holding a panorama of 64
+/// by 32 (on the disk without the syncs, which these tests do not test); and a call of
+/// `seam` on the panorama.
+fn seam_unconfigured(label: &str) -> (Scratch, whizbang_core::contract::Engine, Call) {
+    let dir = Scratch::new(label);
+    let fs = Arc::new(crate::checked::Unsynced);
+    let (root, image) = crate::checked::with_picture(&dir, 1_000_000, fs.clone(), true, (64, 32));
+    let store = Arc::new(Store::open(&root, fs).unwrap());
+    let engine = wiring::runner(wiring::registry().unwrap(), store, &Over::nothing()).unwrap();
+    let id = whizbang_core::artifact::ArtifactId(image.parse::<Digest>().unwrap());
+    (dir, engine, Call::new("seam").input("image", id))
+}
+
+#[test]
+fn a_seam_until_ramp_needs_no_filler_and_reserves_nothing_for_one() {
+    // Plan mU, task B0e, item 4: a call with `until` alone plans the stretch from the
+    // first step to `until`. `seam` fills before its last step, `put`, so `until`
+    // reaching only `ramp` needs no filler: none is needed, resolved or reserved, and
+    // the call is ready with none configured.
+    let (_dir, engine, call) = seam_unconfigured("recipe-seam-until");
+    let prepared = engine
+        .prepare(&call.argument("until", Value::text("ramp")))
+        .unwrap();
+    assert!(prepared.needs().is_empty(), "{:?}", prepared.needs());
+    assert_eq!(prepared.estimate().micros(), 0);
+    let plan = prepared.plan().expect("the stretch is planned");
+    assert_eq!(plan.requests(Capability::Fill), Some(0));
+}
+
+#[test]
+fn a_seam_whole_still_needs_its_filler() {
+    // The whole recipe, and a stretch that reaches its fill, still need a filler: with
+    // none configured, neither is ready, and the filler is what is missing.
+    let (_dir, engine, call) = seam_unconfigured("recipe-seam-whole");
+    for asked in [call.clone(), call.argument("until", Value::text("fill"))] {
+        let prepared = engine.prepare(&asked).unwrap();
+        let whizbang_core::contract::Readiness::NotReady(missing) = prepared.readiness() else {
+            panic!("{prepared:?}");
+        };
+        let capabilities: Vec<Capability> = missing.iter().map(|m| m.capability()).collect();
+        assert_eq!(capabilities, [Capability::Fill], "{prepared:?}");
+    }
 }

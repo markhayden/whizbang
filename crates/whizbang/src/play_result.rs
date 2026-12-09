@@ -28,7 +28,8 @@
 //! what its colours mean, in the tool's own words
 //! (`whizbang_squint::evidence_pictures::key_of`). And `painted_share`, the share of the
 //! picture a fill repainted, which a run of a recipe or a loop that called fill reads
-//! from the fill run in its tree that made its result ([`painted_share`]).
+//! from the fill run in its tree that made its result ([`painted_share`]); a loop's
+//! attempt gives the share its own fill repainted ([`attempt_painted_share`]).
 //!
 //! **Run again** is a new draft of the same task from the run's saved inputs and
 //! arguments, with each backend it resolved written out; it is a copy, and changing it
@@ -730,11 +731,15 @@ fn attempts_json(store: &Store, record: &RunRecord) -> Json {
                     json!(format!("looked again in {} place(s)", crops.len()))
                 }
             };
+            let painted = generation
+                .as_ref()
+                .and_then(|generation| attempt_painted_share(store, generation, &attempt.runs));
             json!({
                 "attempt": attempt.attempt,
                 "verdict": attempt.verdict.map(decision_word),
                 "unchecked": attempt.unchecked.as_deref().map(escaped),
                 "changed": changed,
+                "painted_share": painted,
                 "cost": dollars(attempt.settled_micros),
                 "picture": picture,
                 "diagnostic": true,
@@ -934,6 +939,40 @@ pub fn painted_share(store: &dyn Contents, records: &[RunRecord]) -> Option<f64>
     let space = read.space();
     let all = f64::from(space.width()) * f64::from(space.height());
     (all > 0.0).then(|| (painted / all).min(1.0))
+}
+
+/// The share of the picture one attempt of a loop repainted, from 0 to 1: the
+/// `painted_share` of the last fill run among the runs the attempt made and the runs they
+/// called ([`tree`]), as its report `fill.json` states it (plan mU, task B0e, item 2).
+/// None when no fill of the attempt kept its report: the attempt ended before its fill,
+/// or its runs are not read.
+pub fn attempt_painted_share(
+    store: &dyn Contents,
+    generation: &Generation,
+    runs: &[String],
+) -> Option<f64> {
+    runs.iter().rev().find_map(|run| {
+        let made = tree(store, record_in(store, generation, run)?);
+        (made.iter().rev()).find_map(|one| fill_measured(store, one).map(|(share, _)| share))
+    })
+}
+
+/// What `runs show` says of one attempt of a loop between its verdict and its runs, two
+/// fields (plan mU, task B0e, item 2): what its retry changed, or `first attempt` for the
+/// first, which no retry made; then the share of the picture its fill repainted, as
+/// [`attempt_painted_share`] reads it (`repainted 3.9 %`), or that none was measured.
+pub fn attempt_change(attempt: &record::Attempt, painted: Option<f64>) -> String {
+    let changed = match &attempt.changed {
+        None if attempt.attempt <= 1 => "first attempt".to_owned(),
+        None => "no change recorded".to_owned(),
+        Some(Changed::Wider { px }) => format!("a wider mask, grow px {px}"),
+        Some(Changed::Located { crops }) => format!("{} crops looked into", crops.len()),
+    };
+    let repainted = match painted {
+        Some(share) => format!("repainted {:.1} %", share * 100.0),
+        None => "no repaint measured".to_owned(),
+    };
+    format!("{changed}\t{repainted}")
 }
 
 /// The run's evidence picture, when its tool kept one: the diagnostic's name and what its

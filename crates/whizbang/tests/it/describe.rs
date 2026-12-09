@@ -866,7 +866,6 @@ fn each_recipe_and_loop_names_its_kit_and_a_title_held_to_the_rule() {
         .find(|action| action["kind"] == "loop")
         .unwrap();
     assert_eq!(looped["kit"], "rascal");
-    assert_eq!(looped["title"], "Remove, checked");
     assert_eq!(looped["uses"], "squint");
     // A title that breaks the rule is refused where a descriptor is made.
     for bad in [
@@ -880,6 +879,20 @@ fn each_recipe_and_loop_names_its_kit_and_a_title_held_to_the_rule() {
 
 /// The description is static: the same bytes, kits and titles among them, from one run
 /// to the next and as the reference holds them.
+#[test]
+fn remove_checked_is_titled_remove_and_check() {
+    // The loop's title (plan mU, task B0e, item 1; ADR 0040, amended 2026-12-08), in the
+    // description the reference holds, which another test holds to the binary's. Its
+    // action name stays `remove_checked`.
+    let doc: serde_json::Value = serde_json::from_str(indented_description()).unwrap();
+    let looped = (doc["actions"].as_array().unwrap().iter())
+        .find(|action| action["name"] == "remove_checked")
+        .unwrap();
+    assert_eq!(looped["kind"], "loop");
+    assert_eq!(looped["title"], "Remove and check");
+    assert!(!indented_description().contains("Remove, checked"));
+}
+
 #[test]
 fn the_description_is_static_with_kits_and_titles() {
     // In process, twice, over two registries the build makes; the binary's own bytes

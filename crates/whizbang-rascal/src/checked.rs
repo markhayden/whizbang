@@ -808,7 +808,7 @@ impl RemoveChecked {
         )
         // A task of rascal's that uses squint (ADR 0040; plan m5, task W1, item 2).
         .kit(crate::recipes::KIT)
-        .title("Remove, checked")
+        .title("Remove and check")
         .uses("squint")
         .argument(Argument::required(
             "prompt",

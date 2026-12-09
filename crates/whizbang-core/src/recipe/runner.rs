@@ -31,8 +31,12 @@
 //! artifact any later call takes, until the recipe's run is deleted (plan m3, task Q1's
 //! third pull request: a step's own outputs are names of the recipe's run alone). A
 //! capability only the last step needs is needed only without it, so `until` reserves
-//! nothing for a step it never reaches (plan m3, task F1, item 6). A recipe of one step
-//! has no `until`.
+//! nothing for a step it never reaches (plan m3, task F1, item 6); and a call with `until`
+//! alone plans the stretch from the first step to `until`, as a run from a step plans its
+//! own, so a capability no step of that stretch needs is not needed, not resolved and not
+//! reserved, wherever in the recipe its step stands (plan mU, task B0e, item 4: `seam`
+//! until `ramp` needs no filler, though its `fill` is not its last step). A recipe of one
+//! step has no `until`.
 //!
 //! **A run from a step** (ADR 0033, "A run from a step"). [`FROM`] is the mirror of
 //! `until`: the id of a step after the first. The recipe runs that step and those after
@@ -663,12 +667,21 @@ impl Action for RecipeAction {
         &self.descriptor
     }
 
-    /// The plan of a run from a step: for each capability the call could need, the
-    /// requests of the steps of the stretch alone. A call without `from` plans
-    /// nothing, and is prepared as the descriptor states.
+    /// The plan of a run of a stretch, from a step, to a step (`until`), or both: for
+    /// each capability the call could need, the requests of the steps of the stretch
+    /// alone, so a capability no step of it needs is not needed, not resolved and not
+    /// reserved (plan mU, task B0e, item 4: `seam` until `ramp` needs no filler). A
+    /// call with neither plans nothing, and is prepared as the descriptor states.
     fn plan(&self, planning: &Planning<'_>) -> Option<Plan> {
-        let first = self.place(planning.argument(FROM))?;
-        let last = match planning.argument(UNTIL) {
+        let (from, until) = (planning.argument(FROM), planning.argument(UNTIL));
+        if from.is_none() && until.is_none() {
+            return None;
+        }
+        let first = match from {
+            Some(from) => self.place(Some(from))?,
+            None => 0,
+        };
+        let last = match until {
             Some(until) => self.place(Some(until))?,
             None => self.recipe.steps.len() - 1,
         };

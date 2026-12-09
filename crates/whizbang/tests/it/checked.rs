@@ -827,7 +827,7 @@ impl Fs for Memory {
 /// and an allowance of this many millionths of a US dollar: made here, in the test's
 /// process, on the file system given, since a command for each took most of a test's
 /// time. What comes back is the store's path and the picture's identity.
-fn with_picture(
+pub(crate) fn with_picture(
     dir: &Scratch,
     allowance: u64,
     fs: Arc<dyn Fs>,

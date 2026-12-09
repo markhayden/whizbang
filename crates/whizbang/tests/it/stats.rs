@@ -246,8 +246,10 @@ fn runs_stats_counts_a_loops_attempts_and_retries() {
         .split_once("attempts: 2\n")
         .expect("the attempts are shown");
     let lines: Vec<&str> = said.lines().take(4).collect();
-    assert!(lines[0].starts_with("  attempt 1\tfail\tnothing changed\t4 runs\tsettled $"));
-    assert!(lines[1].starts_with("  attempt 2\tpass\ta wider mask, grow px 8\t3 runs\tsettled $"));
+    assert!(lines[0].starts_with("  attempt 1\tfail\tfirst attempt\trepainted "));
+    assert!(lines[0].contains(" %\t4 runs\tsettled $"), "{}", lines[0]);
+    assert!(lines[1].starts_with("  attempt 2\tpass\ta wider mask, grow px 8\trepainted "));
+    assert!(lines[1].contains(" %\t3 runs\tsettled $"), "{}", lines[1]);
     assert_eq!(
         lines[2..],
         ["  kept: attempt 2", "  ended: attempt 2 passed"]

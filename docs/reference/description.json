@@ -2343,7 +2343,7 @@
       "purpose": "Removes what a phrase names, has the result checked against its source, and tries again a bounded number of times.",
       "use": "To remove a thing you can name in words and know whether the result was checked; it hands back its best attempt with the verdict, and says when it was not checked.",
       "kit": "rascal",
-      "title": "Remove, checked",
+      "title": "Remove and check",
       "uses": "squint",
       "arguments": [
         {
