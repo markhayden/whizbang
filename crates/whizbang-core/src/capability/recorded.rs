@@ -487,7 +487,9 @@ impl CourseState {
     }
 }
 
-/// The fault a stopped replay answers a request with.
+/// The fault a stopped replay answers a request with: one to send again at once, since
+/// nothing a wait gives changes what the store holds (plan mU, task B0f: a loop's check
+/// otherwise waited its whole backoff, seven seconds, before it failed).
 fn stopped(stop: &Stop, earlier: bool) -> Fault {
     let said = match (earlier, stop.kind) {
         (true, _) => format!(
@@ -502,7 +504,7 @@ fn stopped(stop: &Stop, earlier: bool) -> Fault {
             format!("the replay cannot answer this request: {}", stop.why)
         }
     };
-    Fault::new(FaultKind::Unavailable, &said)
+    Fault::new(FaultKind::Unavailable, &said).retry_after_ms(0)
 }
 
 fn unrecorded() -> ModelIdentity {

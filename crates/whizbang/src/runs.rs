@@ -436,7 +436,7 @@ fn show(root: &Path, given: &str, json: bool, diagnostic: Option<&str>) -> Resul
     }
     let called = called_records(&reader, &generation, &record);
     // The share each attempt of a loop repainted, from its fill run's report.
-    let painted: Vec<Option<f64>> = (record.attempts().iter())
+    let painted: Vec<Option<whizbang::play_result::Repaint>> = (record.attempts().iter())
         .flat_map(|attempts| attempts.list.iter())
         .map(|attempt| {
             whizbang::play_result::attempt_painted_share(&reader, &generation, &attempt.runs)
@@ -573,7 +573,11 @@ fn admitted_text(admission: &Admission) -> String {
 /// A record for a person: every group, the empty ones said to be empty; for a run that
 /// called others, what it and they cost together; and for a loop, the share of the
 /// picture each attempt's fill repainted, `painted`, in the attempts' order.
-fn text_of(record: &RunRecord, called: &Called, painted: &[Option<f64>]) -> String {
+fn text_of(
+    record: &RunRecord,
+    called: &Called,
+    painted: &[Option<whizbang::play_result::Repaint>],
+) -> String {
     let identity = record.identity();
     let asked = record.asked();
     let outcome = record.outcome();

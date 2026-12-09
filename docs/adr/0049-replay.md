@@ -111,7 +111,12 @@ choices found above, would give it. So a recorded family is not refused for a ba
 config would hold (`replay::an_offline_replay_of_remove_checked_with_its_judge_reproduces_with_no_backend_configured`),
 and a live replay is still held to the config
 (`replay::a_live_replay_still_needs_a_configured_backend`). A request the handles cannot
-answer is still diverged or unanswerable, as below.
+answer is still diverged or unanswerable, as below: a loop whose judge's turns held an
+opaque part is admitted under no config and reports `unanswerable`, sending nothing
+(`replay::an_offline_replay_of_a_loop_whose_turn_held_an_opaque_part_is_admitted_and_unanswerable`;
+before this line it was refused at admission). The fault a stopped replay answers a
+request with asks no wait before it is sent again (plan mU, task B0f), so the loop's
+check does not sit out its backoff against a store that will not change.
 
 The handles answer from the original family, and from nothing else:
 
