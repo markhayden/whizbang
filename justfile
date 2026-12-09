@@ -128,6 +128,14 @@ ui-check:
 e2e:
     scripts/e2e.sh
 
+# The new interface's screenshot baselines (ui-next/e2e/*-snapshots/), written here as CI's
+# Ubuntu runner draws them: in Docker, in the image of scripts/ui-baselines/Dockerfile, with
+# the Chrome, Node and Playwright CI uses; commit what it changed with the change that moved
+# them. `--changed` writes only those that no longer match. Heavy (scripts/ui-baselines.sh).
+[positional-arguments]
+ui-baselines *args:
+    scripts/ui-baselines.sh "$@"
+
 # The real timeout: a fixture test that sleeps 31 seconds fails by timeout at 30. About 35
 # seconds, so it is not in `check`; CI runs it on one runner.
 test-timeout:

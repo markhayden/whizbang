@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Inside the container of scripts/ui-baselines.sh, in its copy of the working tree (/work):
+# the gallery build, the fixture host, then Playwright writing the screenshot baselines of
+# the project `gallery` (ui-next/e2e/gallery*.spec.ts), each copied to /out. Not run by hand.
+"$BASH" -n "${BASH_SOURCE[0]}" || { echo "ui baselines: ${BASH_SOURCE[0]} has a syntax error; refusing to run" >&2; exit 2; }
+main() {
+set -euo pipefail
+export LC_ALL=C
+cd /work
+[ -d /cache ] && [ -d /out ] || { echo "ui baselines: run by scripts/ui-baselines.sh, in its container" >&2; exit 2; }
+case "${WHIZBANG_BASELINES_MODE:-}" in
+  all | changed) ;;
+  *) echo "ui baselines: WHIZBANG_BASELINES_MODE must be all or changed" >&2; exit 2 ;;
+esac
+export CARGO_HOME=/cache/cargo CARGO_TARGET_DIR=/cache/target npm_config_cache=/cache/npm
+echo "ui baselines: $(google-chrome --version), Node $(node --version), $(uname -m)"
+
+scripts/ui.sh build next --gallery
+cargo build --quiet -p whizbang --example play_fixture --features page-dir
+fixture=$CARGO_TARGET_DIR/debug/examples/play_fixture
+[ -x "$fixture" ] || { echo "ui baselines: no fixture host at $fixture" >&2; exit 1; }
+(cd ui-next && WHIZBANG_PLAY_FIXTURE="$fixture" ../scripts/thread-guard.sh node_modules/.bin/playwright test \
+  --project gallery --update-snapshots="$WHIZBANG_BASELINES_MODE" e2e/gallery)
+for dir in ui-next/e2e/*-snapshots; do
+  mkdir -p "/out/$(basename "$dir")"
+  cp "$dir"/*.png "/out/$(basename "$dir")/"
+done
+}
+main "$@"; exit
