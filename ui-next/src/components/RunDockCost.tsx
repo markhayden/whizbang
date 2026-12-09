@@ -25,9 +25,16 @@ export interface RunDockCostProps {
   onAllowance?: () => void;
 }
 
+const micros = (usd: number) => Math.round(usd * 1_000_000);
+
 /** Whether the worst case fits in what is left; to the millionth, as the books count. */
 export function fits(atMost: number, left: number): boolean {
-  return Math.round(atMost * 1_000_000) <= Math.round(left * 1_000_000);
+  return micros(atMost) <= micros(left);
+}
+
+/** One sum less another, taken in millionths as the books count, so that equal sums leave $0.00 and never a float's crumb. */
+export function less(from: number, take: number): number {
+  return (micros(from) - micros(take)) / 1_000_000;
 }
 
 export function RunDockCost({ atMost, what, sends, left, allowance, last, fewer, onRun, onFewer, onAllowance }: RunDockCostProps) {
@@ -46,8 +53,8 @@ export function RunDockCost({ atMost, what, sends, left, allowance, last, fewer,
         {line(COPY.dock.atMost, `${most} · ${what}`, "dock-cost__figure")}
         {ok && sends ? line(COPY.dock.sends, sends) : null}
         {ok
-          ? line(COPY.dock.leftAfter, COPY.dock.of(amount(left - atMost), amount(allowance, true)), "dock-cost__figure")
-          : line(COPY.dock.left, COPY.dock.short(amount(left), amount(atMost - left)), "dock-cost__figure dock-cost__short")}
+          ? line(COPY.dock.leftAfter, COPY.dock.of(amount(less(left, atMost)), amount(allowance, true)), "dock-cost__figure")
+          : line(COPY.dock.left, COPY.dock.short(amount(left), amount(less(atMost, left))), "dock-cost__figure dock-cost__short")}
       </dl>
       {ok ? (
         <button type="button" class="button button--main dock-cost__run" onClick={onRun}>

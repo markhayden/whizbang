@@ -142,7 +142,7 @@ describe("TopBar and StatusBar", () => {
   });
   it("says whether the host answers, the store, each backend and the version", () => {
     const view = render(<StatusBar reach="ready" store="/data/whizbang" version="0.1.0" backends={[{ name: "bria", ready: true }, { name: "sam3", ready: false }]} />);
-    expect(view.text()).toBe("● ready · store /data/whizbang · bria ● · sam3 ●whizbang 0.1.0");
+    expect(view.text()).toBe("● ready · store /data/whizbang · bria ● · sam3 ● not readywhizbang 0.1.0");
     expect(view.all(".status-bar__dot--ready")).toHaveLength(2);
     view.rerender(<StatusBar reach="refused" />);
     expect(view.get("[role=status]").textContent).toBe("● not connected");

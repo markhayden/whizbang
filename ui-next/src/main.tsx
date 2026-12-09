@@ -12,6 +12,7 @@ import "./tokens.css";
 import "./base.css";
 import "./components/components.css";
 import "./components/board.css";
+import "./components/kept.css";
 import "./shell/shell.css";
 
 const root = document.getElementById("app");
