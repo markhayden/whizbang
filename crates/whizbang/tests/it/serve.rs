@@ -1711,23 +1711,26 @@ fn mcp_a_tool_result_carries_structured_content_by_result_1() {
         held.sort_unstable();
         assert_eq!(held, keys);
     }
-    let run = RunId::parse(&run_of(&read)).unwrap();
-    let said = whizbang_serve::Door::said(
-        world.door.as_ref(),
-        "segment",
-        &run,
-        &ended(&world.executor, &run),
-    );
-    let lines: Vec<String> = said.text.split('\n').map(whizbang_serve::escaped).collect();
-    let text = read["content"][0]["text"].as_str().unwrap();
-    assert_eq!(text, lines.join("\n"));
-    let mut shape = text.lines();
-    assert_eq!(
-        shape.next(),
-        Some(format!("run {} completed", run.as_str()).as_str())
-    );
-    assert!(shape.next().unwrap().starts_with("mask sha256:"), "{text}");
-    assert_eq!(shape.next(), None, "{text}");
+    // Under each revision the text is what the door says of the run, its lines escaped.
+    for result in [&segmented, &read] {
+        let run = RunId::parse(&run_of(result)).unwrap();
+        let said = whizbang_serve::Door::said(
+            world.door.as_ref(),
+            "segment",
+            &run,
+            &ended(&world.executor, &run),
+        );
+        let lines: Vec<String> = said.text.split('\n').map(whizbang_serve::escaped).collect();
+        let text = result["content"][0]["text"].as_str().unwrap();
+        assert_eq!(text, lines.join("\n"));
+        let mut shape = text.lines();
+        assert_eq!(
+            shape.next(),
+            Some(format!("run {} completed", run.as_str()).as_str())
+        );
+        assert!(shape.next().unwrap().starts_with("mask sha256:"), "{text}");
+        assert_eq!(shape.next(), None, "{text}");
+    }
     // And none of the five holds a path or a key.
     world.holds_no_path_or_key(&[segmented, filled, checked, invalid, failed]);
 }
@@ -1823,15 +1826,19 @@ impl Kitted {
             for place in &places {
                 assert!(!said.contains(place.as_str()), "{said}");
             }
-            // No text in it reads as a path: no word of it, anywhere in the text, starts at
-            // a root or a home (so neither the home folder nor the models directory under
-            // it), and none names a drive or a file address.
+            // No text in it reads as a path: no word of it, anywhere in the text, is a root
+            // or a home followed by a path's character (so neither the home folder nor the
+            // models directory under it), and none names a drive or a file address.
             let mut texts = Vec::new();
             strings(structured, &mut texts);
             for text in texts {
                 let rooted = text
                     .split(|c: char| c.is_whitespace() || "\"'`(=,".contains(c))
-                    .any(|word| word.starts_with('/') || word.starts_with('~'));
+                    .filter_map(|word| word.strip_prefix(['/', '~']))
+                    .any(|rest| {
+                        (rest.chars().next())
+                            .is_some_and(|c| c.is_alphanumeric() || "._-/".contains(c))
+                    });
                 let pathlike = rooted
                     || text.contains(":\\")
                     || text.contains("file:")

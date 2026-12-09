@@ -707,10 +707,12 @@ fn a_runs_result_is_result_1_with_outputs_measurements_and_verdict() {
     // The run route gives the same object.
     let polled = client.api("GET", &format!("/v1/runs/{run}"));
     assert_eq!(&polled.json()["result"], structured);
-    // A check: the run route knows no call, and names the action the run's record names,
-    // the use case's recipe, which is a tool of its own too. Its verdict, reasons and
-    // findings are held over stdio
+    // A check the judge fails: the run route knows no call, and names the action the run's
+    // record names, the use case's recipe, which is a tool of its own too; the rest, its
+    // verdict and findings read through that recipe's descriptor, is the call's. What the
+    // verdict holds is held over stdio
     // (`serve::mcp_a_tool_result_carries_structured_content_by_result_1`).
+    engined.kit().set("fail").unwrap();
     let images = json!([{"id": image, "role": "candidate"}]);
     let checked = client.call(
         json!(2),
@@ -719,8 +721,11 @@ fn a_runs_result_is_result_1_with_outputs_measurements_and_verdict() {
         None,
     );
     let run = checked.header("whizbang-run").unwrap();
-    let polled = client.api("GET", &format!("/v1/runs/{run}")).json()["result"].clone();
+    let mut polled = client.api("GET", &format!("/v1/runs/{run}")).json()["result"].clone();
     assert_eq!(polled["action"], "reality-checks", "{}", checked.text());
+    assert_eq!(polled["verdict"]["decision"], "fail", "{polled}");
+    polled["action"] = json!("check");
+    assert_eq!(polled, checked.result()["structuredContent"]);
 }
 
 /// The hourly collection (plan m6, task D1, item 5), on a clock of the test's: at its

@@ -292,9 +292,9 @@ jobs:
 
   # The other part of the fast tests on each runner, which `check` leaves out: the sweeps
   # (the test group `crash-sweeps` of .config/nextest.toml, which runs two at a time,
-  # squint's check of every use case, and the steady slow modules of plan mU, task T1),
-  # under the same limit of 300 seconds of test time
-  # (`just timing-sweeps`, scripts/timing.sh). With them in `check (macos-15)` its test
+  # squint's check of every use case, and the steady slow modules of plan mU, task T1,
+  # none of which starts the pack's worker: this job installs no Python), under the same
+  # limit of 300 seconds of test time (`just timing-sweeps`, scripts/timing.sh). With them in `check (macos-15)` its test
   # time came to 225 to 271 seconds of the 300 (November 2026); the sweeps alone were 233
   # seconds of the tests' summed durations there. Set up as `check` is; it needs neither
   # Node nor the pack's Python. On Linux its scratch folders are in memory as in `check`.

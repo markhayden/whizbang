@@ -218,7 +218,8 @@ shard. A change to any of them is the owner's ("Open questions").
   coverage before it adds tests. T1 found the part `fast` at 244 and 260 s on main's last
   runs (and 259 to 295 s on one unchanged pull request), most of the growth host tests, and
   moved the steady slow modules that `$STEADY` in `scripts/timing.sh` names into the part
-  `sweeps`, whose macOS runs left one of three cores idle beside the crash sweeps.
+  `sweeps`, whose macOS runs left one of three cores idle beside the crash sweeps. The job
+  `sweeps` installs no Python, so a module that starts the pack's worker stays in `fast`.
 
 **The Chrome tier.**
 
