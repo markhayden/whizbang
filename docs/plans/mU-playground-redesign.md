@@ -334,12 +334,12 @@ stop points.
 | resize | primitive | image:image | resized:image |  |
 | seam | recipe | image:image, from_cut_image:image?, from_cut_plan:plan?, from_line_location:location?, from_fan_band:band_profile?, from_band_mask:mask?, from_ramp_mask:mask?, from_apply_image:image?, from_apply_mask:mask?, from_fill_image:image?, from_fill_mask:mask? | image:image, mask:mask, until_cut_image:image?, until_cut_plan:plan?, until_line_location:location?, until_fan_band:band_profile?, until_band_mask:mask?, until_ramp_mask:mask?, until_apply_image:image?, until_apply_mask:mask?, until_fill_image:image?, until_fill_mask:mask? |  |
 | segment | primitive | image:image | mask:mask[0–64] |  |
-| select | primitive | mask:mask[1–64] | mask:mask |  |
+| select | primitive | mask:mask[1–64] | mask:mask | measurements |
 | shrink | primitive | mask:mask | mask:mask |  |
 | source-fidelity | recipe | images:image[1–None], from_details_images:image[0–32] | until_details_images:image[0–32] | verdict, findings |
 | stroke | primitive | image:image | location:location |  |
 | subtract | primitive | mask:mask, subtract:mask?, location:location? | mask:mask |  |
-| tighten | primitive | stroke:location, image:image | mask:mask |  |
+| tighten | primitive | stroke:location, image:image | mask:mask | measurements |
 | unwindow | primitive | image:image, crop:image, mask:mask | image:image |  |
 | view | primitive | image:image, also:image? | crops:image[1–2] | measurements |
 | window | primitive | image:image, mask:mask | image:image, mask:mask |  |
