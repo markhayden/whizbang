@@ -29,3 +29,8 @@
 .gallery__column { flex-shrink: 0; width: 440px; }
 .gallery__column--grow { flex: 1 1 440px; }
 .gallery__stack--replay { flex-shrink: 0; width: 420px; gap: 12px; }
+/* The board's section 8 (task B1c-3). */
+.gallery__part { display: flex; flex-direction: column; gap: 12px; padding-top: 14px; }
+.gallery__narrow { width: 420px; }
+.gallery__row--controls { gap: 40px; }
+.gallery__stack--tight { gap: 10px; }

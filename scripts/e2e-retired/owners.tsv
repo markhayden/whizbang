@@ -93,22 +93,22 @@ unit	ui/src/components/inputs.test.tsx	BindingPicker	b1c,b2b
 unit	ui/src/components/navigation.test.tsx	kitTone	b1c
 unit	ui/src/components/navigation.test.tsx	KitPanel and TaskRow	b6
 unit	ui/src/components/navigation.test.tsx	ContinueRow	b6
-unit	ui/src/components/navigation.test.tsx	Breadcrumb	b1c
-unit	ui/src/components/navigation.test.tsx	KitSwitcher	b1c
+unit	ui/src/components/navigation.test.tsx	Breadcrumb	b1c-3
+unit	ui/src/components/navigation.test.tsx	KitSwitcher	b1c-3
 unit	ui/src/components/navigation.test.tsx	SendToMenu	b1c,b6
 unit	ui/src/components/navigation.test.tsx	SentFromBanner	b1c,b6
 unit	ui/src/components/navigation.test.tsx	SearchPalette	b6
-unit	ui/src/components/navigation.test.tsx	TopBar, Wordmark and BrandArt	b1c
+unit	ui/src/components/navigation.test.tsx	TopBar, Wordmark and BrandArt	b1c-3
 unit	ui/src/components/pictures.test.tsx	Canvas	b1c,b4a
 unit	ui/src/components/pictures.test.tsx	Compare	b1c,b4a
 unit	ui/src/components/pictures.test.tsx	HistoryRow	b1c-2
-unit	ui/src/components/pictures.test.tsx	ModelRow	b1c
+unit	ui/src/components/pictures.test.tsx	ModelRow	b8
 unit	ui/src/components/status.test.tsx	Tag	b1c-2
 unit	ui/src/components/status.test.tsx	StatusBar	b1c-2
 unit	ui/src/components/status.test.tsx	VerdictCard	b1c-2
-unit	ui/src/components/status.test.tsx	ProgressBar, SpendMeter, AllowanceBar, CostTable	b1c
-unit	ui/src/components/status.test.tsx	PlanBlock	b1c
-unit	ui/src/components/status.test.tsx	StepList	b1c
+unit	ui/src/components/status.test.tsx	ProgressBar, SpendMeter, AllowanceBar, CostTable	b3,b8
+unit	ui/src/components/status.test.tsx	PlanBlock	b2a
+unit	ui/src/components/status.test.tsx	StepList	b3
 unit	ui/src/contrast.test.ts	contrast	b1b
 unit	ui/src/drafts.test.ts	drafts	b2a
 unit	ui/src/form.test.ts	the form	b2a

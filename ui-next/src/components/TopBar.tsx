@@ -6,9 +6,10 @@
 // and Ctrl+K elsewhere, as src/shell/keys.ts takes either.
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { COPY, PRODUCT_NAME } from "../copy/glossary";
+import { COPY } from "../copy/glossary";
 import type { Meter } from "../shell/money";
 import { SpendMeter } from "./SpendMeter";
+import { Wordmark } from "./Wordmark";
 
 export interface TopLink {
   label: string;
@@ -27,6 +28,8 @@ export interface TopBarProps {
   meterHref?: string;
   menu: TopLink[];
   onSearch?: () => void;
+  /** The wordmark's art, once it is committed; the name in type until then. */
+  wordmark?: string;
   /** Whether the page runs on a Mac, which says ⌘K; by the browser's platform when not given. */
   mac?: boolean;
 }
@@ -37,7 +40,7 @@ export function onMac(nav: Pick<Navigator, "platform" | "userAgent"> | undefined
   return /Mac|iPhone|iPad/.test(nav.platform || nav.userAgent || "");
 }
 
-export function TopBar({ homeHref, where, links, toggles, meter, meterHref, menu, onSearch, mac = onMac() }: TopBarProps) {
+export function TopBar({ homeHref, wordmark, where, links, toggles, meter, meterHref, menu, onSearch, mac = onMac() }: TopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const wrap = useRef<HTMLSpanElement>(null);
   const more = useRef<HTMLButtonElement>(null);
@@ -61,7 +64,7 @@ export function TopBar({ homeHref, where, links, toggles, meter, meterHref, menu
   return (
     <header class="top-bar">
       <a class="top-bar__wordmark" href={homeHref}>
-        {PRODUCT_NAME}
+        <Wordmark src={wordmark} />
       </a>
       <div class="top-bar__where">{where}</div>
       <button type="button" class="top-bar__search" onClick={onSearch} aria-keyshortcuts={mac ? "Meta+K" : "Control+K"}>

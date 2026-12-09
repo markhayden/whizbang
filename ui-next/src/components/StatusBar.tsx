@@ -1,7 +1,8 @@
 // The status bar at the foot of Home (frame D3.1): whether the host answers, the store, each
 // backend's readiness, and the version. It is the page's one status, which a reader that
 // does not see the page is told of as it changes. A backend that is not ready says why after
-// its dot, in the host's words ("no key"), so the dot's colour is never the only sign.
+// its dot, in the host's words ("no key"), or "not ready" when the host gives none, so the
+// dot's colour is never the only sign.
 import { COPY } from "../copy/glossary";
 
 export type Reach = "asking" | "ready" | "offline" | "refused";
@@ -24,7 +25,7 @@ export function StatusBar({ reach, store, backends = [], version }: StatusBarPro
           <span key={backend.name}>
             {" · "}
             {backend.name} {dot(backend.ready)}
-            {!backend.ready && backend.why ? <span class="status-bar__why"> {backend.why}</span> : null}
+            {backend.ready ? null : <span class="status-bar__why"> {backend.why || COPY.reach.notReady}</span>}
           </span>
         ))}
       </span>

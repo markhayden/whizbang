@@ -27,7 +27,7 @@ import { PicturesWent } from "./PicturesWent";
 import { QuitAccounting } from "./QuitAccounting";
 import { receives, Recipients } from "./Recipients";
 import { ReplayResult } from "./ReplayResult";
-import { fits, RunDockCost } from "./RunDockCost";
+import { fits, less, RunDockCost } from "./RunDockCost";
 import { RunRow } from "./RunRow";
 import { StatusBar } from "./StatusBar";
 import { onMac, TopBar } from "./TopBar";
@@ -74,6 +74,11 @@ describe("the status bar's backends", () => {
     expect(view.text()).toBe("● ready · store /data/whizbang · SAM3 ● · HAIKU ● no keywhizbang 0.1.0");
     expect(view.all(".status-bar__dot--ready")).toHaveLength(2);
     expect(view.get(".status-bar__why").textContent).toBe(" no key");
+  });
+  it("says a backend is not ready in words when the host gives no reason, so the dot is never the only sign", () => {
+    const view = render(<StatusBar reach="ready" backends={[{ name: "SAM3", ready: true }, { name: "HAIKU", ready: false }]} />);
+    expect(view.text()).toBe("● ready · SAM3 ● · HAIKU ● not ready");
+    expect(view.all(".status-bar__why").map((why) => why.textContent)).toEqual([" not ready"]);
   });
   it("says the host can't be reached instead, and the host's words as text", () => {
     const view = render(<StatusBar reach="ready" store={HOSTILE} backends={[{ name: "x", ready: false, why: HOSTILE }]} />);
@@ -248,6 +253,11 @@ describe("the run dock's cost", () => {
     expect(view.get(".dock-cost__usually").textContent).toBe("It usually costs far less (the last one was $0.043), but a run is only started when its worst case fits.");
     expect(view.all(".dock-cost__ways button").map((button) => button.textContent)).toEqual(["Make it 1 attempt", "Change the allowance"]);
     expect([fits(0.1, 0.1), fits(0.1 + 0.2, 0.3), fits(0.300001, 0.3)]).toEqual([true, true, false]);
+  });
+  it("leaves $0.00 after a worst case equal to what's left, counted in millionths", () => {
+    const view = render(<RunDockCost atMost={0.1 + 0.2} what="1 fill" left={0.3} allowance={100} />);
+    expect(view.all(".dock-cost__line").map((line) => line.textContent)).toEqual(["At most$0.30 · 1 fill", "Left after$0.00 of $100"]);
+    expect([less(0.3, 0.1 + 0.2), less(0.46, 0.42)]).toEqual([0, 0.04]);
   });
 });
 

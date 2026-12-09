@@ -1,6 +1,7 @@
 // The gallery (plan mU, task B1c; the design file's "Components · dark · v1.0 · frozen"):
 // every component of the shell and of the states every page has, in each of its states,
-// from fixture objects, and the board's sections 2–5 and 7 (./Board.tsx, task B1c-2). The
+// from fixture objects, the board's sections 2–5 and 7 (./Board.tsx, task B1c-2) and its
+// section 8 (./Kept.tsx, task B1c-3). The
 // headings and the samples are the Components page's own; the
 // samples' words are the frames' examples, not the app's copy.
 import type { ComponentChildren } from "preact";
@@ -21,6 +22,7 @@ import { Where } from "../components/Where";
 import type { PageView } from "../pages/route-registry";
 import { meterOf, type SpendAnswer } from "../shell/money";
 import { BoardSections, ReportSection } from "./Board";
+import { KeptSections } from "./Kept";
 
 const sum = (usd: number) => ({ usd });
 
@@ -180,6 +182,8 @@ export function Gallery() {
       </Section>
 
       <ReportSection />
+
+      <KeptSections />
 
       <Section title="D4 · 07 · NOT CONNECTED · STATUS BAR (D3.1)">
         <div class="gallery__stack">

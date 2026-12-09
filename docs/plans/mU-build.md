@@ -1022,7 +1022,7 @@ page.
 4. **Screenshots** (Ubuntu, from the gallery build): the gallery at 1440; the shell at
    1280, 1440 and 1920.
 
-- [ ] Done when: `shell.test.ts` (panel rules, rails at 1359 and 1360, keys),
+- [x] Done when: `shell.test.ts` (panel rules, rails at 1359 and 1360, keys),
   `money.test.ts` (a finished call's charge; a running reservation partly settled; charged
   4, outstanding 3, unresolved 7; a dead process's reservation held after reopen and
   outside the new allowance after the owner's reset; inexact shown as "at least"),
@@ -1042,9 +1042,17 @@ Of these, B1c-1 retired (`b1c.tsv`) home · request without the token, shell · 
 navigation · kitTone. The rest of `owners.tsv`'s `b1c` rows go thus, each in a file of its own
 task (`b1c-2.tsv`, `b1c-3.tsv`), which renames its rows' owner from `b1c` in `owners.tsv`
 and adds its name to `scripts/tests/test-e2e.sh`'s list of tasks: B1c-2 retires status ·
-Tag, StatusBar, VerdictCard, ProgressBar/SpendMeter/AllowanceBar/CostTable and PlanBlock, and
-pictures · HistoryRow and ModelRow; B1c-3 retires status · StepList and navigation ·
-Breadcrumb, KitSwitcher and TopBar/Wordmark/BrandArt. A row `owners.tsv` gives to `b1c` and a
+Tag, StatusBar and VerdictCard, and pictures · HistoryRow; B1c-3 retires navigation ·
+Breadcrumb, KitSwitcher and TopBar/Wordmark/BrandArt. Four groups go to the tasks whose
+frames hold their assertions, which no section of the board draws (changed 2026-12-08, after
+B1c-2 found it): status · PlanBlock to B2a (frame 01's run dock: the plan by need, a stale
+plan, a need not ready and why, attempts asked against allowed); status ·
+ProgressBar/SpendMeter/AllowanceBar/CostTable to B3 and B8 (frame 03's "So far", spent of up
+to, and the cost by need; D3.5's allowance row), retired by the later of the two naming
+both replacements; pictures · ModelRow to B8 (a model to get and one installing, D3.5 and
+D6.3); and status · StepList to B3 (the run panel's steps, frames 02 and 03: done, failed,
+running and waiting, an attempt's divider, messages not kept; the board's step chain, which
+B1c-3 draws, has none of the last four). A row `owners.tsv` gives to `b1c` and a
 later task retires in the later one, naming both replacements: app · the shell in B9b,
 inputs in B2b, pictures · Canvas and Compare in B4a, navigation · SendToMenu and
 SentFromBanner in B6.
@@ -1086,6 +1094,7 @@ start refused 409, prepared again, then DONE), run · five use cases, run · a v
 field refuses and send · run again; B2a carries their preparation assertions, and B3 their
 start, recovery and completion, and retires them. Unit groups: form · the form; form · hello,
 review fixes; preparer; drafts; screens/workspace (prepare and Run gating, stale refusals).
+Unit group status · PlanBlock (from B1c, 2026-12-08): the run dock's plan by need.
 O1-06, 14, 26, 27, 28, 32, 33, 38, 39, 40, 43 (form intro), 63, 64 (form), 69 (form), 79;
 P-B (form half).
 Files likely touched: `ui-next/src/pages/task/**`, `ui-next/e2e/{readiness,form}.spec.ts`,
@@ -1181,7 +1190,8 @@ Rows retired (`b3.tsv`): reconnect ×2; run ×9 (rascal, squint, five use cases,
 refused, progress, attempt, stop, prompt, top bar after a paid run); send ×5 (run again, to
 check, back, mask, removal); readiness · a paid run; inputs · box and stroke; inputs ·
 changed on disk; inputs · a picture picked in search, if B6 has landed (else B6 retires
-it). Unit groups: form · the step list; screens/run. O1-17, 64
+it). Unit groups: form · the step list; screens/run; status · StepList, and status ·
+ProgressBar/SpendMeter/AllowanceBar/CostTable with B8 (from B1c, 2026-12-08). O1-17, 64
 (result), 81, 90; P-B (run half), P-C.
 Files likely touched: `ui-next/src/pages/run/**`, `ui-next/src/api/resume.ts`,
 `ui-next/e2e/{run,resume,reconnect,send}.spec.ts`, the fixture host's script words if a
@@ -1387,7 +1397,9 @@ lines the build adds), D4.06, D6.3.
   `egress.spec.ts: a run going keeps its approval after a revoke and the dialog names it`
   pass.
 
-Rows retired (`b8.tsv`): models ×5. P9. Unit group: models. O1-64 (Approve…), 92.
+Rows retired (`b8.tsv`): models ×5. P9. Unit groups: models; pictures · ModelRow, and
+status · ProgressBar/SpendMeter/AllowanceBar/CostTable with B3 (from B1c, 2026-12-08). O1-64
+(Approve…), 92.
 Files likely touched: `ui-next/src/pages/models/**`, `ui-next/src/api/egress.ts`,
 `ui-next/e2e/{models,egress}.spec.ts`, `scripts/e2e-retired/b8.tsv`.
 
