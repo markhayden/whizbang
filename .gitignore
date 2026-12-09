@@ -12,6 +12,8 @@
 # The owner's brand art, which the playground embeds (plan m5, task W3, item 6).
 !ui/public/brand/*.webp
 !ui/dist/brand/*.webp
+# Its copies for the new interface's Home (plan mU, task B6).
+!ui-next/public/brand/*.webp
 # The new interface's screenshot baselines, made on Ubuntu (plan mU, task B1c-1).
 !ui-next/e2e/*-snapshots/*.png
 .claude/settings.local.json
