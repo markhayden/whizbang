@@ -31,8 +31,9 @@ path = "junit.xml"
 #
 # In CI the group runs in jobs of its own, `sweeps (<runner>)`, beside `check`, each part
 # under the limit of 300 seconds; `just check` still runs every test at once. The split
-# is named once, in scripts/timing.sh (`--part`), as `group(crash-sweeps)` and one test of
-# squint: a profile's default filter may not name a group.
+# is named once, in scripts/timing.sh (`--part`), as `group(crash-sweeps)`, one test of
+# squint and a few slow modules of finished tools (plan mU, task T1): a profile's default
+# filter may not name a group.
 [test-groups]
 crash-sweeps = { max-threads = 2 }
 pack-workers = { max-threads = 2 }

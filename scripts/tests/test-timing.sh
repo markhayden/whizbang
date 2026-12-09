@@ -46,6 +46,18 @@ for where in mac_ci linux_ci "here RUNNER_OS=macOS" here \
   expect_fail "$where at 301 s" "test time 301.000s exceeds the limit of 300s" \
     $where "$timing" --junit "$(at 301.000)"
 done
+# The mark of 250 s (plan mU, task T1): past it a run passes and says so, in CI as a
+# warning too; at it, nothing is said.
+mark_said='is past the mark of 250s'
+expect_pass "at the mark" here "$timing" --junit "$(at 250.000)"
+! grep -q -F "$mark_said" "$tmp/out" || { cat "$tmp/out"; fail "nothing is said at the mark"; }
+expect_pass "past the mark" here "$timing" --junit "$(at 250.500)"
+grep -q -F "test time 250.500s $mark_said" "$tmp/out" || { cat "$tmp/out"; fail "past the mark is said"; }
+! grep -q -F '::warning' "$tmp/out" || { cat "$tmp/out"; fail "no CI warning outside CI"; }
+expect_pass "past the mark in CI" mac_ci "$timing" --junit "$(at 260.000)"
+grep -q -F '::warning title=Test time past 250s::every fast test: test time 260.000s of 300s' "$tmp/out" ||
+  { cat "$tmp/out"; fail "past the mark in CI is a warning"; }
+
 # A limit that is asked for wins on every runner, and says where it came from.
 expect_fail "the environment's limit on the hosted macOS runner" "exceeds the limit of 200s" \
   mac_ci WHIZBANG_TIMING_LIMIT=200 "$timing" --junit "$(at 250.000)"

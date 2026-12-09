@@ -562,12 +562,16 @@ fn provenance_survives_a_reopen_and_says_gone_once_the_source_is_deleted() {
     let picture = kitted.picture(101);
     let failed = failed_at_fill(&kitted, &picture);
     let run = continued(&kitted, &draft_of(&kitted, &failed));
-    let kitted = deleting(kitted, &[]);
     let said = record(&kitted, &run);
     assert_eq!(
         said["continued"],
         json!({"run": failed, "step": "fill", "case": "failed", "gone": false})
     );
+    // One reopen, with the source deleted: the record's `continued` comes back whole and
+    // says gone. A reopened host answering `gone: false` for a source still there is
+    // `stop_continue_cancel_continue_after_a_reopen_names_only_the_immediate_source`'s
+    // (`continued`) and `two_removals_…_after_a_reopen_…`'s (`job_of`), so the plain
+    // reopen this test made before is left out (plan mU, task T1).
     let kitted = deleting(kitted, &[failed.as_str()]);
     let said = record(&kitted, &run);
     assert_eq!(
@@ -674,8 +678,6 @@ fn job_given(kitted: &Kitted, run: &str) -> Json {
 
 #[test]
 fn a_checks_job_of_is_recorded_and_part_of_its_fingerprint() {
-    use whizbang_core::contract::record::JobSource;
-    use whizbang_core::contract::{Call, Request};
     let kitted = Kitted::new("resume-job-of");
     let chain = chain_in(&kitted, 105);
     let said = record(&kitted, &chain.check);
@@ -687,28 +689,9 @@ fn a_checks_job_of_is_recorded_and_part_of_its_fingerprint() {
     plain["brief"] = json!("keep the porch");
     let run = ran(&kitted, "source-fidelity", &plain);
     assert!(record(&kitted, &run)["job_of"].is_null());
-    // The request's fingerprint holds it: the same call from another source, or from
-    // none, is another request; so is the same call continuing another run.
-    let call = Call::new("source-fidelity");
-    let of = |run: &str| JobSource::Run {
-        run: run.to_owned(),
-    };
-    let none = Request::new(call.clone()).fingerprint();
-    let one = Request::new(call.clone()).job_from(of("1-1")).fingerprint();
-    let other = Request::new(call.clone()).job_from(of("1-2")).fingerprint();
-    assert!(none != one && one != other && none != other);
-    let continuing = |run: &str| {
-        use whizbang_core::contract::record::{Continued, ContinuedCase};
-        Request::new(call.clone())
-            .continuing(Continued {
-                run: run.to_owned(),
-                step: "fill".to_owned(),
-                case: ContinuedCase::Failed,
-            })
-            .fingerprint()
-    };
-    assert!(continuing("1-1") != continuing("1-2") && continuing("1-1") != none);
-    // And the host's: one request id, sent from another removal, is a conflict.
+    // The request's fingerprint holds it, a unit test of the core's
+    // (`contract::request::step_tests::a_job_source_and_a_continued_run_are_part_of_the_fingerprint`);
+    // and the host's: one request id, sent from another removal, is a conflict.
     let second = removal(&kitted, &kitted.picture(106), &json!({}));
     let id = fresh_id();
     let body = |arguments: Json| {
@@ -772,18 +755,18 @@ fn checked_from_an_example(label: &str, shade: u8) -> (String, Kitted, String) {
     (id, kitted, run)
 }
 
+/// One check run from a saved example after its original runs were deleted: it records
+/// the example as its job's source, and once the example is deleted too that source reads
+/// gone and the check's own job is unchanged. One test, not two: each built the same
+/// chain, example and reopen (plan mU, task T1).
 #[test]
-fn a_saved_check_reopened_and_run_after_its_original_run_is_deleted_records_job_of_its_example() {
+fn a_saved_check_run_after_its_original_run_is_deleted_records_job_of_its_example_and_keeps_its_job_once_it_is_deleted()
+ {
     let (id, kitted, run) = checked_from_an_example("resume-example", 109);
     let said = record(&kitted, &run);
     assert_eq!(said["outcome"], "completed", "{said}");
     assert_eq!(said["job_of"], json!({"example": id, "gone": false}));
     assert_eq!(stored(&kitted, &run).version(), "run/9");
-}
-
-#[test]
-fn a_checks_job_is_kept_after_the_example_it_came_from_is_deleted() {
-    let (id, kitted, run) = checked_from_an_example("resume-example-gone", 110);
     let job = job_given(&kitted, &run);
     let deleted = kitted.api("DELETE", &format!("/api/examples/{id}"), None);
     assert_eq!(deleted.status, 200, "{}", deleted.text());
