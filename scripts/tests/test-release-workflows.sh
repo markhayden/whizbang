@@ -159,8 +159,9 @@ expect_pass "release" check_release "$release"
 [ "$(ls .github/workflows | tr '\n' ' ')" = "ci.yml prerelease.yml release.yml " ] || fail "the workflows are ci, prerelease and release"
 [ "$(top .github/workflows/ci.yml on)" = "  pull_request:
   push:
-    branches: [main]" ] || fail "ci runs on a pull request and a push to main, and on no tag"
-[ "$(jobs .github/workflows/ci.yml)" = "check scripts release sweeps secrets ci " ] || fail "ci's jobs keep their names"
+    branches: [main]
+  workflow_dispatch:" ] || fail "ci runs on a pull request, a push to main and by hand, and on no tag"
+[ "$(jobs .github/workflows/ci.yml)" = "changes check scripts release sweeps ui-next secrets ci " ] || fail "ci's jobs keep their names"
 # The scripts the workflows run are there and can be run.
 for name in tag-version install-prereqs install-check release-publish release-gate package; do
   [ -x "scripts/$name.sh" ] || fail "scripts/$name.sh is run by a workflow and must be there"

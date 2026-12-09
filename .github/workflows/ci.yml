@@ -1,10 +1,11 @@
 name: ci
 
+# A run by hand (workflow_dispatch) runs what a push to main runs: everything, on both
+# runners (scripts/ci-plan.sh).
 on:
   pull_request:
   push:
     branches: [main]
-  # Everything on both runners, by hand: what a push to main runs (scripts/ci-plan.sh).
   workflow_dispatch:
 
 concurrency:
