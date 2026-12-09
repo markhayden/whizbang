@@ -10,7 +10,8 @@ use serde_json::json;
 use whizbang_core::artifact::{self, ArtifactId, ArtifactType};
 use whizbang_core::capability::{Segmenter as _, feature};
 use whizbang_core::contract::{
-    Call, CallError, Capabilities, Engine, Executor, Outcome, Readiness, Refusal, Registry, Value,
+    Call, CallError, Capabilities, Engine, Executor, MEASUREMENTS_MAX_BYTES, Outcome, Readiness,
+    Refusal, Registry, Value,
 };
 use whizbang_core::identity::{DecodeLimits, Digest};
 use whizbang_rascal::labels::{
@@ -242,6 +243,38 @@ fn unknown_names_are_measured_with_their_closest_classes_and_known_ones_still_la
     let kept = bounded["unknown"].as_array().unwrap().len();
     assert!(kept < 255 && kept > 100, "{kept}");
     assert_eq!(bounded["unknown_left_out"], 255 - kept);
+}
+
+#[test]
+fn long_unknown_names_past_the_measurements_bound_are_left_out_and_counted() {
+    // A follow-up of plan mU, task B0f: the engine fails measurements over 32 KiB, so
+    // `sky` beside 254 long names it does not label is answered, its measurements'
+    // `unknown` holding the first names that fit and counting the rest; the report
+    // keeps its own, larger bound.
+    let world = World::new();
+    let (_, id) = with_picture(&world);
+    let segmenter = Arc::new(listing());
+    let mut named = vec!["sky".to_owned()];
+    named.extend((0..254).map(|n| format!("{n:03} {}", "long name ".repeat(15))));
+    let finished = engine(&world, &segmenter)
+        .submit(&call(id, &named.join("\n")))
+        .unwrap();
+    let Outcome::Completed { outputs } = finished.outcome() else {
+        panic!("{:?}", finished.outcome());
+    };
+    assert_eq!(outputs.len(), 1);
+    let measured = finished.measurements().unwrap();
+    assert!(measured.to_string().len() <= MEASUREMENTS_MAX_BYTES);
+    let kept = measured["unknown"].as_array().unwrap();
+    assert!(kept.len() > 100 && kept.len() < 254, "{}", kept.len());
+    assert_eq!(kept[0]["name"], named[1].as_str());
+    assert_eq!(measured["unknown_left_out"], 254 - kept.len());
+    let report = report_of(&world, finished.run().as_str());
+    assert_eq!(report["unknown"].as_array().unwrap().len(), 254);
+    assert!(report.get("unknown_left_out").is_none());
+    // A list that fits is whole, with nothing counted as left out.
+    let few = whizbang_rascal::labels::measurements(&[], &[json!({"name": "skie"})]);
+    assert_eq!(few, json!({"classes": [], "unknown": [{"name": "skie"}]}));
 }
 
 #[test]

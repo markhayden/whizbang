@@ -35,8 +35,10 @@
 //! declaration lists its classes (a catalogue entry's `classes`), only the names on the
 //! list are asked. Every other name is never sent, and is reported with the [`CLOSEST`]
 //! classes nearest to it ([`closest`]) in the measurements' `unknown`, beside `classes`,
-//! and in the typed report [`REPORT`], which every run keeps, failed or not. A call that
-//! names none on the list fails. A segmenter that lists no class is asked every name.
+//! and in the typed report [`REPORT`], which every run keeps, failed or not. Each list
+//! is held to its bound by leaving out the last names and counting them in
+//! `unknown_left_out` ([`measurements`], [`report`]). A call that names none on the list
+//! fails. A segmenter that lists no class is asked every name.
 
 use whizbang_core::artifact::{
     self, Artifact, ArtifactType, ImageRole, Mask, Origin, Source, Step, UseCase,
@@ -46,7 +48,8 @@ use whizbang_core::capability::{
 };
 use whizbang_core::contract::{
     Action, ActionDescriptor, Argument, Capability, Context, Count, Failure, InputPort, Kind,
-    OutputPort, PortRef, PreparedCall, Produced, Requirement, ResultKind, Value, ValueType,
+    MEASUREMENTS_MAX_BYTES, OutputPort, PortRef, PreparedCall, Produced, Requirement, ResultKind,
+    Value, ValueType,
 };
 use whizbang_core::identity::{DecodeLimits, Digest};
 
@@ -151,20 +154,50 @@ pub fn report(known: &[serde_json::Value], unknown: &[serde_json::Value]) -> Vec
         }
         serde_json::to_vec(&written).unwrap_or_default()
     };
-    let whole = written(unknown.len());
-    if whole.len() <= REPORT_MOST_BYTES {
-        return whole;
+    written(fitting(unknown.len(), |kept| {
+        written(kept).len() <= REPORT_MOST_BYTES
+    }))
+}
+
+/// The most of `count` names that fit, by `fits`, found by halves: all of them when they
+/// all fit, and none, at the least.
+fn fitting(count: usize, fits: impl Fn(usize) -> bool) -> usize {
+    if fits(count) {
+        return count;
     }
-    // The most names that fit, found by halves: none fits, at the least.
-    let (mut fits, mut over) = (0, unknown.len());
-    while over - fits > 1 {
-        let middle = fits + (over - fits) / 2;
-        match written(middle).len() <= REPORT_MOST_BYTES {
-            true => fits = middle,
+    let (mut within, mut over) = (0, count);
+    while over - within > 1 {
+        let middle = within + (over - within) / 2;
+        match fits(middle) {
+            true => within = middle,
             false => over = middle,
         }
     }
-    written(fits)
+    within
+}
+
+/// What a run hands back as its measurements: `classes`, each class some pixel has; and,
+/// when the call named any the segmenter does not label, `unknown`, each with its
+/// closest classes. The engine refuses measurements over [`MEASUREMENTS_MAX_BYTES`], so
+/// names that do not fit are left out of `unknown`, from the last, and counted in
+/// `unknown_left_out`, as [`report`] leaves them out of [`REPORT`] (a follow-up of plan
+/// mU, task B0f).
+pub fn measurements(
+    classes: &[serde_json::Value],
+    unknown: &[serde_json::Value],
+) -> serde_json::Value {
+    let written = |kept: usize| {
+        let mut measured = serde_json::json!({ "classes": classes });
+        if !unknown.is_empty() {
+            measured["unknown"] = serde_json::json!(&unknown[..kept]);
+        }
+        if kept < unknown.len() {
+            measured["unknown_left_out"] = serde_json::json!(unknown.len() - kept);
+        }
+        measured
+    };
+    let fits = |kept: usize| written(kept).to_string().len() <= MEASUREMENTS_MAX_BYTES;
+    written(fitting(unknown.len(), fits))
 }
 
 /// The classes a call names, from its text: one a line, each kept as it is but for the
@@ -433,11 +466,7 @@ impl Action for Labels {
             listed.len(),
             classes.len()
         ));
-        let mut measured = serde_json::json!({ "classes": listed });
-        if !unknown.is_empty() {
-            measured["unknown"] = serde_json::json!(unknown);
-        }
-        Ok(produced.with_measurements(measured))
+        Ok(produced.with_measurements(measurements(&listed, &unknown)))
     }
 }
 

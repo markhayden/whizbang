@@ -56,7 +56,9 @@ the list is never sent: it is reported, in the order the call named it, with the
 classes closest to it by edit distance (ties in the list's order), in the measurements'
 `unknown` and in the run's report `labels.json` (`version`, `measurements`, `known` with each
 asked class's `pixels` and `score`, 0 and none when absent, and `unknown`), kept on success
-and failure alike and held to 64 KiB. A call that names no class on the list fails, saying
+and failure alike and held to 64 KiB. The measurements are held to the engine's 32 KiB the
+same way: names that do not fit are left out of their `unknown`, from the last, and counted
+in `unknown_left_out`. A call that names no class on the list fails, saying
 so, and keeps that report. A segmenter whose declaration lists no class (a tool file's) is
 asked every name as before.
 
@@ -117,3 +119,7 @@ only when a call or a tool names it.
 
 - 2026-11-25, plan mE task T2: the action, over the catalogue's new `eomt-ade20k`; this
   record's examples (rung 1), run against the fake segmenter.
+- Plan mU task B0f: names the model does not label, reported with their closest classes,
+  and the report `labels.json`. A replay of a labels run made before reports `labels.json`
+  and the new `unknown` lines of `labels.txt` as differences. A follow-up: the
+  measurements' `unknown` held to the engine's bound, with `unknown_left_out`.
