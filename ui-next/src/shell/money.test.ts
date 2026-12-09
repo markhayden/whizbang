@@ -35,21 +35,38 @@ describe("money", () => {
     expect(meter.lines[3]!.note).toBe("beside, not added");
   });
 
-  it("keeps a dead process's reservation held after the store is reopened, and outside the new allowance after the owner's reset", () => {
-    const before = books(0.05, 0, 0.05);
+  it("shows a reservation a dead process left as held, as the reopened store's books give it, and none of it in the new allowance after the owner's reset", () => {
+    // The books of a store reopened after the crash: nothing charged, the reservation held.
     const reopened = books(0.05, 0, 0.05);
-    expect(line(before, "Held")).toBe("$0.05");
-    expect(meterOf(reopened)).toEqual(meterOf(before));
+    expect(meterOf(reopened).counted).toBe("$0.05");
+    expect(line(reopened, "Held")).toBe("$0.05");
+    expect(line(reopened, "Charged")).toBe("$0.00");
+    // After the owner's reset, the new epoch's books hold none of it.
     const reset = books(0, 0, 0, 0, { epoch: 2, allowance: 20, left: 20 });
     const meter = meterOf(reset);
     expect([meter.counted, meter.of, meter.share]).toEqual(["$0.00", "of $20", 0]);
     expect(line(reset, "Held")).toBe("$0.00");
   });
 
-  it("says at least when the books can only bound what is counted", () => {
-    const answer = { ...books(0.37, 0.33, 0.04), counted: { exactly: false, sum: sum(0.37) } };
-    expect(meterOf(answer).counted).toBe("at least $0.37");
-    expect(meterOf(answer).label).toBe("at least $0.37 of $10");
+  it("says at least when the books can only bound what is counted, of what is counted and of its parts", () => {
+    const answer = { ...books(0.37, 0.33, 0.04, 0.007), counted: { exactly: false, sum: sum(0.37) } };
+    const meter = meterOf(answer);
+    expect(meter.counted).toBe("at least $0.37");
+    expect(meter.label).toBe("at least $0.37 of $10");
+    expect(meter.lines.map((one) => one.amount)).toEqual(["at least $0.37", "at least $0.33", "at least $0.04", "at least $0.007"]);
+  });
+
+  it("says a sum that stopped at the largest number as more than can be counted, never as a number, and fills the bar", () => {
+    const stopped = { usd: 18446744073709.55, stopped: true };
+    const answer = { ...books(0, 0, 0), counted: { exactly: true, sum: stopped }, charged: stopped };
+    const meter = meterOf(answer);
+    expect(meter.counted).toBe("more than can be counted");
+    expect(line(answer, "Charged")).toBe("more than can be counted");
+    expect(line(answer, "Held")).toBe("$0.00");
+    expect(meter.share).toBe(1);
+    const bounded = { ...answer, counted: { exactly: false, sum: stopped } };
+    expect(meterOf(bounded).counted).toBe("more than can be counted");
+    expect(line(bounded, "Held")).toBe("at least $0.00");
   });
 
   it("says when the store has no allowance, and fills the bar no further than full", () => {
@@ -57,11 +74,18 @@ describe("money", () => {
     expect(meterOf(books(12, 12, 0)).share).toBe(1);
   });
 
-  it("writes cents, tenths of a cent when there are any, and a whole allowance bare", () => {
+  it("writes an amount as the command line does: cents, and the digits after them only where they are not nothing", () => {
     expect(amount(0.37)).toBe("$0.37");
     expect(amount(0.007)).toBe("$0.007");
+    expect(amount(0.0996)).toBe("$0.0996");
+    expect(amount(0.000001)).toBe("$0.000001");
+    expect(amount(0.0004)).toBe("$0.0004");
+    expect(amount(4)).toBe("$4.00");
+    expect(amount(12.345678)).toBe("$12.345678");
+    expect(amount(0)).toBe("$0.00");
     expect(amount(100, true)).toBe("$100");
     expect(amount(12.5, true)).toBe("$12.50");
     expect(amount(Number.NaN)).toBe("$—");
+    expect(amount(-1)).toBe("$—");
   });
 });

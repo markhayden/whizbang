@@ -76,7 +76,9 @@ describe("Shell", () => {
   it("greys the page under the lost-connection band, and asks again at once from it", () => {
     const onRetry = vi.fn();
     const view = render(<Shell {...props({ reach: "offline", retryIn: 3, onRetry })} />);
-    expect(view.get("[role=alert]").textContent).toContain("Trying again in 3 s.");
+    expect(view.get("[role=status]").textContent).toContain("Trying again in 3 s.");
+    expect(view.get(".offline__said").getAttribute("aria-live")).toBe("off");
+    expect(view.all("[role=alert]")).toHaveLength(0);
     expect(view.get(".shell__body").hasAttribute("inert")).toBe(true);
     click(view.get(".offline button"));
     expect(onRetry).toHaveBeenCalled();

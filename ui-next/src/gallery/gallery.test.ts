@@ -18,7 +18,9 @@ function files(dir: string): string[] {
 
 describe("gallery", () => {
   it("the production build holds no gallery", () => {
-    const dist = process.env.WHIZBANG_UI_NEXT_DIST ?? "dist";
+    // Named by scripts/ui.sh check next, which has just written it; never an older dist/ left behind.
+    const dist = process.env.WHIZBANG_UI_NEXT_DIST;
+    if (!dist) throw new Error("WHIZBANG_UI_NEXT_DIST names no production build: run scripts/ui.sh check next");
     const built = files(dist);
     expect(built.some((path) => path.endsWith("index.html"))).toBe(true);
     expect(built.some((path) => /\/assets\/index-[\w-]+\.js$/.test(path))).toBe(true);

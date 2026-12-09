@@ -38,28 +38,44 @@ export interface Meter {
   label: string;
 }
 
-/** An amount as the meter says it: cents, or tenths of a cent when there are any; a whole allowance bare. */
+/**
+ * Millionths of a dollar as money, as the command line says one (`usd` of
+ * crates/whizbang/src/spend.rs): the dollars and the cents, with the digits after them only
+ * where they are not nothing: `$0.37`, `$0.007`, `$0.0996`, `$4.00`. An allowance of whole
+ * dollars is said bare, as the top bar of every frame draws it: `of $100`.
+ */
 export function amount(usd: number, whole = false): string {
-  if (!Number.isFinite(usd)) return "$—";
+  if (!Number.isFinite(usd) || usd < 0) return "$—";
   const micros = Math.round(usd * 1_000_000);
-  if (whole && micros % 1_000_000 === 0) return `$${micros / 1_000_000}`;
-  const value = micros / 1_000_000;
-  return `$${Math.round(value * 100) * 10_000 === micros ? value.toFixed(2) : value.toFixed(3)}`;
+  const dollars = Math.floor(micros / 1_000_000);
+  if (whole && micros % 1_000_000 === 0) return `$${dollars}`;
+  let part = String(micros % 1_000_000).padStart(6, "0");
+  while (part.length > 2 && part.endsWith("0")) part = part.slice(0, -1);
+  return `$${dollars}.${part}`;
+}
+
+/** A sum of the books as money; one that stopped at the largest number is said so, as the command line says it. */
+export function sumOf(sum: Sum): string {
+  return sum.stopped ? COPY.spend.uncounted : amount(sum.usd);
 }
 
 export function meterOf(answer: SpendAnswer): Meter {
   const exact = answer.counted.exactly;
-  const counted = exact ? amount(answer.counted.sum.usd) : COPY.spend.atLeast(amount(answer.counted.sum.usd));
+  // When the books can only bound what is counted, its parts are bounds too, and say so.
+  const bound = (sum: Sum) => (exact || sum.stopped ? sumOf(sum) : COPY.spend.atLeast(sumOf(sum)));
+  const counted = bound(answer.counted.sum);
   const lines = [
     { label: COPY.spend.counted, amount: counted },
-    { label: COPY.spend.charged, amount: amount(answer.charged.usd) },
-    { label: COPY.spend.held, amount: amount(answer.held.usd) },
-    { label: COPY.spend.unresolved, amount: amount(answer.unresolved.usd), note: COPY.spend.unresolvedNote },
+    { label: COPY.spend.charged, amount: bound(answer.charged) },
+    { label: COPY.spend.held, amount: bound(answer.held) },
+    { label: COPY.spend.unresolved, amount: bound(answer.unresolved), note: COPY.spend.unresolvedNote },
   ];
   if (answer.allowance === null || answer.epoch === 0) {
     return { counted, of: COPY.spend.none, share: 0, lines, label: `${counted} · ${COPY.spend.none}` };
   }
   const of = COPY.spend.of(amount(answer.allowance, true));
-  const share = answer.allowance > 0 ? Math.min(1, Math.max(0, answer.counted.sum.usd / answer.allowance)) : 1;
+  const full = answer.counted.sum.stopped || answer.allowance <= 0;
+  const share = full ? 1 : Math.min(1, Math.max(0, answer.counted.sum.usd / answer.allowance));
   return { counted, of, share, lines, label: `${counted} ${of}` };
 }
+

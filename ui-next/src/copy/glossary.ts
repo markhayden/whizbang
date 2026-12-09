@@ -130,6 +130,7 @@ export const COPY = {
     of: (allowance: string) => `of ${allowance}`,
     atLeast: (amount: string) => `at least ${amount}`,
     none: "no allowance",
+    uncounted: "more than can be counted",
     counted: "Counted",
     charged: "Charged",
     held: "Held",
