@@ -1,0 +1,734 @@
+//! Changing one recipient's approval in the config file (plan mU, task B0b; ADR 0041,
+//! `0041/b0b.md`): the playground's approve and revoke, and nothing else.
+//!
+//! **The edit** ([`edited`]) makes the new bytes from the old: approving a recipient the
+//! file has no table for appends one table; approving one it has changes that table's
+//! `classes` line and, when the reviewed upstreams differ, its `upstreams` line; revoking
+//! writes `classes = []` there. Every other byte stays. Where the lines are is found by
+//! the format's own reader, with the span of each key and value; a table it cannot edit
+//! line by line (an inline table, a table of dotted keys, a value over several lines) is
+//! refused with words that say to edit the file by hand. The result is read again and
+//! must be the old config with that one recipient changed, or nothing is written.
+//!
+//! **The save** ([`save`]) publishes it. The revision is the SHA-256 of the file's bytes
+//! ([`revision_of`]), not the config's digest, which leaves models and paths out.
+//! Writers that cooperate take one lock: a lock of this process keyed by the file's
+//! place, and an exclusive lock on the file `<config>.lock` beside it; [`Config::read`]
+//! takes it shared. Under it: the bytes are read and their revision must be the one
+//! checked; the new bytes are written and synced to `<config>.new-<id>`; the file at the
+//! path is renamed, whoever wrote it, to `<config>.replaced-<UTC>-<first 8 of id>`; that
+//! file's bytes are read and must be the ones checked, else it is linked back to the path
+//! (never over a file there) and the save is refused; and the new file is linked to the
+//! path, which never overwrites one that appeared there. **No outcome deletes the file
+//! that was moved aside**: it is the person's, and each answer names it.
+
+use std::collections::BTreeMap;
+use std::io::{self, Read as _, Write as _};
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+use std::sync::{Condvar, Mutex, PoisonError};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use toml::de::{DeTable, DeValue};
+
+use super::{Approval, CONFIG_BYTES_LIMIT, Config, ConfigRefused};
+use crate::contract::{Capability, Secrets, text};
+use crate::egress::{Classes, Origin, Recipient};
+use crate::identity::Digest;
+
+/// The table of the config that approves a recipient's origin under its whole account,
+/// as the file holds it: its name, its recipient whole, its classes and its probe.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    name: String,
+    recipient: Recipient,
+    classes: Classes,
+    probe: bool,
+}
+
+impl Entry {
+    /// The table's name, `[egress.recipients.<name>]`.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Its origin, its whole account and its upstreams, as the file gives them.
+    pub fn recipient(&self) -> &Recipient {
+        &self.recipient
+    }
+
+    pub fn classes(&self) -> Classes {
+        self.classes
+    }
+}
+
+impl Config {
+    /// The table that approves this recipient's origin under the same whole account,
+    /// whatever its upstreams: the file holds one at most (two are refused as it is
+    /// read). The account is compared whole, never as it is shown.
+    pub fn entry_of(&self, recipient: &Recipient) -> Option<Entry> {
+        self.recipients
+            .iter()
+            .find(|(_, approval)| {
+                approval.origin() == recipient.origin() && approval.account() == recipient.account()
+            })
+            .map(|(name, approval)| Entry {
+                name: name.clone(),
+                recipient: approval.recipient().clone(),
+                classes: approval.classes(),
+                probe: approval.may_be_probed(),
+            })
+    }
+}
+
+/// What a review binds, kept by the host under its one-time id (plan mU, task B0b,
+/// item 1): the recipient wanted, whole, as the backends declare it; the classes shown,
+/// which an approval sets; the revision of the file's bytes it was made from; the table
+/// it would change, as the file held it; and the backends that declared the recipient,
+/// each by its capability and name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Review {
+    pub desired: Recipient,
+    pub classes: Classes,
+    pub revision: Digest,
+    pub existing: Option<Entry>,
+    pub senders: Vec<(Capability, String)>,
+}
+
+/// What an approval or a revoke changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Change {
+    /// The recipient may receive these classes, and no others.
+    Approve(Classes),
+    /// The recipient's table lists no class.
+    Revoke,
+}
+
+/// Why the new bytes were not made. Each is fixed words; none quotes the file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotEdited {
+    /// The file is not a config this build reads.
+    Unreadable(ConfigRefused),
+    /// The table the review bound no longer holds the recipient it held, or a table for
+    /// the recipient was written since.
+    Gone,
+    /// A revoke of a recipient no table approves.
+    NothingToRevoke,
+    /// The table cannot be changed line by line: why, in fixed words.
+    ByHand(&'static str),
+    /// The changed file did not read as the old config with that one recipient changed.
+    Unchecked,
+}
+
+impl std::fmt::Display for NotEdited {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            NotEdited::Unreadable(why) => write!(f, "the config cannot be read: {why}"),
+            NotEdited::Gone => f.write_str(
+                "the config's table for this recipient is not what was reviewed; review it again",
+            ),
+            NotEdited::NothingToRevoke => {
+                f.write_str("the config approves this recipient for nothing already")
+            }
+            NotEdited::ByHand(why) => write!(
+                f,
+                "the config's table for this recipient {why}, so it is not changed here; edit \
+                 the config by hand"
+            ),
+            NotEdited::Unchecked => f.write_str(
+                "the changed config did not read as the old one with this recipient changed, \
+                 so nothing was written; edit the config by hand",
+            ),
+        }
+    }
+}
+
+/// The revision of a config file's bytes: their SHA-256.
+pub fn revision_of(bytes: &[u8]) -> Digest {
+    Digest::of_bytes(bytes)
+}
+
+/// The config file's bytes, read under the shared lock: no writer that takes the lock
+/// is between two of its steps while they are read. At most [`CONFIG_BYTES_LIMIT`].
+pub fn read_bytes(path: &Path) -> io::Result<Vec<u8>> {
+    let _held = Held::shared(path);
+    read_bounded(path)
+}
+
+/// The new bytes of a config whose `old` bytes read as a config: `desired`'s table
+/// changed as `change` says, or one appended for it. `bound` is the table the review
+/// found for it, and the file must hold that table, under that name and for that
+/// recipient whole, or none when the review found none. Every byte but the lines
+/// changed, or the table appended, is the old file's.
+pub fn edited(
+    old: &[u8],
+    secrets: &Secrets,
+    desired: &Recipient,
+    bound: Option<&Entry>,
+    change: Change,
+) -> Result<Vec<u8>, NotEdited> {
+    let config = Config::parse(old, secrets).map_err(NotEdited::Unreadable)?;
+    let now = config.entry_of(desired);
+    let same = |a: &Entry, b: &Entry| a.name == b.name && a.recipient == b.recipient;
+    match (&now, bound) {
+        (None, None) => {}
+        (Some(now), Some(bound)) if same(now, bound) => {}
+        _ => return Err(NotEdited::Gone),
+    }
+    // The bytes read as a config, so they are text.
+    let text = std::str::from_utf8(old).map_err(|_| NotEdited::Unchecked)?;
+    let whole = |recipient: &Recipient| recipient.account().map(|a| a.whole().to_owned());
+    let (new, name, approval) = match (now, change) {
+        (None, Change::Revoke) => return Err(NotEdited::NothingToRevoke),
+        (None, Change::Approve(classes)) => {
+            let name = free_name(&config, desired.origin());
+            let approval = Approval {
+                recipient: desired.clone(),
+                account: whole(desired),
+                classes,
+                probe: false,
+            };
+            (appended(text, &name, desired, classes), name, approval)
+        }
+        (Some(entry), change) => {
+            let (recipient, classes) = match change {
+                Change::Approve(classes) => (desired.clone(), classes),
+                Change::Revoke => (entry.recipient.clone(), Classes::none()),
+            };
+            let upstreams = (entry.recipient.upstreams() != recipient.upstreams())
+                .then(|| recipient.upstreams());
+            let new = in_table(text, &entry.name, upstreams, classes)?;
+            let approval = Approval {
+                account: whole(&recipient),
+                recipient,
+                classes,
+                probe: entry.probe,
+            };
+            (new, entry.name, approval)
+        }
+    };
+    let mut expected = config;
+    expected.recipients.insert(name, approval);
+    match Config::parse(new.as_bytes(), secrets) {
+        Ok(read) if read == expected => Ok(new.into_bytes()),
+        _ => Err(NotEdited::Unchecked),
+    }
+}
+
+/// A name for a new table, from the origin's host: lower-case letters, digits and `-`,
+/// a letter first, and a number after it when a table holds the name already.
+fn free_name(config: &Config, origin: &Origin) -> String {
+    let mut base: String = origin
+        .host()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    if !base.starts_with(|c: char| c.is_ascii_lowercase()) {
+        base = format!("r-{base}");
+    }
+    base.truncate(56);
+    let base = base.trim_end_matches('-').to_owned();
+    let taken =
+        |name: &str| config.recipients.contains_key(name) || text::action_name(name).is_err();
+    if !taken(&base) {
+        return base;
+    }
+    (2..)
+        .map(|n| format!("{base}-{n}"))
+        .find(|name| !taken(name))
+        .unwrap_or(base)
+}
+
+/// The file's line ending: CRLF when it holds one, else LF.
+fn line_end(text: &str) -> &'static str {
+    match text.contains("\r\n") {
+        true => "\r\n",
+        false => "\n",
+    }
+}
+
+fn classes_text(classes: Classes) -> String {
+    let names: Vec<String> = classes
+        .iter()
+        .map(|c| format!("\"{}\"", c.name()))
+        .collect();
+    format!("[{}]", names.join(", "))
+}
+
+fn origins_text(origins: &[Origin]) -> String {
+    let names: Vec<String> = origins.iter().map(|o| format!("\"{o}\"")).collect();
+    format!("[{}]", names.join(", "))
+}
+
+/// The old text with one table appended for this recipient. An origin is written as
+/// an origin writes itself, and an account holds no `"`, `\` or control character.
+fn appended(text: &str, name: &str, recipient: &Recipient, classes: Classes) -> String {
+    let end = line_end(text);
+    let mut out = text.to_owned();
+    if !out.is_empty() && !out.ends_with('\n') {
+        out.push_str(end);
+    }
+    if !out.is_empty() {
+        out.push_str(end);
+    }
+    out.push_str(&format!("[egress.recipients.{name}]{end}"));
+    out.push_str(&format!("origin = \"{}\"{end}", recipient.origin()));
+    if let Some(account) = recipient.account() {
+        out.push_str(&format!("account = \"{}\"{end}", account.whole()));
+    }
+    if !recipient.upstreams().is_empty() {
+        let upstreams = origins_text(recipient.upstreams());
+        out.push_str(&format!("upstreams = {upstreams}{end}"));
+    }
+    out.push_str(&format!("classes = {}{end}", classes_text(classes)));
+    out
+}
+
+const NOT_HEADED: &str = "is not written under its own heading";
+const NOT_ONE_LINE: &str = "has a key that is not written alone on one line";
+const NO_CLASSES: &str = "has no classes line";
+const NOT_READ: &str = "cannot be found by the reader";
+
+/// Where one key of a table stands: the start of its line, its value, and the line's end.
+struct Line {
+    start: usize,
+    value: Range<usize>,
+}
+
+/// The line of `key` in the table, when the table has it: the key bare and alone at the
+/// start of its line, then `=`, then a value on that one line, then nothing but a
+/// comment. Any other way of writing it is refused.
+fn line_of(text: &str, table: &DeTable<'_>, key: &str) -> Result<Option<Line>, NotEdited> {
+    let Some((spelled, value)) = table.iter().find(|(k, _)| k.get_ref() == key) else {
+        return Ok(None);
+    };
+    let (k, v) = (spelled.span(), value.span());
+    let start = text[..k.start].rfind('\n').map_or(0, |at| at + 1);
+    let blank = |s: &str| s.bytes().all(|b| b == b' ' || b == b'\t');
+    let between = text.get(k.end..v.start).unwrap_or("");
+    let rest = text.get(v.end..).unwrap_or("");
+    let rest = &rest[..rest.find('\n').unwrap_or(rest.len())];
+    let rest = rest.strip_suffix('\r').unwrap_or(rest);
+    let after = rest.trim_start_matches([' ', '\t']);
+    let alone = text.get(k.clone()) == Some(key)
+        && blank(&text[start..k.start])
+        && between.trim_matches([' ', '\t']) == "="
+        && !text[v.clone()].contains('\n')
+        && (after.is_empty() || after.starts_with('#'));
+    match alone {
+        true => Ok(Some(Line { start, value: v })),
+        false => Err(NotEdited::ByHand(NOT_ONE_LINE)),
+    }
+}
+
+/// The text with table `name`'s classes line, and its upstreams line when `upstreams`
+/// is given, changed; an upstreams line it lacks is written above its classes line.
+fn in_table(
+    text: &str,
+    name: &str,
+    upstreams: Option<&[Origin]>,
+    classes: Classes,
+) -> Result<String, NotEdited> {
+    let root = DeTable::parse(text).map_err(|_| NotEdited::ByHand(NOT_READ))?;
+    let child = |table: &DeTable<'_>, key: &str| -> Option<Range<usize>> {
+        table
+            .iter()
+            .find(|(k, _)| k.get_ref() == key)
+            .map(|(_, v)| v.span())
+    };
+    let mut table = root.get_ref();
+    for key in ["egress", "recipients"] {
+        let found = table.iter().find(|(k, _)| k.get_ref() == key);
+        match found.map(|(_, v)| v.get_ref()) {
+            Some(DeValue::Table(inner)) => table = inner,
+            _ => return Err(NotEdited::ByHand(NOT_READ)),
+        }
+    }
+    let head = child(table, name).ok_or(NotEdited::ByHand(NOT_READ))?;
+    let Some(DeValue::Table(table)) = table
+        .iter()
+        .find(|(k, _)| k.get_ref() == name)
+        .map(|(_, v)| v.get_ref())
+    else {
+        return Err(NotEdited::ByHand(NOT_READ));
+    };
+    // A table written under its heading is spanned by the heading; an inline table by
+    // its braces, and one of dotted keys by its key.
+    let heading = &text[head];
+    if !heading.starts_with('[') || heading.starts_with("[[") {
+        return Err(NotEdited::ByHand(NOT_HEADED));
+    }
+    let at = line_of(text, table, "classes")?.ok_or(NotEdited::ByHand(NO_CLASSES))?;
+    let mut edits: Vec<(Range<usize>, String)> = vec![(at.value.clone(), classes_text(classes))];
+    if let Some(upstreams) = upstreams {
+        match line_of(text, table, "upstreams")? {
+            Some(line) => edits.push((line.value, origins_text(upstreams))),
+            None if !upstreams.is_empty() => {
+                let end = line_end(text);
+                let line = format!("upstreams = {}{end}", origins_text(upstreams));
+                edits.push((at.start..at.start, line));
+            }
+            None => {}
+        }
+    }
+    edits.sort_by_key(|(range, _)| std::cmp::Reverse(range.start));
+    let mut out = text.to_owned();
+    for (range, with) in edits {
+        out.replace_range(range, &with);
+    }
+    Ok(out)
+}
+
+/// A step of [`save_stepping`], where a test does what another program would.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    /// The lock is held; nothing is read yet.
+    Locked,
+    /// The bytes were read and checked, and the new ones made; nothing is written.
+    Checked,
+    /// The new file is written and synced; the config is where it was.
+    Written,
+    /// The config was moved aside; its bytes are not read yet.
+    MovedAside,
+    /// What was moved aside was read and is what was checked; nothing is published.
+    Compared,
+}
+
+/// A saved change: the config as it was is kept under this name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Saved {
+    recovery: PathBuf,
+}
+
+impl Saved {
+    /// The file the config was moved to, kept: it is the person's to remove.
+    pub fn recovery(&self) -> &Path {
+        &self.recovery
+    }
+}
+
+/// Why nothing was saved. Every file named is kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotSaved {
+    /// The file's bytes are not those reviewed: nothing was written.
+    Stale,
+    /// The new bytes were not made: nothing was written.
+    NotEdited(NotEdited),
+    /// Another program saved after the check: its file was moved aside, read, and linked
+    /// back to the path; it is also kept under this name.
+    Changed { recovery: PathBuf },
+    /// A file appeared at the path while the writer had moved the config aside: it is
+    /// left there, the file moved aside is kept, and so is the new one when it was made.
+    Taken {
+        config: PathBuf,
+        recovery: PathBuf,
+        new: Option<PathBuf>,
+    },
+    /// The file system refused a step; every file named holds what it held.
+    Failed {
+        kind: io::ErrorKind,
+        kept: Vec<PathBuf>,
+    },
+}
+
+impl std::fmt::Display for NotSaved {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let name = |path: &Path| {
+            path.file_name()
+                .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
+        };
+        match self {
+            NotSaved::Stale => f.write_str(
+                "the config changed since it was reviewed, and nothing was saved; review again",
+            ),
+            NotSaved::NotEdited(why) => why.fmt(f),
+            NotSaved::Changed { recovery } => write!(
+                f,
+                "another program saved the config while it was being saved, so nothing was \
+                 saved: its file is at the config's place again, and also kept as {}; review again",
+                name(recovery)
+            ),
+            NotSaved::Taken {
+                config,
+                recovery,
+                new,
+            } => {
+                write!(
+                    f,
+                    "another program wrote {} while it was being saved, and nothing was \
+                     overwritten: the config as it was is kept as {}",
+                    name(config),
+                    name(recovery)
+                )?;
+                if let Some(new) = new {
+                    write!(f, ", and the change as {}", name(new))?;
+                }
+                f.write_str("; put the one you want in place by hand")
+            }
+            NotSaved::Failed { kind, kept } => {
+                write!(f, "the config could not be saved ({kind})")?;
+                let kept: Vec<String> = kept.iter().map(|path| name(path)).collect();
+                match kept.is_empty() {
+                    true => f.write_str("; it is as it was"),
+                    false => write!(f, "; these files are kept: {}", kept.join(", ")),
+                }
+            }
+        }
+    }
+}
+
+/// Saves the bytes `edit` makes of the config's, when those are the revision `checked`
+/// ([`save_stepping`], with nothing done between the steps). `id` is the review's: 8 to
+/// 64 lower-case hex digits.
+pub fn save(
+    path: &Path,
+    checked: Digest,
+    id: &str,
+    edit: impl FnOnce(&[u8]) -> Result<Vec<u8>, NotEdited>,
+) -> Result<Saved, NotSaved> {
+    save_stepping(path, checked, id, SystemTime::now(), edit, &mut |_| ())
+}
+
+/// [`save`], calling `at` at each [`Step`], and naming the file moved aside by `now`.
+pub fn save_stepping(
+    path: &Path,
+    checked: Digest,
+    id: &str,
+    now: SystemTime,
+    edit: impl FnOnce(&[u8]) -> Result<Vec<u8>, NotEdited>,
+    at: &mut dyn FnMut(Step),
+) -> Result<Saved, NotSaved> {
+    let failed = |error: io::Error, kept: Vec<PathBuf>| NotSaved::Failed {
+        kind: error.kind(),
+        kept,
+    };
+    let plain = (8..=64).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+    if !plain {
+        return Err(failed(io::ErrorKind::InvalidInput.into(), Vec::new()));
+    }
+    let _held = Held::exclusive(path).map_err(|error| failed(error, Vec::new()))?;
+    at(Step::Locked);
+    // 1. The bytes, and their revision.
+    let found = std::fs::symlink_metadata(path).map_err(|error| failed(error, Vec::new()))?;
+    if !found.is_file() {
+        return Err(NotSaved::NotEdited(NotEdited::Unreadable(
+            ConfigRefused::NotAFile,
+        )));
+    }
+    let old = read_bounded(path).map_err(|error| failed(error, Vec::new()))?;
+    if revision_of(&old) != checked {
+        return Err(NotSaved::Stale);
+    }
+    let bytes = edit(&old).map_err(NotSaved::NotEdited)?;
+    at(Step::Checked);
+    // 2. The new file, beside it, with the old one's permissions.
+    let new = sibling(path, &format!("new-{id}"));
+    write_new(&new, &bytes, found.permissions()).map_err(|error| failed(error, Vec::new()))?;
+    at(Step::Written);
+    // 3. Whatever is at the path now, moved aside for good.
+    let recovery = sibling(path, &format!("replaced-{}-{}", utc(now), &id[..8]));
+    if std::fs::symlink_metadata(&recovery).is_ok() {
+        let _ = std::fs::remove_file(&new);
+        return Err(failed(io::ErrorKind::AlreadyExists.into(), vec![recovery]));
+    }
+    if let Err(error) = std::fs::rename(path, &recovery) {
+        let _ = std::fs::remove_file(&new);
+        return Err(failed(error, Vec::new()));
+    }
+    at(Step::MovedAside);
+    // 4. What was moved is what was checked, or it goes back, over nothing.
+    let moved = read_bounded(&recovery).map(|bytes| revision_of(&bytes));
+    if moved.as_ref().ok() != Some(&checked) {
+        let _ = std::fs::remove_file(&new);
+        return Err(match std::fs::hard_link(&recovery, path) {
+            Ok(()) => {
+                sync_folder(path);
+                NotSaved::Changed { recovery }
+            }
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => NotSaved::Taken {
+                config: path.to_owned(),
+                recovery,
+                new: None,
+            },
+            Err(error) => failed(error, vec![recovery]),
+        });
+    }
+    at(Step::Compared);
+    // 5. Published by a link, which overwrites nothing.
+    match std::fs::hard_link(&new, path) {
+        Ok(()) => {
+            let _ = std::fs::remove_file(&new);
+            sync_folder(path);
+            Ok(Saved { recovery })
+        }
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Err(NotSaved::Taken {
+            config: path.to_owned(),
+            recovery,
+            new: Some(new),
+        }),
+        Err(error) => {
+            let _ = std::fs::hard_link(&recovery, path);
+            Err(failed(error, vec![recovery, new]))
+        }
+    }
+}
+
+/// `<config>.<suffix>`, beside it.
+fn sibling(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".");
+    name.push(suffix);
+    path.with_file_name(name)
+}
+
+/// The time as `YYYYMMDDTHHMMSSZ`.
+fn utc(now: SystemTime) -> String {
+    let seconds = now
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    let days = i64::try_from(seconds / 86_400).unwrap_or(0);
+    let rest = seconds % 86_400;
+    // Days since 1970-01-01 to a civil date (H. Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}{month:02}{day:02}T{:02}{:02}{:02}Z",
+        rest / 3600,
+        rest % 3600 / 60,
+        rest % 60
+    )
+}
+
+fn read_bounded(path: &Path) -> io::Result<Vec<u8>> {
+    let file = std::fs::File::open(path)?;
+    let mut bytes = Vec::new();
+    file.take(CONFIG_BYTES_LIMIT + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > CONFIG_BYTES_LIMIT {
+        return Err(io::ErrorKind::FileTooLarge.into());
+    }
+    Ok(bytes)
+}
+
+/// A new file at a free name, written whole and synced; removed again if any of that
+/// fails once it was made.
+fn write_new(path: &Path, bytes: &[u8], permissions: std::fs::Permissions) -> io::Result<()> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
+    let written = file
+        .set_permissions(permissions)
+        .and_then(|()| file.write_all(bytes))
+        .and_then(|()| file.sync_all());
+    if written.is_err() {
+        let _ = std::fs::remove_file(path);
+    }
+    written
+}
+
+fn sync_folder(path: &Path) {
+    #[cfg(unix)]
+    if let Some(folder) = path.parent()
+        && let Ok(folder) = std::fs::File::open(folder)
+    {
+        let _ = folder.sync_all();
+    }
+}
+
+/// The holders of each config's lock in this process: -1 for a writer, else how many
+/// readers.
+static HOLDERS: Mutex<BTreeMap<PathBuf, i64>> = Mutex::new(BTreeMap::new());
+static RELEASED: Condvar = Condvar::new();
+
+/// A config's lock, held: this process's, and the file lock on `<config>.lock` when
+/// it could be taken. Both go when it is dropped.
+pub(crate) struct Held {
+    place: PathBuf,
+    _file: Option<std::fs::File>,
+}
+
+/// Where a config is, for this process's lock: its folder as the system names it, and
+/// its name. The file itself may be moved aside while it is held.
+fn place_of(path: &Path) -> PathBuf {
+    let folder = path.parent().filter(|p| !p.as_os_str().is_empty());
+    let folder = folder.map_or_else(|| PathBuf::from("."), Path::to_owned);
+    let folder = std::fs::canonicalize(&folder).unwrap_or(folder);
+    folder.join(path.file_name().unwrap_or_default())
+}
+
+impl Held {
+    fn take(path: &Path, exclusive: bool) -> Held {
+        let place = place_of(path);
+        let mut holders = HOLDERS.lock().unwrap_or_else(PoisonError::into_inner);
+        loop {
+            let now = holders.get(&place).copied().unwrap_or(0);
+            let free = if exclusive { now == 0 } else { now >= 0 };
+            if free {
+                holders.insert(place.clone(), if exclusive { -1 } else { now + 1 });
+                break;
+            }
+            holders = RELEASED
+                .wait(holders)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+        Held { place, _file: None }
+    }
+
+    /// The writers' lock: this process's, then the file lock, made if missing.
+    fn exclusive(path: &Path) -> io::Result<Held> {
+        let mut held = Held::take(path, true);
+        let mut options = std::fs::OpenOptions::new();
+        options.read(true).write(true).create(true).truncate(false);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let file = options.open(sibling(path, "lock"))?;
+        file.lock()?;
+        held._file = Some(file);
+        Ok(held)
+    }
+
+    /// A reader's lock: this process's, then the file lock shared when its file is
+    /// there. A reader makes no file; one that finds the config moved aside refuses
+    /// for want of it, and never reads more than a config allows.
+    pub(crate) fn shared(path: &Path) -> Held {
+        let mut held = Held::take(path, false);
+        if let Ok(file) = std::fs::File::open(sibling(path, "lock"))
+            && file.lock_shared().is_ok()
+        {
+            held._file = Some(file);
+        }
+        held
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        let mut holders = HOLDERS.lock().unwrap_or_else(PoisonError::into_inner);
+        match holders.get(&self.place).copied() {
+            Some(n) if n > 1 => {
+                holders.insert(self.place.clone(), n - 1);
+            }
+            _ => {
+                holders.remove(&self.place);
+            }
+        }
+        RELEASED.notify_all();
+    }
+}

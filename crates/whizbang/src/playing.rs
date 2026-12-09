@@ -638,6 +638,11 @@ impl Play for Playground {
         listed.key_of(recipient).map(|key| key.to_string())
     }
 
+    fn egress(&self) -> Option<&dyn whizbang_serve::play::egress::Egress> {
+        self.over().config_path()?;
+        Some(self)
+    }
+
     fn admitted(&self, id: &RequestId) -> Option<RunId> {
         let store = self.store().ok()?;
         let generation = store.snapshot().ok()?;

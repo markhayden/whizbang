@@ -1801,7 +1801,8 @@ mod approved {
     }
 
     /// What the remote segmenter states it sends: its envelope always, as prompts, and
-    /// its picture (`whizbang_backends::remote::sends`).
+    /// its picture. A copy of `whizbang_backends::remote::sends`, which this crate's
+    /// tests cannot reach; that crate's own test holds the original to the serializer.
     fn as_remote(_: Capability, shape: Shape) -> Classes {
         let words = Classes::of(&[DataClass::Prompts]);
         match shape.pictures() {

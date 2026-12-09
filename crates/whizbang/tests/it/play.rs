@@ -1039,7 +1039,7 @@ pub(crate) fn send(address: SocketAddr, bytes: &[u8]) -> Answer {
 /// The config of the kit's backends: a segmenter that costs nothing, a filler and a
 /// judge at addresses of the reserved `.example` domain, and a judge whose key is named
 /// and not set. `fill_model` names the filler's model, so a test can change the config.
-fn kit_config(fill_model: &str) -> String {
+pub(crate) fn kit_config(fill_model: &str) -> String {
     let kind = whizbang_testkit::playkit::KIND;
     format!(
         "[backends.segment]\nkind = \"{kind}\"\nmodel = \"seg\"\nurl = \"https://segment.example.org/v1\"\n\n\
@@ -1090,23 +1090,33 @@ impl Kitted {
 
     /// A host over the store and config in `scratch`; a new store gets its allowance.
     fn over(scratch: Scratch, new: bool) -> Kitted {
-        Kitted::built(scratch, new, false)
+        Kitted::built(scratch, new, false, None)
     }
 
     /// The same, with the decision cache of `check` on, as `whizbang play` turns it on
     /// when the config does (plan m5, task W3).
     fn cached(label: &str) -> Kitted {
-        Kitted::built(Scratch::new(label), true, true)
+        Kitted::built(Scratch::new(label), true, true, None)
     }
 
     /// A host over a config of the test's own, in a new store with its allowance.
-    fn configured(label: &str, text: &str) -> Kitted {
-        let scratch = Scratch::new(label);
-        std::fs::write(scratch.path().join("whizbang.toml"), text).unwrap();
-        Kitted::built(scratch, true, false)
+    pub(crate) fn configured(label: &str, text: &str) -> Kitted {
+        Kitted::reviewing(label, text, None)
     }
 
-    fn built(scratch: Scratch, new: bool, cached: bool) -> Kitted {
+    /// The same, keeping a review of a recipient for `life` (plan mU, task B0b).
+    pub(crate) fn reviewing(label: &str, text: &str, life: Option<Duration>) -> Kitted {
+        let scratch = Scratch::new(label);
+        std::fs::write(scratch.path().join("whizbang.toml"), text).unwrap();
+        Kitted::built(scratch, true, false, life)
+    }
+
+    /// The config file the host reads.
+    pub(crate) fn config_path(&self) -> PathBuf {
+        self.scratch.path().join("whizbang.toml")
+    }
+
+    fn built(scratch: Scratch, new: bool, cached: bool, life: Option<Duration>) -> Kitted {
         let root = scratch.path().join("store");
         let config = scratch.path().join("whizbang.toml");
         if new && !config.exists() {
@@ -1147,6 +1157,9 @@ impl Kitted {
         let mut settings = Settings::new(root);
         settings.port = 0;
         settings.grace = Duration::from_millis(400);
+        if let Some(life) = life {
+            settings.review_life = life;
+        }
         let token = Token::new().unwrap();
         let host = Host::start(Arc::new(runner), play.clone(), settings, token.clone()).unwrap();
         Kitted {

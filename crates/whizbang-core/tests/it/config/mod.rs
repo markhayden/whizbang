@@ -7,6 +7,7 @@
 //! three things a strict reader of a config rests on.
 
 mod digest;
+mod edit;
 mod env;
 mod examples;
 mod file;

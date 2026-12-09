@@ -51,7 +51,11 @@ impl Config {
     /// file over [`CONFIG_BYTES_LIMIT`] is refused from its length. No more than the
     /// limit and one byte is then read, should the file have grown since. The refusal
     /// holds no path.
+    ///
+    /// It holds the config's lock shared while it reads ([`super::edit`]), so a save
+    /// from the playground is never seen half made.
     pub fn read(path: &Path, secrets: &Secrets) -> Result<Config, ConfigRefused> {
+        let _held = super::edit::Held::shared(path);
         let unreadable = |error: std::io::Error| ConfigRefused::Unreadable(error.kind());
         let metadata = std::fs::metadata(path).map_err(unreadable)?;
         if !metadata.is_file() {

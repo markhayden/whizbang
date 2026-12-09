@@ -18,7 +18,7 @@ use crate::contract::{
 };
 
 use super::{CAPABILITIES, Config, Credentials, KindRefused, Kinds, Table};
-use crate::egress::{Credential, NotAllowed, Recipient, Recipients};
+use crate::egress::{Classes, Credential, NotAllowed, Recipient, Recipients, Shape};
 
 /// Why a backend a config offers cannot answer. Each is fixed words. Nothing of a value
 /// is in one, and no variable's name: a key pasted where a name belongs cannot be told
@@ -105,13 +105,25 @@ impl std::fmt::Display for Unanswered {
 
 impl std::error::Error for Unanswered {}
 
+/// A backend that sends to a recipient ([`Offers::senders`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sender {
+    pub capability: Capability,
+    /// The backend's name in its capability's table.
+    pub name: String,
+    pub recipient: Recipient,
+    /// What the most it can be asked to send carries; none when it was not made.
+    pub classes: Option<Classes>,
+}
+
 /// What one config offers, with the kinds of one build and the credentials of one env
 /// file. What `{:?}` prints is how many backends are ready and how many are not.
 ///
 /// It holds each backend that is ready, made by its kind in the one walk that offers
 /// it: the roster's entry is what that backend declares. Two are equal when they
-/// offer the same; the backends they made are not compared, and are never the same
-/// ones.
+/// offer the same, and name the same recipient for each backend not ready for want of
+/// a variable, which their list of recipients holds ([`Offers::listed`]); the backends
+/// they made are not compared, and are never the same ones.
 #[derive(Clone)]
 pub struct Offers {
     /// The backends that are ready, and the default of each capability whose default
@@ -140,13 +152,19 @@ pub struct Offers {
 
 impl PartialEq for Offers {
     fn eq(&self, other: &Offers) -> bool {
-        (&self.roster, &self.not_ready, &self.defaults, self.ready)
-            == (
-                &other.roster,
-                &other.not_ready,
-                &other.defaults,
-                other.ready,
-            )
+        (
+            &self.roster,
+            &self.not_ready,
+            &self.defaults,
+            self.ready,
+            &self.unkeyed,
+        ) == (
+            &other.roster,
+            &other.not_ready,
+            &other.defaults,
+            other.ready,
+            &other.unkeyed,
+        )
     }
 }
 
@@ -310,6 +328,49 @@ impl Offers {
             all.insert((capability, name.as_str()), recipient);
         }
         all.into_values().cloned().collect()
+    }
+
+    /// Each backend the config offers that sends to a recipient, in the order of
+    /// [`Offers::recipients`] (plan mU, task B0b): its capability, its name, the
+    /// recipient, and the classes the most it can be asked to send carries, as its kind
+    /// states them for a need of every feature it declares ([`Shape::of`]). A backend
+    /// not ready for want of a variable was not made, so what it sends is not known:
+    /// none.
+    pub fn senders(&self) -> Vec<Sender> {
+        let mut all: BTreeMap<(&'static str, &str), Sender> = BTreeMap::new();
+        for ((capability, name), made) in &self.made {
+            let declared = made.declaration();
+            let Some(recipient) = declared.recipient() else {
+                continue;
+            };
+            let features: Vec<String> = declared.features().map(str::to_owned).collect();
+            let classes =
+                declared.sends(made.capability(), Shape::of(made.capability(), &features));
+            all.insert(
+                (capability, name.as_str()),
+                Sender {
+                    capability: made.capability(),
+                    name: name.clone(),
+                    recipient: recipient.clone(),
+                    classes,
+                },
+            );
+        }
+        for ((capability, name), recipient) in &self.unkeyed {
+            let Some(made) = CAPABILITIES.iter().find(|one| one.name() == *capability) else {
+                continue;
+            };
+            all.insert(
+                (capability, name.as_str()),
+                Sender {
+                    capability: *made,
+                    name: name.clone(),
+                    recipient: recipient.clone(),
+                    classes: None,
+                },
+            );
+        }
+        all.into_values().collect()
     }
 
     /// The recipients of this config, each with its key ([`Recipients`]): those its

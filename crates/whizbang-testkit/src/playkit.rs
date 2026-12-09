@@ -26,7 +26,8 @@
 //!
 //! A table of the kind may name a credential (`key_env`) and an address (`url`): a
 //! backend whose credential is not set is not ready, as a real one is, and the address
-//! is the recipient it declares. It sends nothing to it.
+//! is the recipient it declares, under the settings `account` and `forwards` when it has
+//! them. It sends nothing to it.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -38,9 +39,9 @@ use whizbang_core::capability::{
     Asked, Bounds, Charge, Declaration, Fault, FaultKind, FillRequest, Filler, Instance, Judge,
     JudgeRequest, Painted, Part, Price, SegmentRequest, SegmentResponse, Segmenter, Turn, feature,
 };
-use whizbang_core::config::{Kind, KindRefused, Table};
+use whizbang_core::config::{Kind, KindRefused, Setting, Table};
 use whizbang_core::contract::{Capability, Made, ModelIdentity};
-use whizbang_core::egress::Recipient;
+use whizbang_core::egress::{Account, Origin, Recipient};
 
 use crate::capabilities::{FakeFiller, Paint};
 
@@ -244,6 +245,38 @@ fn charge(micros: u64) -> Option<Charge> {
 
 struct Making(Arc<PlayKit>);
 
+/// Who a table sends to: the origin of its url, under the account its setting `account`
+/// names, forwarding to the origins its setting `forwards` lists, comma separated (plan
+/// mU, task B0b: two accounts at one origin, and an upstream added).
+fn recipient_of(table: &Table<'_>) -> Result<Option<Recipient>, KindRefused> {
+    let Some(address) = table.backend().address() else {
+        return Ok(None);
+    };
+    let refused = |_| KindRefused::Table("a playkit account or upstream is not one");
+    let mut recipient = Recipient::new(address.origin().clone());
+    for (key, setting) in table.backend().settings() {
+        let Setting::Text(text) = setting else {
+            continue;
+        };
+        match key {
+            "account" => {
+                recipient =
+                    recipient.with_account(Account::new(text, table.secrets()).map_err(refused)?);
+            }
+            "forwards" => {
+                let upstreams = text
+                    .split(',')
+                    .map(|origin| Origin::of(origin.trim(), table.secrets()))
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(refused)?;
+                recipient = recipient.forwarding_to(upstreams).map_err(refused)?;
+            }
+            _ => {}
+        }
+    }
+    Ok(Some(recipient))
+}
+
 impl Kind for Making {
     fn name(&self) -> &str {
         KIND
@@ -251,8 +284,7 @@ impl Kind for Making {
 
     /// The origin of its table's url, as [`Kind::make`] declares it.
     fn recipient(&self, table: &Table<'_>) -> Option<Recipient> {
-        let address = table.backend().address()?;
-        Some(Recipient::new(address.origin().clone()))
+        recipient_of(table).ok().flatten()
     }
 
     fn make(&self, table: &Table<'_>) -> Result<Made, KindRefused> {
@@ -288,9 +320,9 @@ impl Kind for Making {
             key.carried_to(address, "x-playkit-key", table.secrets())
                 .map_err(KindRefused::Credential)?;
         }
-        if let Some(address) = backend.address() {
+        if let Some(recipient) = recipient_of(table)? {
             declaration = declaration
-                .sending_to(Recipient::new(address.origin().clone()))
+                .sending_to(recipient)
                 .declaring_sends(crate::capabilities::sends);
         }
         let kit = self.0.clone();

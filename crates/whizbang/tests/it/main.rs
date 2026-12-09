@@ -49,6 +49,7 @@ mod play;
 mod play_bundles;
 mod play_chain;
 mod play_compare;
+mod play_egress;
 mod play_examples;
 mod play_library;
 mod play_models;
