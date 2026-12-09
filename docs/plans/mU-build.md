@@ -330,6 +330,7 @@ seam its section names, and the owner is told the count.
 | B0a | Preparation reads the dispatch policy, with the classes a call sends | M | B1a |
 | B1b | `ui-next/` skeleton: Vite, tokens, glossary, carried modules, wrappers, CI, the security cases | L | B1a |
 | B0b | The egress approve and revoke route, with a serialized config writer | L | B0a |
+| B0b-fix | The fixes of B0b's review findings (pull request #351) to the config writer and the egress routes; lands before B8 | S | B0b |
 | B1c-1 | The shell, its D4 states, and the gallery with their components and its build test | L | B1b |
 | B1c-2 | The gallery: the v1.0 board's sections 2–5 and 7 | L | B1c-1 |
 | B1c-3 | The gallery: section 8's components kept by reference (the v0.3 board, D1.1b, D1.2, D1.3, D2.1, 05a/05b) | L | B1c-1 |

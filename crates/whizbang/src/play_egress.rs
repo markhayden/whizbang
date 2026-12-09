@@ -238,8 +238,11 @@ impl Egress for Playground {
         })
         .map_err(|why| {
             let status = match &why {
-                NotSaved::NotEdited(NotEdited::ByHand(_) | NotEdited::Unchecked) => 422,
-                NotSaved::Failed { .. } => 500,
+                NotSaved::NotEdited(
+                    NotEdited::ByHand(_) | NotEdited::Linked | NotEdited::Unchecked,
+                )
+                | NotSaved::NoLinks { .. } => 422,
+                NotSaved::Failed { .. } | NotSaved::Displaced { .. } => 500,
                 _ => 409,
             };
             Refused::new(status, &escaped(&why.to_string()))
