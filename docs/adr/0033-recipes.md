@@ -6,6 +6,9 @@ Amended: 2026-11-19, with task K1 of plan m4. Added: "A run from a step": the ru
 `from`, the artifacts given in place of the outputs of the steps before it, what is
 refused, and the plan that reserves for the stretch alone; and that a recipe hands back
 the findings of a last step that declares them (ADR 0035).
+Amended: 2026-12-08, with task B0c of plan mU. Added: "What a stopped run keeps": the
+outputs a recipe's run that ended before its last step keeps for the run that continues
+it, held until it is deleted.
 Spec: section 3 ("Primitives, recipes and loops", "Nested calls", "What every run records"),
 sections 4 and 6; plan m3 (`docs/plans/m3-milestone-3.md`), task R1; ADR 0003, ADR 0005,
 ADR 0008, ADR 0009, ADR 0013, ADR 0016, ADR 0025, ADR 0032
@@ -176,6 +179,42 @@ Tests: `runner::a_run_from_a_step_runs_that_step_and_those_after_it_with_what_it
 `runner::a_run_from_one_step_until_another_runs_that_stretch_alone`,
 `runner::a_run_from_a_step_reserves_nothing_for_the_steps_before_it`,
 `runner::a_run_from_a_step_that_lacks_an_output_a_later_step_needs_is_refused_before_anything_runs`.
+
+### What a stopped run keeps
+
+Added with plan mU (`docs/plans/mU-build.md`), task B0c, item 3 (D-02). A run from a step
+is how a recipe's run that ended early is continued: the playground offers it for a run
+that stopped where `until` said, failed at a step, or was cancelled at a step. What a
+step's run commits is a name of the recipe's run alone, which only the runs under it read
+(plan m3, task Q1, item 3), so a new run of another tree could not take it; only the
+outputs of the step `until` named were held outside runs, as the recipe's own.
+
+- **Where a continuation starts** (`recipe::resume::Shape::resumes`). From the step after
+  the one `until` named, or from the step that failed or was cancelled; and, where a step
+  from there to the stretch's end takes what an earlier step measured, which no artifact
+  holds and nobody can give, from the earliest such measuring step, again until none does.
+  A start at the recipe's first step is no continuation: the run is run again.
+- **What crosses** (`Shape::crossing`). Every output of a step before the start that a
+  step of the stretch takes, and, when the stretch reaches the last step, that an output
+  of the recipe takes.
+- **What is kept.** A recipe's run that nothing called and that ends before its last
+  step, by `until` or by a failure or a cancellation at a step, asks that each output its
+  own steps committed that crosses into a continuation from where it ended be held
+  outside runs once it ends (`RunFacts::keep_outside`): the executor holds it, in the one
+  publication that ends the run, as the run holds what it commits, until the run is
+  deleted. What it was given in place of the steps before its start it holds already, as
+  it holds every input it takes. Nothing else of its steps is held: an output only an
+  earlier step took stays the run's alone. A run that completed whole keeps nothing more.
+- **A continuation of a continuation.** The run it continues was given, at its
+  `from_<step>_<port>`, what crossed into it; its `Started.given` (`run/6`) says so, and the
+  door binds those identities again (`play_resume`). Provenance names the immediate
+  source only (`run/9`, ADR 0005). Once that source is deleted, the continuation's record
+  offers no continue: it is run again.
+
+Tests: `recipe::a_recipe_that_fails_at_fill_keeps_the_outputs_that_cross_the_boundary_until_it_is_deleted`,
+`play_resume::a_continue_past_a_measuring_step_starts_at_the_measuring_step`,
+`play_resume::stop_continue_fail_continue_binds_the_skipped_steps_outputs_from_the_middle_runs_given`,
+`play_resume::a_continuation_whose_source_was_deleted_offers_no_continue`.
 
 ## Consequences
 
