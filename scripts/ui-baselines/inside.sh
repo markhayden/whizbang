@@ -9,8 +9,8 @@ export LC_ALL=C
 cd /work
 [ -d /cache ] && [ -d /out ] || { echo "ui baselines: run by scripts/ui-baselines.sh, in its container" >&2; exit 2; }
 case "${WHIZBANG_BASELINES_MODE:-}" in
-  all | changed) ;;
-  *) echo "ui baselines: WHIZBANG_BASELINES_MODE must be all or changed" >&2; exit 2 ;;
+  all | changed | none) ;;
+  *) echo "ui baselines: WHIZBANG_BASELINES_MODE must be all, changed or none" >&2; exit 2 ;;
 esac
 export CARGO_HOME=/cache/cargo CARGO_TARGET_DIR=/cache/target npm_config_cache=/cache/npm
 echo "ui baselines: $(google-chrome --version), Node $(node --version), $(uname -m)"
@@ -19,8 +19,18 @@ scripts/ui.sh build next --gallery
 cargo build --quiet -p whizbang --example play_fixture --features page-dir
 fixture=$CARGO_TARGET_DIR/debug/examples/play_fixture
 [ -x "$fixture" ] || { echo "ui baselines: no fixture host at $fixture" >&2; exit 1; }
+status=0
 (cd ui-next && WHIZBANG_PLAY_FIXTURE="$fixture" ../scripts/thread-guard.sh node_modules/.bin/playwright test \
-  --project gallery --update-snapshots="$WHIZBANG_BASELINES_MODE" e2e/gallery)
+  --project gallery --update-snapshots="$WHIZBANG_BASELINES_MODE" e2e/gallery) || status=$?
+# What a failed comparison drew, and how it differs, for a person to look at.
+if [ "$status" != 0 ] && [ -d target/e2e/ui-next/results ]; then
+  mkdir -p /out/failed
+  find target/e2e/ui-next/results -name '*-actual.png' -o -name '*-diff.png' | while IFS= read -r picture; do
+    cp "$picture" "/out/failed/$(basename "$(dirname "$picture")")-$(basename "$picture")"
+  done
+  echo "ui baselines: what was drawn and how it differs: target/ui-baselines/failed/" >&2
+fi
+[ "$status" = 0 ] || exit "$status"
 for dir in ui-next/e2e/*-snapshots; do
   mkdir -p "/out/$(basename "$dir")"
   cp "$dir"/*.png "/out/$(basename "$dir")/"

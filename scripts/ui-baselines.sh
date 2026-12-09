@@ -5,12 +5,14 @@
 #   scripts/ui-baselines.sh             write every baseline of the screenshot cases again
 #                                       (ui-next/e2e/gallery*.spec.ts, the project `gallery`)
 #   scripts/ui-baselines.sh --changed   write only those that no longer match
+#   scripts/ui-baselines.sh --check     write nothing: compare the committed baselines with
+#                                       what this draws, as CI does, and fail on a difference
 #
 # The baselines are compared on Linux alone, in CI's jobs `e2e (ubuntu-22.04, shard <k>)`, so
 # they are made where CI makes its pictures: in Docker, on x86-64 (emulated on an Arm Mac),
-# in the image of scripts/ui-baselines/Dockerfile, which pins Playwright's image of the
-# version ui-next/package-lock.json pins, the Google Chrome CI's Ubuntu runner reported, the
-# Node of scripts/tool-versions.txt and the toolchain of rust-toolchain.toml. The image is
+# in the image of scripts/ui-baselines/Dockerfile: Ubuntu 22.04 with its DejaVu fonts, the
+# Google Chrome CI's Ubuntu runner reported, the Node of scripts/tool-versions.txt and the
+# toolchain of rust-toolchain.toml; Playwright is the version ui-next/package-lock.json pins. The image is
 # built once for each version of that file, and named by its hash. The working tree's files
 # (git's tracked and untracked ones it does not ignore) are copied in, the gallery build and
 # the fixture host are made there, and Playwright writes the baselines there; they are copied
@@ -39,7 +41,8 @@ mode=all
 case "$*" in
   '') ;;
   --changed) mode=changed ;;
-  *) echo "usage: scripts/ui-baselines.sh [--changed]" >&2; exit 2 ;;
+  --check) mode=none ;;
+  *) echo "usage: scripts/ui-baselines.sh [--changed | --check]" >&2; exit 2 ;;
 esac
 command -v docker >/dev/null || die "Docker is not installed; it is needed to make the pictures CI makes"
 docker info >/dev/null 2>&1 || die "Docker is not running"
@@ -68,6 +71,10 @@ git ls-files -z --cached --others --exclude-standard |
     "$image" bash -c 'mkdir -p /work && tar -x --warning=no-unknown-keyword -C /work && exec bash /work/scripts/ui-baselines/inside.sh' ||
   die "the baselines were not written; the run's own lines above say why"
 
+if [ "$mode" = none ]; then
+  echo "ui baselines: every committed baseline matches what this draws, as CI compares them"
+  exit 0
+fi
 # Back into the tree: each picture the run wrote.
 count=0
 for picture in "$out"/*-snapshots/*.png; do
@@ -79,7 +86,7 @@ for picture in "$out"/*-snapshots/*.png; do
 done
 [ "$count" -gt 0 ] || die "the run wrote no picture"
 echo "ui baselines: $count pictures written into ui-next/e2e/; what changed:"
-git status --short -- 'ui-next/e2e/*-snapshots' | sed 's/^/  /'
-[ -n "$(git status --short -- 'ui-next/e2e/*-snapshots')" ] || echo "  nothing: every picture is the one committed"
+git status --short -- ui-next/e2e | sed 's/^/  /'
+[ -n "$(git status --short -- ui-next/e2e)" ] || echo "  nothing: every picture is the one committed"
 }
 main "$@"; exit

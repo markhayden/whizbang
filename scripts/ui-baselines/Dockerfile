@@ -1,13 +1,19 @@
 # The image `just ui-baselines` writes the new interface's screenshot baselines in
 # (scripts/ui-baselines.sh): Ubuntu 22.04 on x86-64, as CI's job `e2e (ubuntu-22.04, ...)`
-# runs, with what draws the page pinned to what that job uses. Playwright's own image of the
-# version ui-next/package-lock.json pins, by digest; Google Chrome at the version CI's
-# Ubuntu runner reported (the Chrome tier's log line `e2e: Google Chrome <version>`), from
-# Google's own archive of that version, checked against its hash; Node at the version
-# scripts/tool-versions.txt pins, checked against nodejs.org's hash; and the Rust toolchain
-# of rust-toolchain.toml, for the fixture host. The page's fonts are the bundled ones
-# (ui-next/public/fonts/), so the system's fonts draw nothing in the screenshots.
-FROM mcr.microsoft.com/playwright:v1.65.0-jammy@sha256:51d6f206269d94f535833dd6db4bcfef42db167b9abf4d7de3785d5d5d96af89
+# runs, with what draws the page pinned to what that job uses. The plain Ubuntu 22.04 image,
+# by digest, and not Playwright's own image: CI's runner draws with Google Chrome and the
+# fonts Ubuntu installs beside it, and Playwright's image carries other fonts (FreeSans,
+# among them) that Chrome takes for the glyphs the page's bundled fonts lack, such as the
+# menu's triangle, so its pictures differed from CI's in those glyphs. With Ubuntu's DejaVu
+# fonts beside Chrome's own dependencies, as on the runner, the seven baselines CI made came
+# out byte for byte the same here (plan mU, task C1). Google Chrome at the
+# version CI's Ubuntu runner reported (the Chrome tier's log line `e2e: Google Chrome
+# <version>`), from Google's own archive of that version, checked against its hash, with the
+# packages it depends on; Node at the version scripts/tool-versions.txt pins, checked
+# against nodejs.org's hash; and the Rust toolchain of rust-toolchain.toml, for the fixture
+# host. Playwright itself is the version ui-next/package-lock.json pins, installed by npm in
+# the container, and drives the installed Chrome as CI does (`channel: "chrome"`).
+FROM ubuntu:22.04@sha256:b682e31336cc8e0a73ed91ab32b7a95e32591c5ff09994490a20accf9b3600f9
 
 ARG CHROME_VERSION=158.0.8127.88
 ARG CHROME_SHA256=a656b2db00a8cb7f13a1d754f6aad91f84014906452c6dfb7f3ead93035da03b
@@ -23,7 +29,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 RUN set -eux; \
     apt-get update; \
-    apt-get install -y --no-install-recommends ca-certificates curl xz-utils git build-essential jq procps; \
+    apt-get install -y --no-install-recommends ca-certificates curl xz-utils git build-essential jq procps fonts-dejavu-core; \
     curl -fsSL -o /tmp/chrome.deb "https://dl.google.com/linux/chrome/deb/pool/main/g/google-chrome-stable/google-chrome-stable_${CHROME_VERSION}-1_amd64.deb"; \
     echo "${CHROME_SHA256}  /tmp/chrome.deb" | sha256sum -c -; \
     apt-get install -y --no-install-recommends /tmp/chrome.deb; \

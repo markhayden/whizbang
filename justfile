@@ -131,7 +131,8 @@ e2e:
 # The new interface's screenshot baselines (ui-next/e2e/*-snapshots/), written here as CI's
 # Ubuntu runner draws them: in Docker, in the image of scripts/ui-baselines/Dockerfile, with
 # the Chrome, Node and Playwright CI uses; commit what it changed with the change that moved
-# them. `--changed` writes only those that no longer match. Heavy (scripts/ui-baselines.sh).
+# them. `--changed` writes only those that no longer match; `--check` writes nothing and
+# compares, as CI does. Heavy (scripts/ui-baselines.sh).
 [positional-arguments]
 ui-baselines *args:
     scripts/ui-baselines.sh "$@"
