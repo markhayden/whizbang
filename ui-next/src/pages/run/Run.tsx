@@ -32,6 +32,7 @@ import { hrefOf } from "../../shell/routes";
 import { followers, going as goingOf, START, type Followed, type Follower } from "./follow";
 import { endBadge, failedStep, lastStep, nothingFound, progressOf, stepsOf, type StepEntry, type StepRow } from "./steps";
 import { destinationsOf } from "./useit";
+import { InYourApp } from "./useit/InYourApp";
 
 export interface RunProps {
   id: string;
@@ -445,7 +446,6 @@ function Ended(props: RunProps & { seen: Seen; follower: Follower | null }) {
             : stopped && record.continue
               ? COPY.run.said.stoppedAt(record.continue.kept_steps.at(-1) ?? "", record.continue.runs.join(", "))
               : COPY.run.said.done(madeWords(record));
-  const destinations = record.send_to ?? [];
   return (
     <div class="run-ended">
       <AnswerBar
@@ -456,11 +456,9 @@ function Ended(props: RunProps & { seen: Seen; follower: Follower | null }) {
         actions={
           <>
             {proceed ?? (badge === "cancelled" ? again : null)}
-            {destinations.length > 0 ? (
-              <Button kind="second" pressed={using} onClick={() => setUsing(!using)}>
-                {`${COPY.useIt.label} ▾`}
-              </Button>
-            ) : null}
+            <Button kind="second" pressed={using} onClick={() => setUsing(!using)}>
+              {`${COPY.useIt.label} ▾`}
+            </Button>
           </>
         }
       />
@@ -469,8 +467,9 @@ function Ended(props: RunProps & { seen: Seen; follower: Follower | null }) {
   );
 }
 
-/** Use it › In whizbang (frame 05a): where the result can go, the suggested first. In your app is task B5b's. */
+/** Use it › In whizbang (frame 05a): where the result can go, the suggested first; In your app (05b), its calls as code (./useit/). */
 function UseItPopover(props: RunProps & { record: RunRecordView; onPick: (draft: OpenDraft) => void }) {
+  const [side, setSide] = useState<"whizbang" | "app">("whizbang");
   const [query, setQuery] = useState("");
   const [chip, setChip] = useState<"all" | "tasks" | "tools">("all");
   const drafts = props.record.send_to ?? [];
@@ -486,9 +485,16 @@ function UseItPopover(props: RunProps & { record: RunRecordView; onPick: (draft:
       props.onPick(one.draft);
     },
   });
+  if (side === "app") {
+    return (
+      <div class="run-use-it">
+        <InYourApp client={props.client} run={props.record.run} onSide={setSide} />
+      </div>
+    );
+  }
   return (
     <div class="run-use-it">
-      <UseIt side="whizbang" query={query} onQuery={setQuery} chip={chip} onChip={setChip} counts={{ tasks: drafts.length, tools: 0 }} suggested={suggested.map(step)} others={others.map(step)} />
+      <UseIt side="whizbang" onSide={setSide} query={query} onQuery={setQuery} chip={chip} onChip={setChip} counts={{ tasks: drafts.length, tools: 0 }} suggested={suggested.map(step)} others={others.map(step)} />
     </div>
   );
 }

@@ -1320,7 +1320,7 @@ JSON), shown in the popover's second tab (05b).
    variable).
 2. **The tab**: forms as tabs, copy, the structured result's shape from ADR 0054.
 
-- [ ] Done when: `play_calls::a_runs_sequence_follows_its_recorded_links_in_order`,
+- [x] Done when: `play_calls::a_runs_sequence_follows_its_recorded_links_in_order`,
   `play_calls::an_identity_made_by_two_runs_is_a_placeholder_not_a_guess`,
   `play_calls::a_check_from_one_of_two_identical_removals_follows_its_recorded_job_of_after_a_reopen`,
   `play_calls::a_check_from_an_example_starts_its_sequence_at_the_check_with_the_job_given`,

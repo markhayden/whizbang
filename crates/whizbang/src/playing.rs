@@ -269,8 +269,13 @@ impl Playground {
         &self.descriptors
     }
 
-    fn descriptor(&self, action: &str) -> Option<&ActionDescriptor> {
+    pub(crate) fn descriptor(&self, action: &str) -> Option<&ActionDescriptor> {
         self.descriptors.iter().find(|d| d.name() == action)
+    }
+
+    /// The binary's map from a run to its command line, when it gave one.
+    pub(crate) fn commands(&self) -> Option<&Commands> {
+        self.commands.as_ref()
     }
 }
 
@@ -682,6 +687,10 @@ impl Play for Playground {
             "config": now.map(|digest| digest.to_string()),
             "recipe_changed": recipe_changed.is_some(),
         }))
+    }
+
+    fn calls(&self, run: &RunId) -> Result<Json, Refused> {
+        crate::play_calls::calls(self, run)
     }
 
     fn default_backend(&self, capability: &str) -> Option<String> {

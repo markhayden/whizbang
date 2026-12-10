@@ -344,6 +344,9 @@ impl Play for Fixture {
     fn command(&self, run: &RunId) -> Result<Json, Refused> {
         self.door.command(run)
     }
+    fn calls(&self, run: &RunId) -> Result<Json, Refused> {
+        self.door.calls(run)
+    }
     fn default_backend(&self, capability: &str) -> Option<String> {
         self.door.default_backend(capability)
     }
