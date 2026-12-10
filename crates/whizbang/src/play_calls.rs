@@ -1267,14 +1267,34 @@ mod tests {
         let curl = curl(&calls, &[]);
         let line = curl.lines().find(|l| l.starts_with("CALL_1=")).unwrap();
         assert!(line.is_ascii(), "{line}");
-        let quoted = line
-            .split_once("jq -n '")
-            .unwrap()
-            .1
-            .rsplit_once("')\")")
-            .unwrap()
-            .0;
-        let filter = quoted.replace("'\\''", "'");
+        // The filter is one shell word: single-quoted runs, joined only by `\'`, read as a
+        // POSIX shell reads them, up to the `)` that closes the command substitution. A bare
+        // `'` inside the words would end a run early and leave the rest outside the quotes,
+        // which this reading refuses.
+        let word = line.split_once("jq -n ").unwrap().1;
+        let mut filter = String::new();
+        let mut rest = word.chars();
+        loop {
+            match rest.next() {
+                Some('\'') => loop {
+                    match rest.next() {
+                        Some('\'') => break,
+                        Some(c) => filter.push(c),
+                        None => panic!("an open quote in curl's filter: {line}"),
+                    }
+                },
+                Some('\\') => {
+                    assert_eq!(
+                        rest.next(),
+                        Some('\''),
+                        "only \\' joins the quoted runs: {line}"
+                    );
+                    filter.push('\'');
+                }
+                Some(')') => break,
+                other => panic!("{other:?} outside the quotes of curl's filter: {line}"),
+            }
+        }
         let value = filter
             .strip_prefix("{\"prompt\": ")
             .unwrap()
