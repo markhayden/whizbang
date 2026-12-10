@@ -409,7 +409,7 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
             title={COPY.form.notReady.title(choice!.label)}
             said={choice!.why ?? ""}
             actions={
-              <a class={`button ${choice!.readiness === "not_approved" ? "button--main" : "button--second"}`} href={hrefOf({ name: "models" })}>
+              <a class={`button ${choice!.readiness === "not_approved" ? "button--main" : "button--second"}`} href={hrefOf({ name: "models", focus: field.capability ? { kind: choice!.readiness === "not_approved" ? "approve" : "backend", capability: field.capability, backend: choice!.value } : undefined })}>
                 {choice!.readiness === "not_approved" ? COPY.form.notReady.approve : COPY.form.notReady.models}
               </a>
             }
@@ -439,7 +439,7 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
             change(field.name, attempts.allowed);
           }
         }}
-        onAllowance={() => go(hrefOf({ name: "models" }))}
+        onAllowance={() => go(hrefOf({ name: "models", focus: { kind: "allowance" } }))}
       />
     </div>
   );
