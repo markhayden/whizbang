@@ -411,7 +411,12 @@ fn a_continue_whose_inputs_are_not_what_the_run_made_is_refused_409() {
         arguments
     };
     let continues = draft["continues"].clone();
-    let refused: [(&str, Json, Json); 8] = [
+    // A run the failed run called: its step `fill`.
+    let nested = (stored(&kitted, &failed).steps().iter())
+        .find(|s| s.recipe().is_some_and(|r| r.id == "fill"))
+        .map(|s| s.run().to_owned())
+        .unwrap();
+    let refused: [(&str, Json, Json); 10] = [
         (
             "no mask at from_feather_mask",
             changed(&|a| {
@@ -454,16 +459,48 @@ fn a_continue_whose_inputs_are_not_what_the_run_made_is_refused_409() {
             sent.clone(),
             json!({"run": "1-1", "step": "fill"}),
         ),
+        (
+            "a changed set line of a step before the start",
+            changed(&|a| a["set"] = json!("grow.px=5")),
+            continues.clone(),
+        ),
+        (
+            "a nested run",
+            sent.clone(),
+            json!({"run": nested, "step": "fill"}),
+        ),
     ];
     let runs = kitted.generation().runs().len();
-    for (what, arguments, continues) in refused {
-        let prepared = kitted.prepare("remove_prompt", &arguments);
-        let body = json!({"action": "remove_prompt", "arguments": arguments,
+    let refuses = |what: &str, action: &str, arguments: Json, continues: Json| {
+        let prepared = kitted.prepare(action, &arguments);
+        let body = json!({"action": action, "arguments": arguments,
                           "handle": prepared["handle"], "request_id": fresh_id(),
                           "continues": continues});
         let answer = kitted.api("POST", "/api/runs", Some(&body));
         assert_eq!(answer.status, 409, "{what}: {}", answer.text());
+        answer.text()
+    };
+    for (what, arguments, continues) in refused {
+        let said = refuses(what, "remove_prompt", arguments, continues);
+        // Each of the review's three is refused by its own check.
+        let words = match what {
+            "a changed set line of a step before the start" => "an override of a step before",
+            "a nested run" => "not of the action of the run it continues",
+            _ => "",
+        };
+        assert!(said.contains(words), "{what}: {said}");
     }
+    // A call of another action, naming the run and its step as the draft does.
+    let said = refuses(
+        "a call of another action",
+        "grow",
+        json!({"mask": other, "px": 4.0}),
+        continues.clone(),
+    );
+    assert!(
+        said.contains("not of the action of the run it continues"),
+        "{said}"
+    );
     assert_eq!(
         kitted.generation().runs().len(),
         runs,

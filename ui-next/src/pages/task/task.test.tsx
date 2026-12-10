@@ -179,7 +179,8 @@ describe("the task form", () => {
     expect(view.get(".not-ready").textContent).toContain("remote-fill isn't ready");
     expect(view.text().split("not approved to receive source_images")).toHaveLength(2);
     expect(view.get<HTMLAnchorElement>(".not-ready a").textContent).toBe("Approve…");
-    expect(view.get<HTMLAnchorElement>(".not-ready a").getAttribute("href")).toBe("#/models");
+    // It opens Models on the review of the recipient this filler sends to (task B8).
+    expect(view.get<HTMLAnchorElement>(".not-ready a").getAttribute("href")).toBe("#/models?approve=fill.remote-fill");
   });
 
   it("keeps what a draft carries that the form does not own, through every save, until it starts over", async () => {

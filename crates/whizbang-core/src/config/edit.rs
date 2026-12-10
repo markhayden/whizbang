@@ -434,6 +434,9 @@ pub enum NotSaved {
     /// The config's folder made no hard link, which every later step needs: nothing was
     /// moved, and the config is as it was.
     NoLinks { kind: io::ErrorKind },
+    /// A name the save writes beside the config was another file's already: that file
+    /// is left as it is, nothing was saved, and the config is as it was.
+    NameTaken { name: PathBuf },
     /// Another program saved after the check: its file was moved aside, read, and linked
     /// back to the path; a copy of what was read is also kept under this name.
     Changed { recovery: PathBuf },
@@ -476,6 +479,11 @@ impl std::fmt::Display for NotSaved {
                 "the config's folder cannot make a hard link ({kind}), which saving the config \
                  without ever overwriting a file needs, so nothing was saved and the config is \
                  as it was; edit the config by hand"
+            ),
+            NotSaved::NameTaken { name: taken } => write!(
+                f,
+                "nothing was saved; the config is as it was; {} was already there and is left",
+                name(taken)
             ),
             NotSaved::Changed { recovery } => write!(
                 f,
@@ -660,7 +668,7 @@ fn save_with(
         Err(error) => {
             let _ = std::fs::remove_file(&new);
             return Err(match error.kind() {
-                io::ErrorKind::AlreadyExists => failed(error, vec![probe]),
+                io::ErrorKind::AlreadyExists => NotSaved::NameTaken { name: probe },
                 kind => NotSaved::NoLinks { kind },
             });
         }
@@ -673,7 +681,7 @@ fn save_with(
     let aside = sibling(path, &format!("aside-{id}"));
     if std::fs::symlink_metadata(&aside).is_ok() {
         let _ = std::fs::remove_file(&new);
-        return Err(failed(io::ErrorKind::AlreadyExists.into(), vec![aside]));
+        return Err(NotSaved::NameTaken { name: aside });
     }
     if let Err(error) = ops.rename(Op::Aside, path, &aside) {
         let _ = std::fs::remove_file(&new);
@@ -684,11 +692,11 @@ fn save_with(
         return Err(match ops.restore(&aside, path) {
             Restored::Back => {
                 let _ = std::fs::remove_file(&aside);
-                let kept = match error.kind() {
-                    io::ErrorKind::AlreadyExists => vec![recovery],
-                    _ => Vec::new(),
-                };
-                failed(error, kept)
+                match error.kind() {
+                    // Someone else's file: nothing of this save is in it.
+                    io::ErrorKind::AlreadyExists => NotSaved::NameTaken { name: recovery },
+                    _ => failed(error, Vec::new()),
+                }
             }
             Restored::Taken => NotSaved::Taken {
                 config: path.to_owned(),
@@ -714,8 +722,13 @@ fn save_with(
                     apart(&recovery, &theirs, &new);
                     NotSaved::Changed { recovery }
                 }
-                // Read or not, it is back; the read's error is what is said.
-                Err(error) => failed(error, vec![recovery]),
+                // Unread, it is back at the config's place, and the recovery name is a
+                // second name of it, which goes: the read's error is what is said.
+                Err(error) => {
+                    let _ = std::fs::remove_file(&recovery);
+                    sync_folder(path);
+                    failed(error, Vec::new())
+                }
             },
             Restored::Taken => NotSaved::Taken {
                 config: path.to_owned(),
@@ -1161,10 +1174,15 @@ mod tests {
         let outcome = faulted(&path, &mut |_| (), &mut |_| None);
         assert_eq!(
             outcome,
-            Err(NotSaved::Failed {
-                kind: io::ErrorKind::AlreadyExists,
-                kept: vec![recovery.clone()],
+            Err(NotSaved::NameTaken {
+                name: recovery.clone(),
             })
+        );
+        // It says the name was someone else's, and not that this save kept it.
+        assert_eq!(
+            outcome.unwrap_err().to_string(),
+            "nothing was saved; the config is as it was; \
+             whizbang.toml.replaced-19700101T000000Z-01234567 was already there and is left"
         );
         assert_eq!(std::fs::read_to_string(&path).unwrap(), OLD);
         assert_eq!(
@@ -1202,14 +1220,17 @@ mod tests {
             outcome,
             Err(NotSaved::Failed {
                 kind: io::ErrorKind::FileTooLarge,
-                kept: vec![recovery.clone()],
+                kept: Vec::new(),
             })
         );
         let said = outcome.unwrap_err().to_string();
         assert!(!said.contains("another program"), "{said}");
+        assert!(said.ends_with("; it is as it was"), "{said}");
         let back = std::fs::metadata(&path).unwrap();
         assert_eq!(back.len(), CONFIG_BYTES_LIMIT + 1);
         assert!(std::fs::symlink_metadata(new_of(&path)).is_err());
+        // The recovery name, a second name of the file put back, is gone.
+        assert_eq!(names(&path), ["whizbang.toml", "whizbang.toml.lock"]);
     }
 
     #[test]

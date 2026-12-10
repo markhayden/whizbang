@@ -14,6 +14,11 @@ describe("the routes", () => {
     expect(parseRoute("#/k/rascal/remove_checked")).toEqual({ name: "kit", kit: "rascal", task: "remove_checked" });
     expect(parseRoute("#/run/r-8c21_x")).toEqual({ name: "run", id: "r-8c21_x" });
     expect(parseRoute("#/models")).toEqual({ name: "models" });
+    // Where Models opens (task B8): a backend's recipient to approve, its row, the allowance.
+    expect(parseRoute("#/models?approve=fill.remote-fill")).toEqual({ name: "models", focus: { kind: "approve", capability: "fill", backend: "remote-fill" } });
+    expect(parseRoute("#/models?backend=segment.sam3")).toEqual({ name: "models", focus: { kind: "backend", capability: "segment", backend: "sam3" } });
+    expect(parseRoute("#/models?allowance")).toEqual({ name: "models", focus: { kind: "allowance" } });
+    for (const hash of ["#/models?approve=fill", "#/models?approve=Fill.x", "#/models?approve=a.b.c", "#/models?backend=%3Cimg%3E.x", "#/models?other=1"]) expect(parseRoute(hash)).toEqual({ name: "models" });
     expect(parseRoute("#/run/r-1/report")).toEqual({ name: "report", id: "r-1" });
     expect(parseRoute("#/record/remove_prompt")).toEqual({ name: "record", record: "remove_prompt" });
     const history = parseRoute("#/history?kit=rascal&result=pass");
@@ -25,7 +30,7 @@ describe("the routes", () => {
     }
   });
   it("writes each route back as it reads", () => {
-    for (const hash of ["#/", "#/k/rascal", "#/k/rascal/remove_checked", "#/run/r-1", "#/history", "#/history?kit=squint", "#/models", "#/run/r-1/report", "#/record/view"]) {
+    for (const hash of ["#/", "#/k/rascal", "#/k/rascal/remove_checked", "#/run/r-1", "#/history", "#/history?kit=squint", "#/models", "#/models?approve=fill.remote-fill", "#/models?backend=segment.sam3", "#/models?allowance", "#/run/r-1/report", "#/record/view"]) {
       expect(hrefOf(parseRoute(hash))).toBe(hash);
     }
   });

@@ -1791,6 +1791,20 @@ impl Facts {
         Facts::default()
     }
 
+    /// What a record over the limit still keeps of these facts when it leaves out what
+    /// was noted of the run (ADR 0005, ADR 0013): the run it continues, where its check
+    /// took its job from, and what it asks to be held outside runs. None of them is a
+    /// list that grows with the run, and without them a continued run would read as a
+    /// fresh one and a stopped run would hold nothing for its continuation.
+    pub fn without_what_was_noted(&self) -> Facts {
+        Facts {
+            continued: self.continued.clone(),
+            job_of: self.job_of.clone(),
+            kept_outside: self.kept_outside.clone(),
+            ..Facts::default()
+        }
+    }
+
     /// How many settings, paid requests and entries of where data went are noted.
     pub fn counts(&self) -> (usize, usize, usize) {
         (self.settings.len(), self.paid.len(), self.went.len())

@@ -205,6 +205,20 @@ fn a_mask_of_another_size_an_unknown_onto_and_a_body_that_is_not_a_picture_are_r
     assert_eq!(answer.status, 413, "{}", answer.text());
     // Nothing refused was kept.
     assert_eq!(names(&kitted), before);
+    // Another size is refused from the size kept beside the picture, before the stored
+    // picture is read: with the picture's file gone from the store, the answer is the
+    // same, and a drop of its size finds no picture.
+    let id = whizbang_core::artifact::ArtifactId(picture.parse().unwrap());
+    let stored = whizbang_core::artifact::name(whizbang_core::artifact::ArtifactType::Image, id);
+    let file = kitted.generation().entries()[&stored].digest.hex();
+    std::fs::remove_file(kitted.root().join("objects").join(file)).unwrap();
+    refused(
+        &onto,
+        &small,
+        422,
+        "the mask is 32 by 24, and the picture is 64 by 48",
+    );
+    assert_ne!(dropped(&kitted, &onto, &fine).status, 201);
 }
 
 #[test]
