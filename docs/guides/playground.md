@@ -316,9 +316,9 @@ first. In the new interface.
 
 Held by `play_pictures::a_picture_uploaded_as_equirectangular_is_stored_with_its_projection_and_wrapping_edges_after_a_reopen`,
 `play_masks::a_mask_dropped_onto_a_stored_picture_is_a_mask_bound_to_it_and_binds_in_a_draft`
-(fast tier); `ui-next/e2e/inputs.spec.ts: an artifact port binds from the library and from a
-drop, each type read from the host` and `ui-next/e2e/security-upload.spec.ts: an upload over
-the pixel limit is refused naming the limit` (Chrome tier).
+(fast tier); and in the new interface's Chrome cases, `ui-next/e2e/inputs.spec.ts` (an
+artifact port bound from the library and from a drop) and `ui-next/e2e/security-upload.spec.ts`
+(an upload over the pixel limit refused, naming the limit).
 
 ## Running
 
