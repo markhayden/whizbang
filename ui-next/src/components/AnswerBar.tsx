@@ -6,6 +6,8 @@ import { Badge, type BadgeKind } from "./Badge";
 
 export interface AnswerBarProps {
   outcome: BadgeKind;
+  /** Said after the badge's word: "stopped at feather". */
+  detail?: string;
   /** "68 s · $0.04 · just now". */
   facts: string;
   /** The one sentence, in plain words. */
@@ -14,13 +16,13 @@ export interface AnswerBarProps {
   actions?: ComponentChildren;
 }
 
-export function AnswerBar({ outcome, facts, said, actions }: AnswerBarProps) {
+export function AnswerBar({ outcome, detail, facts, said, actions }: AnswerBarProps) {
   return (
     <section class={`answer answer--${outcome}`} aria-label={said}>
       <span class="answer__stripe" />
       <div class="answer__body">
         <div class="answer__head">
-          <Badge kind={outcome} />
+          <Badge kind={outcome} detail={detail} />
           <span class="answer__facts">{facts}</span>
         </div>
         <p class="answer__said">{said}</p>

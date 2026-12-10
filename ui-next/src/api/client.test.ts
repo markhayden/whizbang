@@ -206,6 +206,18 @@ describe("the poll", () => {
     expect(Math.max(...gaps)).toBe(POLL_MAX_MS);
   });
 
+  it("goes on from the last event a run's page has, when it is asked again", async () => {
+    const asked: string[] = [];
+    const fetch = vi.fn(async (path: string) => {
+      asked.push(path);
+      return answer(200, { run: "r-1", state: "ended", events: [], next: 7, skipped: 0 });
+    });
+    const client = createClient({ token: TOKEN, fetch: fetch as unknown as typeof globalThis.fetch });
+    client.pollRun("r-1", () => undefined, undefined, 7);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(asked).toEqual(["/api/runs/r-1?after=7"]);
+  });
+
   it("stops when told, and on a 401", async () => {
     const fetch = vi.fn(async () => answer(200, { after: 1, done: false }));
     const client = createClient({ token: TOKEN, fetch: fetch as unknown as typeof globalThis.fetch });

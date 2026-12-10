@@ -19,11 +19,18 @@ export interface NextStep {
   /** Ready, or what it still needs: "needs a box". */
   needs?: string;
   href: string;
+  /** Done as it is followed: the draft it opens is kept first. */
+  onPick?: (event: MouseEvent) => void;
 }
 
 export interface UseItProps {
   side: "whizbang" | "app";
   onSide?: (side: "whizbang" | "app") => void;
+  /** The words a person typed to narrow the list, and which chip is on (task B3). */
+  query?: string;
+  onQuery?: (query: string) => void;
+  chip?: "all" | "tasks" | "tools";
+  onChip?: (chip: "all" | "tasks" | "tools") => void;
   /** In whizbang. */
   counts?: { tasks: number; tools: number };
   suggested?: NextStep[];
@@ -41,7 +48,7 @@ const LANGUAGES = ["Command line", "Python", "TypeScript", "curl", "MCP"];
 
 function Row({ step }: { step: NextStep }) {
   return (
-    <a class="use-it__row" href={step.href}>
+    <a class="use-it__row" href={step.href} onClick={step.onPick}>
       <span class={step.tone ? `use-it__tone tone--${step.tone}` : "use-it__ring"} />
       <span class="use-it__words">
         <span class="use-it__title">
@@ -55,7 +62,8 @@ function Row({ step }: { step: NextStep }) {
   );
 }
 
-export function UseIt({ side, onSide, counts, suggested = [], others = [], language = "Python", reach, code, needs, guide, onCopy }: UseItProps) {
+export function UseIt({ side, onSide, query, onQuery, chip = "all", onChip, counts, suggested = [], others = [], language = "Python", reach, code, needs, guide, onCopy }: UseItProps) {
+  const chipOf = (one: "all" | "tasks" | "tools") => ({ class: `use-it__chip${chip === one ? " use-it__chip--on" : ""}`, "aria-pressed": chip === one, onClick: () => onChip?.(one) });
   return (
     <div class={`use-it use-it--${side}`} role="dialog" aria-label={COPY.useIt.label}>
       <div class="use-it__switch">
@@ -71,25 +79,25 @@ export function UseIt({ side, onSide, counts, suggested = [], others = [], langu
       </div>
       {side === "whizbang" ? (
         <>
-          <input class="use-it__find" type="search" placeholder={COPY.useIt.find} aria-label={COPY.useIt.find} />
+          <input class="use-it__find" type="search" placeholder={COPY.useIt.find} aria-label={COPY.useIt.find} value={query} onInput={(event) => onQuery?.((event.currentTarget as HTMLInputElement).value)} />
           <div class="use-it__chips" role="group" aria-label={COPY.useIt.find}>
-            <button type="button" class="use-it__chip use-it__chip--on" aria-pressed="true">
+            <button type="button" {...chipOf("all")}>
               {COPY.useIt.all}
             </button>
-            <button type="button" class="use-it__chip" aria-pressed="false">
+            <button type="button" {...chipOf("tasks")}>
               {COPY.useIt.tasks} <span class="use-it__count">{counts?.tasks ?? 0}</span>
             </button>
-            <button type="button" class="use-it__chip" aria-pressed="false">
+            <button type="button" {...chipOf("tools")}>
               {COPY.useIt.tools} <span class="use-it__count">{counts?.tools ?? 0}</span>
             </button>
           </div>
-          <span class="use-it__group">{COPY.useIt.suggested}</span>
-          {suggested.map((step) => (
-            <Row step={step} key={step.href} />
+          {suggested.length ? <span class="use-it__group">{COPY.useIt.suggested}</span> : null}
+          {suggested.map((step, index) => (
+            <Row step={step} key={`suggested-${index}`} />
           ))}
           {others.length ? <span class="use-it__rule" /> : null}
-          {others.map((step) => (
-            <Row step={step} key={step.href} />
+          {others.map((step, index) => (
+            <Row step={step} key={`other-${index}`} />
           ))}
         </>
       ) : (

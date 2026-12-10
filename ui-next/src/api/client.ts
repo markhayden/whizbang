@@ -83,6 +83,8 @@ export interface RunStart {
   handle: string;
   /** A step of a guided chain replay (plan m7, task U2): the bundle and the step it makes again. */
   replay?: { bundle: string; step: number };
+  /** A run continued from the step it stopped, failed or was cancelled at (task B0c): the run and that step. */
+  continues?: { run: string; step: string };
 }
 
 /** What `POST /api/runs` answers: the run it started, or the one its request id started. */
@@ -155,6 +157,8 @@ export interface PollOptions {
    * progress needs, which has no events to count.
    */
   backoff?: boolean;
+  /** The last event the page has: the poll asks for those after it (0, the first ask, for all). */
+  after?: number;
 }
 
 export interface ClientOptions {
@@ -197,7 +201,7 @@ export interface Client {
    * Follow a run: the events after the last the page has, as [`Client.poll`] paces them,
    * until it ends; then [`Client.settled`].
    */
-  pollRun(run: string, onAnswer: (answer: Polled) => void, onError?: (error: ApiError) => void): () => void;
+  pollRun(run: string, onAnswer: (answer: Polled) => void, onError?: (error: ApiError) => void, after?: number): () => void;
   /** Stop a run: the host answers "stopping" at once. */
   cancelRun(run: string): Promise<{ run: string; state: string }>;
   /** The runs this host started that are still going. */
@@ -383,7 +387,7 @@ export function createClient(options: ClientOptions): Client {
         }
       }),
     prepare: (action, args) => client.request<Prepared>("POST", "/api/prepare", { action, arguments: args }),
-    pollRun: (run, onAnswer, onError) =>
+    pollRun: (run, onAnswer, onError, after = 0) =>
       client.poll<Polled>(
         (after) => `/api/runs/${encodeURIComponent(run)}?after=${after}`,
         (answer) => {
@@ -393,6 +397,7 @@ export function createClient(options: ClientOptions): Client {
           return { after: answer.next, done };
         },
         onError,
+        { after },
       ),
     cancelRun: (run) => client.request("POST", `/api/runs/${encodeURIComponent(run)}/cancel`),
     openRuns: async () => {
@@ -466,7 +471,7 @@ export function createClient(options: ClientOptions): Client {
     },
     poll: <T>(path: (after: number) => string, next: (answer: T) => { after: number; done: boolean }, onError?: (error: ApiError) => void, options?: PollOptions) => {
       const backoff = options?.backoff !== false;
-      let after = 0;
+      let after = options?.after ?? 0;
       let stopped = false;
       let wait = POLL_MS;
       let timer: ReturnType<typeof setTimeout> | undefined;
