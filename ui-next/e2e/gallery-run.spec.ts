@@ -15,7 +15,7 @@ async function still(page: Page) {
     await document.fonts.ready;
     await Promise.all([...document.images].map((image) => (image.complete ? undefined : new Promise((done) => image.addEventListener("load", done, { once: true })))));
   });
-  const moving = [".run-head__facts", ".answer__facts", ".callout__facts", ".run-side__caption--row", ".run-steps__figures", ".run-side__line:has(dt:text-is('Took')) dd"];
+  const moving = [".run-head__facts", ".answer__facts", ".callout__facts", ".run-side__caption--row > span:last-child", ".run-steps__figures", ".run-side__line:has(dt:text-is('Took')) dd"];
   return { animations: "disabled" as const, caret: "hide" as const, scale: "css" as const, mask: moving.map((selector) => page.locator(selector)) };
 }
 
@@ -35,6 +35,7 @@ test("the run page at 1440: making the mask, painting it out, stopped before sen
     await script(request, host, "release,hold-fill");
     await expect(step(page, "running", "fill")).toBeVisible();
     await expect(page.locator(".run-side")).toContainText("$0.04");
+    await expect(page.locator(".run-picture__img")).toBeVisible();
     await expect.soft(page).toHaveScreenshot("run-03-1440.png", await still(page));
     await script(request, host, "release");
     // 04: done.
