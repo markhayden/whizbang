@@ -30,7 +30,7 @@ test("a result of each family at 1440: a place, a mask made, a mask shaped, thin
     const shots: Array<[string, string, Record<string, unknown>, string]> = [
       ["places", "rect", { image, box: "200 150 360 300" }, ".viewer__place"],
       ["making", "select", { mask: masks }, ".viewer__veil"],
-      ["shaping", "grow", { mask: masks[0], px: 12, down_px: 24 }, '[data-layer="added"]'],
+      ["shaping", "grow", { mask: masks[0], px: 10, down_px: 20 }, '[data-layer="added"]'],
       ["painting", "fill", { image, mask: masks[0] }, ".viewer__swipe"],
     ];
     for (const [family, action, args, drawn] of [["finding", "segment", {}, ".viewer__chip"] as const, ...shots]) {
