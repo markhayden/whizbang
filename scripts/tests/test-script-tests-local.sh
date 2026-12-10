@@ -67,7 +67,7 @@ for t in $part; do
   case "$t" in scripts/tests/test-*.sh) ;; *) fail "the part names something else than a script test: $t" ;; esac
   [ -f "$root/$t" ] || fail "the part names a script test that is not there: $t"
 done
-for t in test-binary-start test-sign-in test-thread-lint test-notes test-pack test-compile-fail test-baseline test-deny test-sets; do
+for t in test-binary-start test-sign-in test-thread-lint test-notes test-pack test-compile-fail test-baseline test-deny test-sets test-ci-plan; do
   case " $part " in *" scripts/tests/$t.sh "*) ;; *) fail "the part leaves out $t, which reads the crates' sources or every tracked file" ;; esac
 done
 [ "$(ls "$root"/scripts/tests/test-*.sh | wc -l)" -gt "$(echo "$part" | wc -w)" ] || fail "the part is every script test"

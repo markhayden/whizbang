@@ -39,14 +39,17 @@ If one is missing, ask the orchestrator. Do not guess.
       It travels only in a brief to an agent or in the local environment.
       The path is never written into a hand-back, a pull request, a commit or a tracked file.
       Never open, print, quote or copy the word list, and never pass on what it holds.
-      Without it you cannot push; ask the owner. Run `just check` and `just scan` and see
-      both pass before you change anything.
+      Without it you cannot push; ask the owner. Run `just scan` and see it pass before you
+      change anything; the full `just check` waits for the push (step 8).
 - [ ] 4. Restate the task's acceptance as a list of tests, one or more for each box and for
       each part of "Done when".
 - [ ] 5. Test first. Write the first test and see it fail for the right reason. Make it pass
       with the least code. Repeat down the list. Tests wait on events, never on sleeps.
-      While building, run one crate's tests or one script test alone (the commands below);
-      a script test passes only when it exits 0 and its last line is `finished: …`.
+      While building, run only the tests of what changed, through the lock: one crate's
+      tests or one test (`just test-only`), one script test alone, or the unit tests of one
+      `ui-next/` file (the commands below); never the full `just check` (`AGENTS.md`, "What
+      must pass, and who does it"). A script test passes only when it exits 0 and its last
+      line is `finished: …`.
       The script test is not on the allow list, so it asks first. `just test-only` takes
       `-p <crate>` or `--package <crate>`, `--lib`, `--test <name>`, `-E <filter>`, `--no-capture`,
       `--no-fail-fast` and filter words; anything else is refused. A test makes a thread
@@ -61,15 +64,18 @@ If one is missing, ask the orchestrator. Do not guess.
       opens (a later exercise, a merge by someone else of something else)
       is ticked by a later pull request. Anything you defer gets a carry-over row with the
       milestone that owns it, in this branch.
-- [ ] 7. Commit in small steps. Before each: `just check`. Stage files by name, never
+- [ ] 7. Commit in small steps; a commit needs no full check. Stage files by name, never
       everything at once. The message is `type(scope): summary`. No `Co-Authored-By`, no
       "Generated with", no agent or model name, in a message, in code or in a document; this
-      overrides any tool's default. `just check` runs on the working tree, so
+      overrides any tool's default.
+- [ ] 8. Before every push: one full `just check` has passed on exactly the tree being pushed.
+      `just check` runs on the working tree, so
       a pass covers a commit only when it ran on exactly that commit's tree: nothing
       changed between the check and the commit, and after the commit `git status --short`
-      prints nothing. The push of that same commit then needs no second run.
-- [ ] 8. Before every push: `just check` has passed on exactly the tree being pushed
-      (step 7), then `just scan` passes. Push the branch by
+      prints nothing. When `ui/`, `ui-next/` or the
+      playground's host changed, one `just e2e` passes before the push too; when the new
+      interface's screenshots moved, `just ui-baselines` writes them and they are committed
+      with the change. Then `just scan` passes. Push the branch by
       name, from inside the worktree: a push made from another folder runs the hook of
       the working tree git is then acting on (the one `git -C` or `GIT_WORK_TREE` names,
       or else the folder git is run in), and is refused when that is no checkout of this repo.
@@ -109,22 +115,27 @@ If one is missing, ask the orchestrator. Do not guess.
       (`a. `, `Note: `, `<p>`), which it only lists. It lists each line that says
       "co-authored-by" or "generated with" and is not refused: go through those. Then
       open the pull request against `main`.
-- [ ] 11. Wait for CI on the head: the jobs `check (macos-15)`, `scripts (macos-15, shard 1)`, `scripts (macos-15, shard 2)`,
-      `release (macos-15)`, `check (ubuntu-22.04)`, `scripts (ubuntu-22.04, shard 1)`, `scripts (ubuntu-22.04, shard 2)`,
-      `release (ubuntu-22.04)`, `e2e (macos-15, shard 1)`, `e2e (macos-15, shard 2)`, `e2e (ubuntu-22.04, shard 1)`,
-      `e2e (ubuntu-22.04, shard 2)`, `sweeps (macos-15)`, `sweeps (ubuntu-22.04)`, `secrets` and the aggregate `ci`. Each runner has seven jobs
-      side by side: `scripts` runs the script tests in two shards, `release` the release build, the
-      example that must not compile and the secrets scan of the tree, `e2e` the Chrome
-      tier in two shards, `sweeps` the fast tests' sweeps, and `check` everything else; `secrets` scans every commit. `ci` is listed only once the other fifteen have finished: each
-      job takes several minutes. Straight after
+- [ ] 11. Wait for CI on the head. Its first job, `changes`, plans which of the others run
+      and where (`scripts/ci-plan.sh`; `AGENTS.md`, "Commands"): on a pull request,
+      `check (macos-15)`, `check (ubuntu-22.04)`, `sweeps (macos-15)`, `sweeps (ubuntu-22.04)`,
+      `scripts (ubuntu-22.04, shard 1)`, `scripts (ubuntu-22.04, shard 2)`, `release (ubuntu-22.04)`,
+      `e2e (macos-15, shard 1)`, `e2e (macos-15, shard 2)`, `e2e (ubuntu-22.04, shard 1)` and
+      `e2e (ubuntu-22.04, shard 2)`; fewer when it changes nothing but docs or nothing but
+      `ui-next/`, and then the job `ui-next` in place of `check`; the macOS script tests and
+      release archive run on a push to `main` alone. `secrets` scans every commit, and the
+      aggregate `ci` passes when each job the plan gave runners passed and each it gave
+      none did not run. Each job takes several minutes, and those after `changes` are listed
+      only once it has finished. Straight after
       the pull request is opened, `gh pr checks` exits 1 and
       says "no checks reported"; after a second push it shows the run before for a moment.
-      So ask until a run whose commit is the head lists all sixteen (the loop below), then
-      watch. The loop outlasts one shell call of the usual length:
+      So ask until the run whose commit is the head has finished `changes` (the loop below), then
+      watch, and then wait until the check named `ci` has finished too: the watch can end
+      before `ci` is queued. The loop outlasts one shell call of the usual length:
       give the call a longer time limit, or enter the loop again. It gives up after 20
       minutes: hand back then, saying that CI did not start. A pull request that conflicts
       with `main` gets no run at all. When a job fails because of your change, fix it with
-      a new commit and go back to step 8. Rerun a job only when the failure is not from
+      a new commit, run the test that failed, and go back to step 8: one full `just check`,
+      then the push. Rerun a job only when the failure is not from
       your change, once, and give the job and the reason in the hand-back.
 - [ ] 12. Record the head: the full commit of the branch, the same locally and on the pull
       request.
@@ -141,8 +152,8 @@ If one is missing, ask the orchestrator. Do not guess.
 - [ ] 15. When the orchestrator says that `main` has moved: merge `origin/main` into your
       branch with a merge commit (this asks first), never with a rebase. On a conflict,
       resolve it only in your own files; when it is in a file you did not change, stop,
-      abort the merge, and say why in the hand-back. Then steps 7, 8
-      and 11 again: `just check`, `just scan`, the push, CI.
+      abort the merge, and say why in the hand-back. Then steps 8
+      and 11 again: one full `just check`, `just scan`, the push, CI.
       Hand back the new head: it is reviewed again.
 
 Stop and say why, instead of working around it, when the task cannot be done as written,
@@ -160,15 +171,18 @@ git rev-parse origin/main                      # the same commit
 scripts/worktree.sh add <slug>                 # then work in ../whizbang-<slug>
 git rev-parse HEAD                             # in the worktree: the base commit
 
-# 5: one crate's tests, one script test (the script test asks first)
+# 5: one crate's tests, one script test (the script test asks first), one ui-next file's
+# unit tests
 just test-only -p <crate>
 bash scripts/tests/<name>.sh                   # exit 0, and the last line is: finished: …
+(cd ui-next && ../scripts/thread-guard.sh node_modules/.bin/vitest run src/<file>.test.ts)
 
 # 7 and 8
-just check                                     # before a commit; holds for the tree it ran on
 git add <file> <file>                          # by name
 git commit -m "type(scope): summary"
-git status --short                             # prints nothing: the commit is what was checked
+git status --short                             # prints nothing: the tree is the commit's
+scripts/heavy.sh check just check              # once before every push, on that tree
+scripts/heavy.sh e2e just e2e                  # too, when ui/, ui-next/ or the host changed
 just scan                                      # before every push
 git push -u origin <slug>
 
@@ -198,18 +212,21 @@ gh pr create --base main --head <slug> --title "$(cat "$text/title.txt")" --body
 gh pr edit <number> --title "$(cat "$text/title.txt")" --body-file "$text/body.md"
 rm -rf "$text"
 
-# 11: ask every 20 seconds until the run for the head lists fifteen jobs, for 20 minutes
-# at most. Each job takes several minutes: give the shell call a longer time limit,
-# or enter the loop again.
+# 11: ask every 20 seconds until the run for the head has finished its plan (`changes`),
+# for 20 minutes at most. Each job takes several minutes: give the shell call a longer time
+# limit, or enter the loop again.
 head=$(git rev-parse HEAD)
 tries=0
 until run=$(gh run list --commit "$head" --json databaseId --jq '.[0].databaseId // empty') &&
-  [ -n "$run" ] && [ "$(gh run view "$run" --json jobs --jq '.jobs | length')" -ge 15 ]; do
+  [ -n "$run" ] && [ "$(gh run view "$run" --json jobs --jq '[.jobs[] | select(.name == "changes" and .status == "completed")] | length')" -ge 1 ]; do
   tries=$((tries + 1))
-  [ "$tries" -le 60 ] || { echo "no run with fifteen jobs for $head after 20 minutes"; break; }
+  [ "$tries" -le 60 ] || { echo "no planned run for $head after 20 minutes"; break; }
   sleep 20
 done
-gh pr checks <number> --watch                  # check, scripts (two shards), release, e2e (two shards) and sweeps on macos-15 and ubuntu-22.04, secrets, ci
+gh pr checks <number> --watch                  # changes, then the jobs it planned, secrets, ci
+until [ "$(gh pr checks <number> --json name,bucket --jq '[.[] | select(.name == "ci" and .bucket != "pending")] | length')" -ge 1 ]; do
+  sleep 20                                     # the watch can end before ci is queued
+done
 
 # 12
 git rev-parse HEAD                             # the head you hand back
@@ -229,14 +246,13 @@ Pull request: #<number> <url>
 Branch: <slug>
 Base: <full commit of origin/main the branch started from>
 Head: <full commit; the pull request shows the same>
-CI: check (macos-15) <result>, scripts (macos-15, shard 1) <result>,
-    scripts (macos-15, shard 2) <result>, release (macos-15) <result>, check (ubuntu-22.04) <result>,
+CI: changes <result>, check (macos-15) <result>, check (ubuntu-22.04) <result>,
     scripts (ubuntu-22.04, shard 1) <result>, scripts (ubuntu-22.04, shard 2) <result>,
     release (ubuntu-22.04) <result>, e2e (macos-15, shard 1) <result>, e2e (macos-15, shard 2) <result>,
     e2e (ubuntu-22.04, shard 1) <result>, e2e (ubuntu-22.04, shard 2) <result>, sweeps (macos-15) <result>,
-    sweeps (ubuntu-22.04) <result>, secrets <result>, ci <result>
-    <any rerun: the job and the reason; otherwise "no rerun">
-Local: just check <result>, just scan <result>, on the head
+    sweeps (ubuntu-22.04) <result>, ui-next <result>, secrets <result>, ci <result>
+    <each job the plan left out: "not run"; any rerun: the job and the reason; otherwise "no rerun">
+Local: just check <result>, just e2e <result, or "not needed">, just scan <result>, on the head
 Refused push: <which scan refused, the commit, path and line if named, and what was done;
     or "none">
 Main merged in: <the commit of origin/main merged into the branch; or "no">

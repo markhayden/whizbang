@@ -45,7 +45,7 @@ is generated from `whizbang describe --json --pretty` and never edited by hand.
 
 ```
 just setup    # once, on a fresh clone: git hooks and the pinned tools
-just check    # before a commit: format check, lint, repo checks, fast tests
+just check    # once before a push: format check, lint, repo checks, fast tests
 just scan     # before a push, after `just check`: the secrets scan and the clean-room scan
 just docs     # regenerate docs/reference/ after changing what `whizbang describe` reports
 ```
