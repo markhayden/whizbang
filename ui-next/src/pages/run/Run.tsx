@@ -469,7 +469,8 @@ function Ended(props: RunProps & { seen: Seen; follower: Follower | null }) {
 
 /** Use it › In whizbang (frame 05a): where the result can go, the suggested first; In your app (05b), its calls as code (./useit/). */
 function UseItPopover(props: RunProps & { record: RunRecordView; onPick: (draft: OpenDraft) => void }) {
-  const [side, setSide] = useState<"whizbang" | "app">("whizbang");
+  // With nowhere to send the result, In your app is what Use it offers first.
+  const [side, setSide] = useState<"whizbang" | "app">((props.record.send_to ?? []).length > 0 ? "whizbang" : "app");
   const [query, setQuery] = useState("");
   const [chip, setChip] = useState<"all" | "tasks" | "tools">("all");
   const drafts = props.record.send_to ?? [];

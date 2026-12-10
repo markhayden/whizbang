@@ -9,6 +9,13 @@ import { UseIt } from "../../../components/UseIt";
 import { COPY } from "../../../copy/glossary";
 import { copied, fetchCalls, FORMS, shownOf, type Calls, type FormName } from "./calls";
 
+/** Whether an element is one a person types in, whose ⌘C is its own. */
+export function inField(element: Element | null): boolean {
+  if (!element) return false;
+  const tag = element.tagName.toLowerCase();
+  return tag === "input" || tag === "textarea" || tag === "select" || (element as HTMLElement).isContentEditable === true;
+}
+
 export interface InYourAppProps {
   client: Client;
   run: string;
@@ -34,14 +41,21 @@ export function InYourApp({ client, run, onSide }: InYourAppProps) {
   }, [client, run]);
   const shown = calls ? shownOf(calls, form) : null;
   const copy = () => {
-    if (!shown?.said) return;
+    if (!shown) return;
+    // A form that says nothing copies nothing, and says why.
+    if (!shown.said) {
+      setSaid(shown.code);
+      return;
+    }
     copied(shown.code).then((done) => setSaid(done ? COPY.useIt.copied : COPY.useIt.notCopied));
   };
-  // ⌘C (Ctrl+C elsewhere) copies the code shown, unless the person selected text to copy.
+  // ⌘C (Ctrl+C elsewhere) copies the code shown, unless the person selected text to copy
+  // or is in a field, whose own copy it leaves alone.
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "c") return;
       if ((globalThis.getSelection?.()?.toString() ?? "") !== "") return;
+      if (inField(globalThis.document?.activeElement ?? null)) return;
       event.preventDefault();
       copy();
     };
@@ -59,6 +73,7 @@ export function InYourApp({ client, run, onSide }: InYourAppProps) {
         setSaid(undefined);
       }}
       reach={shown?.reach}
+      reachFixed
       code={shown ? shown.code : (problem ?? COPY.useIt.loading)}
       needs={shown?.needs}
       shape={COPY.useIt.shape}

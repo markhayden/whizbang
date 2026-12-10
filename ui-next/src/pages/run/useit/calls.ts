@@ -32,6 +32,8 @@ export interface Calls {
   calls: Array<{ call: number; run: string; action: string; before: { call: number; link: string } | null }>;
   placeholders: Placeholder[];
   several: boolean;
+  /** Whether runs before the first call were left out at the host's limit. */
+  cut_short?: boolean;
   forms: Form[];
 }
 
@@ -56,7 +58,7 @@ export function shownOf(calls: Calls, form: FormName): Shown {
     code: said ? (one!.text as string) : `${COPY.useIt.notSaid}: ${one?.why ?? ""}`,
     said,
     reach: COPY.useIt.reach[form],
-    needs: [COPY.useIt.calls(calls.calls.length), COPY.useIt.needs[form], ...placeholderLines(calls)].join(" · "),
+    needs: [COPY.useIt.calls(calls.calls.length), ...(calls.cut_short ? [COPY.useIt.cutShort] : []), COPY.useIt.needs[form], ...placeholderLines(calls)].join(" · "),
   };
 }
 

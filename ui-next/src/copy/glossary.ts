@@ -432,6 +432,7 @@ export const COPY = {
     given: (names: string) => `${names}: a file you give`,
     several: (name: string) => `${name}: this input could come from more than one run`,
     notSaid: "No command line says these calls",
+    cutShort: "cut short: the runs before the first call are not said",
     loading: "Writing the calls…",
     copied: "Copied",
     notCopied: "Select the code and copy it: the page could not reach the clipboard",

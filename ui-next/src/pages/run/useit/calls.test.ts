@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { copied, FORMS, placeholderLines, shownOf, type Calls } from "./calls";
+import { inField } from "./InYourApp";
 
 const CALLS: Calls = {
   run: "2-1",
@@ -33,6 +34,20 @@ describe("in your app", () => {
     const cli = shownOf(CALLS, "cli");
     expect(cli.said).toBe(false);
     expect(cli.code).toBe("No command line says these calls: no command line runs <b>this</b>");
+  });
+
+  it("says a sequence cut short at the host's limit", () => {
+    expect(shownOf({ ...CALLS, cut_short: true }, "python").needs).toContain("cut short");
+    expect(shownOf(CALLS, "python").needs).not.toContain("cut short");
+  });
+
+  it("leaves ⌘C to a field a person types in", () => {
+    const element = (tagName: string, isContentEditable = false) => ({ tagName, isContentEditable }) as unknown as Element;
+    expect(inField(element("INPUT"))).toBe(true);
+    expect(inField(element("TEXTAREA"))).toBe(true);
+    expect(inField(element("DIV", true))).toBe(true);
+    expect(inField(element("BUTTON"))).toBe(false);
+    expect(inField(null)).toBe(false);
   });
 
   it("names the files you give, and each input more than one run made", () => {

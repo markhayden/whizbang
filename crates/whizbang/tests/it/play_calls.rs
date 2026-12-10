@@ -365,8 +365,11 @@ fn stored(root: &Path, run: &str) -> RunRecord {
         .unwrap()
 }
 
+/// One start of `whizbang play` for both of the plan's cases of the command line, which
+/// each started one before (the review of B5b's pull request): the forms hold no path,
+/// key or token, and the command line, run in a shell, makes the same calls.
 #[test]
-fn each_form_holds_no_path_key_or_token() {
+fn each_form_holds_no_path_key_or_token_and_the_cli_form_makes_the_same_call_in_a_shell() {
     let scratch = Scratch::new("calls-private");
     let root = scratch.path().join("store");
     let config = scratch.path().join("whizbang.toml");
@@ -389,7 +392,7 @@ fn each_form_holds_no_path_key_or_token() {
             env_file.to_str().unwrap(),
         ],
     );
-    let (_, said) = shipped.grown();
+    let (grown, said) = shipped.grown();
     let token = shipped.played.token.clone();
     let (code, _, err) = shipped.played.ended();
     assert_eq!(code, Some(0), "{err}");
@@ -428,21 +431,10 @@ fn each_form_holds_no_path_key_or_token() {
     assert!(form(&said, "python").contains("os.environ[\"WHIZBANG_TOKEN\"]"));
     assert!(form(&said, "typescript").contains("process.env.WHIZBANG_TOKEN"));
     assert!(form(&said, "curl").contains("Bearer $WHIZBANG_TOKEN"));
-}
-
-#[test]
-fn the_cli_form_makes_the_same_call_in_a_shell() {
-    let scratch = Scratch::new("calls-shell");
-    let root = scratch.path().join("store");
-    let shipped = Shipped::new(&root, &[]);
-    let (grown, said) = shipped.grown();
-    let (code, _, err) = shipped.played.ended();
-    assert_eq!(code, Some(0), "{err}");
+    // The command line as the page shows it, run by a shell once the host has quit:
+    // `whizbang` is the shipped binary, and the files are the variables the form names.
     let ran = runs_of(&said);
     assert_eq!(ran.len(), 2, "{said}");
-    // The form as the page shows it, run by a shell: `whizbang` is the shipped binary,
-    // and the store is the variable the form names.
-    let cli = form(&said, "cli");
     let script: String = cli
         .lines()
         .map(|line| match line.strip_prefix("whizbang ") {
@@ -451,7 +443,10 @@ fn the_cli_form_makes_the_same_call_in_a_shell() {
         })
         .collect();
     let mut shell = crate::models::binary().under_shell(&format!("set -e\n{script}"));
-    shell.env("WHIZBANG_STORE", &root);
+    shell
+        .env("WHIZBANG_STORE", &root)
+        .env("WHIZBANG_CONFIG", &config)
+        .env("WHIZBANG_ENV_FILE", &env_file);
     let out = shell.output().unwrap();
     let printed = String::from_utf8(out.stdout).unwrap();
     assert!(
@@ -477,6 +472,7 @@ fn the_cli_form_makes_the_same_call_in_a_shell() {
         assert_eq!(first.asked().action, second.asked().action);
         assert_eq!(first.asked().arguments, second.asked().arguments);
         assert_eq!(first.asked().settings, second.asked().settings);
+        assert_eq!(first.asked().config, second.asked().config);
         assert_eq!(first.inputs(), second.inputs());
     }
     assert_eq!(ran[1], grown);

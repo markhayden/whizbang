@@ -46,6 +46,8 @@ export interface UseItProps {
   /** What the last copy did, in words. */
   copiedWords?: string;
   reach?: string;
+  /** Whether the reach is a fixed word, with no menu after it (task B5b). */
+  reachFixed?: boolean;
   code?: string;
   needs?: string;
   guide?: string;
@@ -70,7 +72,7 @@ function Row({ step }: { step: NextStep }) {
   );
 }
 
-export function UseIt({ side, onSide, query, onQuery, chip = "all", onChip, counts, suggested = [], others = [], language = "Python", languages, onLanguage, shape, shapeTitle, copiedWords, reach, code, needs, guide, onCopy }: UseItProps) {
+export function UseIt({ side, onSide, query, onQuery, chip = "all", onChip, counts, suggested = [], others = [], language = "Python", languages, onLanguage, shape, shapeTitle, copiedWords, reach, reachFixed, code, needs, guide, onCopy }: UseItProps) {
   const chipOf = (one: "all" | "tasks" | "tools") => ({ class: `use-it__chip${chip === one ? " use-it__chip--on" : ""}`, "aria-pressed": chip === one, onClick: () => onChip?.(one) });
   return (
     <div class={`use-it use-it--${side}`} role="dialog" aria-label={COPY.useIt.label}>
@@ -112,7 +114,7 @@ export function UseIt({ side, onSide, query, onQuery, chip = "all", onChip, coun
         <>
           <div class="use-it__languages">
             <Tabs label={COPY.useIt.language} current={language} tabs={languages ?? LANGUAGES.map((one) => ({ id: one, label: one }))} onPick={onLanguage} />
-            {reach ? <span class="use-it__reach">{`${reach} ▾`}</span> : null}
+            {reach ? <span class="use-it__reach">{reachFixed ? reach : `${reach} ▾`}</span> : null}
           </div>
           <pre class="use-it__source">
             <code>{code}</code>

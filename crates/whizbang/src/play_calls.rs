@@ -121,6 +121,8 @@ pub struct Placeholder {
 struct Store<'a> {
     all: &'a BTreeMap<String, RunRecord>,
     children: &'a BTreeMap<String, Vec<String>>,
+    /// Whether a run was left out because the sequence held [`CALLS_LIMIT`] already.
+    cut: std::cell::Cell<bool>,
 }
 
 impl Store<'_> {
@@ -194,10 +196,11 @@ fn visit(
     order: &mut Vec<(String, Option<(String, Link)>)>,
     visiting: &mut BTreeSet<String>,
 ) {
-    if order.len() + visiting.len() >= CALLS_LIMIT
-        || visiting.contains(run)
-        || order.iter().any(|(seen, _)| seen == run)
-    {
+    if visiting.contains(run) || order.iter().any(|(seen, _)| seen == run) {
+        return;
+    }
+    if order.len() + visiting.len() >= CALLS_LIMIT {
+        store.cut.set(true);
         return;
     }
     let Some(record) = store.top(run) else {
@@ -301,8 +304,12 @@ pub(crate) fn plan(
     children: &BTreeMap<String, Vec<String>>,
     run: &str,
     planned: &dyn Fn(&str) -> Result<Planned, Refused>,
-) -> Result<(Vec<Planned>, Vec<Placeholder>), Refused> {
-    let store = Store { all, children };
+) -> Result<(Vec<Planned>, Vec<Placeholder>, bool), Refused> {
+    let store = Store {
+        all,
+        children,
+        cut: std::cell::Cell::new(false),
+    };
     if store.all.get(run).is_none() {
         return Err(Refused::new(404, "no run has that id in this store"));
     }
@@ -350,7 +357,7 @@ pub(crate) fn plan(
         call.inputs = inputs;
         calls.push(call);
     }
-    Ok((calls, placeholders))
+    Ok((calls, placeholders, store.cut.get()))
 }
 
 /// Where an identity comes from among the calls before: the latest's output, an input
@@ -494,10 +501,26 @@ fn pieces(call: &Planned) -> Vec<(String, Piece)> {
     said
 }
 
+/// A text as a comment of any form says it: printable ASCII as it is, any other character
+/// as `\u{…}`, so no text can end the comment's line or read otherwise than it shows.
+fn plain(text: &str) -> String {
+    text.chars()
+        .map(|c| match c {
+            ' '..='~' => c.to_string(),
+            c => format!("\\u{{{:x}}}", c as u32),
+        })
+        .collect()
+}
+
 /// A line of what each call is, said in a form's comments.
 fn heading(calls: &[Planned], at: usize) -> String {
     let call = &calls[at];
-    let mut line = format!("{}  {} (run {})", at + 1, call.action, call.run);
+    let mut line = format!(
+        "{}  {} (run {})",
+        at + 1,
+        plain(&call.action),
+        plain(&call.run)
+    );
     if let Some((later, link)) = call.before {
         let why = match link {
             Link::Continued => "continued by",
@@ -530,7 +553,8 @@ fn placeholder_note(placeholder: &Placeholder) -> String {
     };
     format!(
         "{} is a file you give, as {}: this run was given the identity below{more}",
-        placeholder.name, placeholder.port
+        plain(&placeholder.name),
+        plain(&placeholder.port)
     )
 }
 
@@ -776,7 +800,19 @@ const MARKS: &[(&str, &str, &str)] = &[
     ("--env-file=", "@whizbang-env-file@", ENV_FILE_VARIABLE),
     ("--models-dir=", "@whizbang-models-dir@", MODELS_VARIABLE),
 ];
-const RECIPE_MARK: &str = "@whizbang-recipe-file@";
+/// The mark of the `n`-th recipe file of the sequence, from 0.
+fn recipe_mark(n: usize) -> String {
+    format!("@whizbang-recipe-file-{n}@")
+}
+
+/// The variable of the `n`-th recipe file of the sequence, from 0: `WHIZBANG_RECIPE_FILE`,
+/// then `WHIZBANG_RECIPE_FILE_2` and on.
+fn recipe_variable(n: usize) -> String {
+    match n {
+        0 => RECIPE_VARIABLE.to_owned(),
+        n => format!("{RECIPE_VARIABLE}_{}", n + 1),
+    }
+}
 
 /// The command line: each call's command, said by the binary's map, its files by
 /// variables and each placeholder by its variable; or why no command line says them.
@@ -795,6 +831,21 @@ fn command_line(
     }
     if files.2 {
         set.push(format!("{MODELS_VARIABLE} to your models directory"));
+    }
+    // One variable for each recipe file of the sequence, the same file one variable.
+    let mut recipes: Vec<std::path::PathBuf> = Vec::new();
+    for call in calls {
+        if let Some(file) = call.commanded.as_ref().and_then(|c| c.recipe_file.clone())
+            && !recipes.contains(&file)
+        {
+            let n = recipes.len();
+            set.push(format!(
+                "{} to the file of the recipe {}",
+                recipe_variable(n),
+                plain(&call.action)
+            ));
+            recipes.push(file);
+        }
     }
     let set = match set.split_last() {
         Some((last, [])) => last.clone(),
@@ -828,9 +879,10 @@ fn command_line(
         asked.config = files.0.then(|| MARKS[1].1.into());
         asked.env_file = files.1.then(|| MARKS[2].1.into());
         asked.models_dir = files.2.then(|| MARKS[3].1.into());
-        let recipe = asked.recipe_file.is_some();
-        if recipe {
-            asked.recipe_file = Some(RECIPE_MARK.into());
+        let recipe = (asked.recipe_file.as_ref())
+            .and_then(|file| recipes.iter().position(|one| one == file));
+        if let Some(n) = recipe {
+            asked.recipe_file = Some(recipe_mark(n).into());
         }
         let words = commands(&asked)?;
         said_safely(&words).map_err(|refused| refused.why)?;
@@ -848,8 +900,10 @@ fn command_line(
                         return format!("{flag}\"${variable}\"");
                     }
                 }
-                if word == RECIPE_MARK {
-                    return format!("\"${RECIPE_VARIABLE}\"");
+                if let Some(n) = recipe
+                    && *word == recipe_mark(n)
+                {
+                    return format!("\"${}\"", recipe_variable(n));
                 }
                 if let Some((flag, value)) = word.split_once('=')
                     && flag.starts_with("--")
@@ -867,11 +921,8 @@ fn command_line(
             })
             .collect();
         let mut line = heading(calls, at);
-        if recipe {
-            line.push_str(&format!(
-                "; {RECIPE_VARIABLE} is the file of the recipe {}",
-                call.action
-            ));
+        if let Some(n) = recipe {
+            line.push_str(&format!("; the recipe's file is ${}", recipe_variable(n)));
         }
         out.push_str(&format!(": {}\n{}\n", single_quoted(&line), said.join(" ")));
     }
@@ -887,13 +938,26 @@ pub(crate) fn answer(
     placeholders: &[Placeholder],
     commands: Option<&crate::playing::Commands>,
     files: (bool, bool, bool),
+    cut: bool,
 ) -> Json {
     let cli = match commands {
         Some(commands) => command_line(calls, placeholders, commands, files),
         None => Err("this build says no command line of a run".to_owned()),
     };
+    // A sequence cut at its limit says so first, as each form writes a comment.
+    let note = format!(
+        "This sequence was cut short at {CALLS_LIMIT} calls: runs before its first call are not said."
+    );
     let form = |name: &str, said: Result<String, String>| match said {
-        Ok(text) => json!({"form": name, "text": text, "why": null}),
+        Ok(text) => {
+            let text = match (cut, name) {
+                (false, _) | (_, "mcp") => text,
+                (true, "python") => format!("# {note}\n{text}"),
+                (true, "typescript") => format!("// {note}\n{text}"),
+                (true, _) => format!(": {}\n{text}", single_quoted(&note)),
+            };
+            json!({"form": name, "text": text, "why": null})
+        }
         Err(why) => json!({"form": name, "text": null, "why": whizbang_serve::escaped(&why)}),
     };
     let listed: Vec<Json> = (calls.iter().enumerate())
@@ -924,6 +988,7 @@ pub(crate) fn answer(
             "name": p.name, "id": p.id, "port": p.port, "several": p.several,
         })).collect::<Vec<_>>(),
         "several": placeholders.iter().any(|p| p.several),
+        "cut_short": cut,
         "forms": [
             form("cli", cli),
             form("python", Ok(python(calls, placeholders))),
@@ -953,7 +1018,12 @@ pub(crate) fn calls(play: &Playground, run: &RunId) -> Result<Json, Refused> {
             .cloned()
             .ok_or_else(|| Refused::new(404, "no run has that id in this store"))?;
         let records = crate::play_result::tree(store.as_ref(), top);
-        let action = records[0].asked().action.clone().unwrap_or_default();
+        let Some(action) = records[0].asked().action.clone() else {
+            return Err(Refused::new(
+                422,
+                "a run of the sequence does not say what it asked",
+            ));
+        };
         let descriptor = play.descriptor(&action);
         let lists: BTreeSet<String> = descriptor
             .map(|d| {
@@ -998,20 +1068,32 @@ pub(crate) fn calls(play: &Playground, run: &RunId) -> Result<Json, Refused> {
             uncommanded,
         })
     };
-    let (calls, placeholders) = plan(&loaded.all, &loaded.children, run.as_str(), &planned)?;
+    let (calls, placeholders, cut) = plan(&loaded.all, &loaded.children, run.as_str(), &planned)?;
     let (config, env_file, models_dir) = play.over().files_named();
     Ok(answer(
         &calls,
         &placeholders,
         play.commands(),
         (config.is_some(), env_file.is_some(), models_dir.is_some()),
+        cut,
     ))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{literal, string_literal, variable};
+    use std::collections::BTreeSet;
+    use std::path::PathBuf;
+    use std::sync::Arc;
+
     use serde_json::json;
+    use whizbang_core::contract::Value;
+
+    use super::{
+        From, Planned, Taken, command_line, curl, literal, python, string_literal, typescript,
+        variable,
+    };
+    use crate::play_result::Commanded;
+    use crate::playing::Commands;
 
     #[test]
     fn a_literal_escapes_every_character_outside_printable_ascii() {
@@ -1035,5 +1117,173 @@ mod tests {
         );
         assert_eq!(variable("images", &[]), "IMAGE");
         assert_eq!(variable("from_feather_mask", &[]), "FROM_FEATHER_MASK");
+    }
+
+    /// A call of `action` by these arguments, taking `inputs`, of a recipe from `file`
+    /// when one is named.
+    fn call(
+        run: &str,
+        action: &str,
+        arguments: Vec<(String, Value)>,
+        inputs: Vec<Taken>,
+        file: Option<&str>,
+    ) -> Planned {
+        let commanded = Commanded {
+            action: action.to_owned(),
+            kind: None,
+            arguments: arguments.clone(),
+            inputs: (inputs.iter())
+                .map(|t| (t.port.clone(), t.id.clone()))
+                .collect(),
+            defaults: Vec::new(),
+            chosen: Vec::new(),
+            store: PathBuf::new(),
+            config: None,
+            env_file: None,
+            models_dir: None,
+            recipe_file: file.map(PathBuf::from),
+        };
+        Planned {
+            run: run.to_owned(),
+            action: action.to_owned(),
+            inputs,
+            lists: BTreeSet::new(),
+            arguments,
+            before: None,
+            commanded: Some(commanded),
+            uncommanded: None,
+        }
+    }
+
+    /// A map like the binary's for a recipe from a file: `rascal run <file>`, each input
+    /// `--input`, then the store.
+    fn recipe_commands() -> Commands {
+        Arc::new(|asked: &Commanded| {
+            let mut words = vec!["whizbang".to_owned(), "rascal".to_owned(), "run".to_owned()];
+            words.push(
+                asked
+                    .recipe_file
+                    .as_ref()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned(),
+            );
+            for (port, id) in &asked.inputs {
+                words.push(format!("--input={port}={id}"));
+            }
+            words.push(format!("--store={}", asked.store.to_string_lossy()));
+            Ok(words)
+        })
+    }
+
+    #[test]
+    fn each_recipe_file_of_a_sequence_is_its_own_variable_and_the_same_file_one() {
+        let made = format!("sha256:{}", "a".repeat(64));
+        let calls = vec![
+            call(
+                "1-1",
+                "make_mask",
+                Vec::new(),
+                Vec::new(),
+                Some("/x/a.toml"),
+            ),
+            call(
+                "2-1",
+                "take_mask",
+                Vec::new(),
+                vec![Taken {
+                    port: "mask".to_owned(),
+                    id: made.clone(),
+                    from: From::Output {
+                        call: 0,
+                        port: "mask".to_owned(),
+                    },
+                }],
+                Some("/x/b.toml"),
+            ),
+            call(
+                "3-1",
+                "make_mask",
+                Vec::new(),
+                Vec::new(),
+                Some("/x/a.toml"),
+            ),
+        ];
+        let text = command_line(&calls, &[], &recipe_commands(), (false, false, false)).unwrap();
+        let commands: Vec<&str> = text
+            .lines()
+            .filter(|l| l.starts_with("whizbang "))
+            .collect();
+        assert!(
+            commands[0].starts_with("whizbang rascal run \"$WHIZBANG_RECIPE_FILE\" "),
+            "{text}"
+        );
+        assert!(
+            commands[1].starts_with("whizbang rascal run \"$WHIZBANG_RECIPE_FILE_2\" "),
+            "{text}"
+        );
+        assert!(
+            commands[2].starts_with("whizbang rascal run \"$WHIZBANG_RECIPE_FILE\" "),
+            "{text}"
+        );
+        let first = text.lines().next().unwrap();
+        assert!(
+            first.contains("WHIZBANG_RECIPE_FILE to the file of the recipe make_mask")
+                && first.contains("WHIZBANG_RECIPE_FILE_2 to the file of the recipe take_mask"),
+            "{first}"
+        );
+        assert!(!text.contains("/x/"), "{text}");
+    }
+
+    #[test]
+    fn hostile_words_read_back_exactly_from_every_engine_form() {
+        let words = "it's \"q\" $(id) `id` \\ next\nline é 😀 \u{2028} end";
+        let calls = vec![call(
+            "1-1",
+            "remove_prompt",
+            vec![("prompt".to_owned(), Value::text(words))],
+            Vec::new(),
+            None,
+        )];
+        // TypeScript's literal is JSON's: read back by a JSON reader.
+        let typescript = typescript(&calls, &[]);
+        let line = (typescript.lines())
+            .find_map(|l| l.trim().strip_prefix("\"prompt\": "))
+            .unwrap()
+            .trim_end_matches(',');
+        assert!(line.is_ascii(), "{line}");
+        assert_eq!(serde_json::from_str::<String>(line).unwrap(), words);
+        // Python's: the same, a character past the first plane written \U.
+        let python = python(&calls, &[]);
+        let line = (python.lines())
+            .find_map(|l| l.trim().strip_prefix("\"prompt\": "))
+            .unwrap()
+            .trim_end_matches(',');
+        assert!(line.is_ascii() && line.contains("\\U0001f600"), "{line}");
+        let as_json = line.replace("\\U0001f600", "\\ud83d\\ude00");
+        assert_eq!(serde_json::from_str::<String>(&as_json).unwrap(), words);
+        // curl's: jq's filter in single quotes; a shell reads it back as the filter, whose
+        // string is JSON's.
+        let curl = curl(&calls, &[]);
+        let line = curl.lines().find(|l| l.starts_with("CALL_1=")).unwrap();
+        assert!(line.is_ascii(), "{line}");
+        let quoted = line
+            .split_once("jq -n '")
+            .unwrap()
+            .1
+            .rsplit_once("')\")")
+            .unwrap()
+            .0;
+        let filter = quoted.replace("'\\''", "'");
+        let value = filter
+            .strip_prefix("{\"prompt\": ")
+            .unwrap()
+            .strip_suffix('}')
+            .unwrap();
+        assert_eq!(serde_json::from_str::<String>(value).unwrap(), words);
+        // And no comment line of any form holds a line break of the words.
+        for form in [&typescript, &python, &curl] {
+            assert!(!form.contains("$(id)\n"), "{form}");
+        }
     }
 }
