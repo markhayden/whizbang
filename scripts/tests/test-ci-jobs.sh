@@ -168,6 +168,27 @@ NODE_STEP='      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c
             ui/package-lock.json
             ui-next/package-lock.json'
 
+# The aggregate, whole: nothing in it but what is held below, so no `set +e`, `exit 0`,
+# step condition or another step can pass a failed job.
+CI_JOB=$(cat <<'CI'
+    name: ci
+    if: always()
+    needs: [changes, check, scripts, release, e2e, sweeps, ui-next, secrets]
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Every job passed, or was planned away
+        run: |
+          test "${{ needs.changes.result }}" = "success"
+          test "${{ needs.check.result }}" = "${{ needs.changes.outputs.check == '[]' && 'skipped' || 'success' }}"
+          test "${{ needs.scripts.result }}" = "${{ needs.changes.outputs.scripts == '[]' && 'skipped' || 'success' }}"
+          test "${{ needs.release.result }}" = "${{ needs.changes.outputs.release == '[]' && 'skipped' || 'success' }}"
+          test "${{ needs.e2e.result }}" = "${{ needs.changes.outputs.e2e == '[]' && 'skipped' || 'success' }}"
+          test "${{ needs.sweeps.result }}" = "${{ needs.changes.outputs.sweeps == '[]' && 'skipped' || 'success' }}"
+          test "${{ needs.ui-next.result }}" = "${{ needs.changes.outputs.ui_next == '[]' && 'skipped' || 'success' }}"
+          test "${{ needs.secrets.result }}" = "success"
+CI
+)
+
 check_workflow() { # <workflow>
   local file=$1 changes check scripts release e2e sweeps next secrets ci name
   [ "$(jobs "$file" | tr '\n' ' ')" = "changes check scripts release e2e sweeps ui-next secrets ci " ] ||
@@ -175,6 +196,11 @@ check_workflow() { # <workflow>
   # A step or a job that may fail without failing the run would pass anything.
   if grep -E 'continue-on-error' "$file" >/dev/null; then
     echo "CI: nothing may continue on error"; return 1
+  fi
+  # No shell or default of a job's or the workflow's own: each run step is bash with -e,
+  # GitHub's default, so a failed line fails its step.
+  if grep -E '^ *(shell|defaults):' "$file" >/dev/null; then
+    echo "CI: no step, job or workflow may set its own shell or defaults"; return 1
   fi
   # A run by hand runs what a push to main runs.
   grep -x -F '  workflow_dispatch:' "$file" >/dev/null ||
@@ -347,6 +373,8 @@ check_workflow() { # <workflow>
   if sed 's/\${{[^}]*}}//g' <<<"$ci" | grep -E '\|\||&& *true|; *true' >/dev/null; then
     echo "CI: the aggregate ci must not pass a failed test by"; return 1
   fi
+  [ "$(sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' <<<"$ci")" = "$CI_JOB" ] ||
+    { echo "CI: the aggregate ci must be exactly the job held in scripts/tests/test-ci-jobs.sh"; return 1; }
 }
 
 expect_pass "the justfile" check_justfile justfile
@@ -500,6 +528,17 @@ changed check_workflow "$workflow" 's/^\( *\)test .*needs\.secrets\.result.*$/&\
 \1[ "$ok" = 1 ]; true/' "must not pass a failed test by"
 changed check_workflow "$workflow" 's/^    if: always()$/    if: success()/' "must run always"
 changed check_workflow "$workflow" 's/^        run: |$/        run: >/' "one test a line"
+# Anything else in the aggregate: a shell of its own, a step condition, another line.
+changed check_workflow "$workflow" 's/^\(      - name: Every job passed, or was planned away\)$/\1\
+        shell: bash +e {0}/' "may set its own shell or defaults"
+changed check_workflow "$workflow" 's/^\(      - name: Every job passed, or was planned away\)$/\1\
+        if: github.event_name == '"'push'"'/' "must be exactly the job held"
+changed check_workflow "$workflow" 's/^\( *\)test .*needs\.secrets\.result.*$/&\
+\1exit 0/' "must be exactly the job held"
+changed check_workflow "$workflow" 's/^jobs:$/defaults:\
+  run:\
+    shell: bash {0}\
+&/' "may set its own shell or defaults"
 # The plan: gone, elsewhere, skipped, allowed to pass when it fails, not the base's copy,
 # or an output missing.
 changed check_workflow "$workflow" 's/^  changes:$/  plan:/' "the jobs must be changes, check"

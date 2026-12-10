@@ -138,7 +138,8 @@ check_kickoff() {
     'scripts/heavy.sh check just check              # once before every push, on that tree' \
     'scripts/heavy.sh e2e just e2e                  # too, when ui/, ui-next/ or the host changed' \
     'git merge --no-ff --no-edit origin/main' 'git status --short' 'git merge --abort' \
-    'gh pr checks <number> --watch                  # changes, then the jobs it planned, secrets, ci'; do
+    'gh pr checks <number> --watch                  # changes, then the jobs it planned, secrets, ci' \
+    'until [ "$(gh pr checks <number> --json name,bucket --jq '"'"'[.[] | select(.name == "ci" and .bucket != "pending")] | length'"'"')" -ge 1 ]; do'; do
     says "$1" Commands "$text" || return 1
   done
   pr_scan_alone "$1" || return 1
@@ -181,6 +182,7 @@ check_kickoff() {
     'aggregate `ci` passes when each job the plan gave runners passed and each it gave' \
     'says "no checks reported"' \
     'the run whose commit is the head has finished `changes`' \
+    'wait until the check named `ci` has finished too' \
     'a commit needs no full check' 'never the full `just check`' \
     'one full `just check` has passed on exactly the tree being pushed' \
     'run the test that failed, and go back to step 8: one full `just check`' \

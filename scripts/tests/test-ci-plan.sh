@@ -58,8 +58,10 @@ expect_plan "a plan" '[]' '[]' '[]' "$linux" '[]' '[]' paths docs/plans/mU-build
 expect_plan "plans and a new ADR" '[]' '[]' '[]' "$linux" '[]' '[]' paths docs/plans/mU-build.md docs/adr/9999-not-yet.md
 expect_plan "the changelog" '[]' '[]' '[]' "$linux" '[]' '[]' paths CHANGELOG.md
 
-# --- ui-next alone: its own checks and the Chrome tier, on Linux.
-expect_plan "ui-next's source" '[]' '[]' '[]' '[]' "$linux" "$linux" paths ui-next/src/main.ts ui-next/e2e/home.spec.ts
+# --- ui-next alone: its own checks, the script tests that hold parts of it, and the Chrome
+# tier, on Linux.
+expect_plan "ui-next's source" '[]' '[]' '[]' "$linux" "$linux" "$linux" paths ui-next/src/main.ts ui-next/e2e/home.spec.ts
+expect_plan "ui-next's Playwright configuration, which test-e2e holds" '[]' '[]' '[]' "$linux" "$linux" "$linux" paths ui-next/playwright.config.ts
 # --- Both: the script tests for the docs, and ui-next's checks and the Chrome tier.
 expect_plan "docs and ui-next" '[]' '[]' '[]' "$linux" "$linux" "$linux" paths docs/plans/mU-build.md ui-next/src/main.ts
 

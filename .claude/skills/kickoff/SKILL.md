@@ -129,7 +129,8 @@ If one is missing, ask the orchestrator. Do not guess.
       the pull request is opened, `gh pr checks` exits 1 and
       says "no checks reported"; after a second push it shows the run before for a moment.
       So ask until the run whose commit is the head has finished `changes` (the loop below), then
-      watch. The loop outlasts one shell call of the usual length:
+      watch, and then wait until the check named `ci` has finished too: the watch can end
+      before `ci` is queued. The loop outlasts one shell call of the usual length:
       give the call a longer time limit, or enter the loop again. It gives up after 20
       minutes: hand back then, saying that CI did not start. A pull request that conflicts
       with `main` gets no run at all. When a job fails because of your change, fix it with
@@ -223,6 +224,9 @@ until run=$(gh run list --commit "$head" --json databaseId --jq '.[0].databaseId
   sleep 20
 done
 gh pr checks <number> --watch                  # changes, then the jobs it planned, secrets, ci
+until [ "$(gh pr checks <number> --json name,bucket --jq '[.[] | select(.name == "ci" and .bucket != "pending")] | length')" -ge 1 ]; do
+  sleep 20                                     # the watch can end before ci is queued
+done
 
 # 12
 git rev-parse HEAD                             # the head you hand back

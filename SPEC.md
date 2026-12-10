@@ -1059,8 +1059,8 @@ GitHub redirects; the old name must never be reused.
   CI when it is green on the head under review. In CI a push to `main` runs everything on
   both runners; a pull request runs the script tests and the release archive on
   `ubuntu-22.04` alone, none of the Rust check, the sweeps, the release or the Chrome tier
-  when it changes only docs, and only the new interface's own checks and the Chrome tier, on
-  Linux, when it changes only `ui-next/` (`scripts/ci-plan.sh`). The new interface's Chrome
+  when it changes only docs, and only the new interface's own checks, the script tests and the
+  Chrome tier, on Linux, when it changes only `ui-next/` (`scripts/ci-plan.sh`). The new interface's Chrome
   cases run on Linux alone, where its screenshot baselines are made; `just ui-baselines`
   makes them locally as CI's Ubuntu runner draws them.
 

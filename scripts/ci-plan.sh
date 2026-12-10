@@ -25,16 +25,19 @@
 #   evalsets/, .config/, the justfile or a script under scripts/ but its tests. A name in a
 #   comment counts too: when in doubt, it runs.
 # - ui-next: a path under ui-next/ but its package.json, package-lock.json, licences/ and
-#   public/fonts/, which the release archive's licence check reads (scripts/package.sh).
+#   public/fonts/, which the release archive's licence check reads (scripts/package.sh). No
+#   read check here: the read check above is for docs paths only, and a ui-next path always
+#   gets the script tests on Linux, because some of them hold ui-next/ (test-e2e its
+#   Playwright configuration and the replacements of retired cases, test-ui its checks).
 # - anything else.
 # A pull request with one path of the third kind, or with no path at all, or whose paths
 # cannot be listed, runs everything as before, but the script tests and the release archive
 # on Linux alone: `check`, `sweeps` and `e2e` on both runners (e2e on macOS runs the old
 # tree's cases only, ui-next's being Linux's until the switch-over), `scripts` and `release`
 # on ubuntu-22.04. Otherwise nothing of the Rust check, the sweeps or the release runs:
-# `scripts` on Linux when a docs path changed (the script tests read docs/ and the rules),
-# and the light job `ui-next` (its type check, tokens, unit tests and build) and `e2e` on
-# Linux when a ui-next path changed.
+# `scripts` on Linux when a docs or a ui-next path changed (the script tests read docs/, the
+# rules and parts of ui-next/), and the light job `ui-next` (its type check, tokens, unit
+# tests and build) and `e2e` on Linux when a ui-next path changed.
 # The whole script is one function, read before any of it runs, so a change to this file
 # during a run does not change the run: see `main` in scripts/scan.sh.
 "$BASH" -n "${BASH_SOURCE[0]}" || { echo "ci plan: ${BASH_SOURCE[0]} has a syntax error; refusing to run" >&2; exit 2; }
@@ -133,7 +136,7 @@ else
   scripts=$none
   e2e=$none
   ui_next=$none
-  [ "$docs" = 0 ] || scripts=$linux
+  { [ "$docs" = 0 ] && [ "$next" = 0 ]; } || scripts=$linux
   if [ "$next" != 0 ]; then
     e2e=$linux
     ui_next=$linux
