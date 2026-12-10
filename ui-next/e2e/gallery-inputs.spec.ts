@@ -45,13 +45,17 @@ test("picking inputs at 1440: a list and the library, a panorama asked about, a 
     await give(page, "candidate", "brick-house-edited.png", 31, [96, 64]);
     await give(page, "source", "brick-house-original.png", 32, [96, 64]);
     await page.locator("#field-brief").fill("Remove what was boxed: the lantern");
+    // The draft holds what was given; the form is left, so nothing it saves later can
+    // write over the draft's sent line, which is then put in as Send to would put it.
+    await expect.poll(() => page.evaluate(() => window.localStorage.getItem("whizbang.drafts") ?? "")).toContain("the lantern");
+    await page.goto(`${host.address}#/`);
     await page.evaluate(() => {
       const drafts = JSON.parse(window.localStorage.getItem("whizbang.drafts") ?? "[]") as Array<Record<string, unknown>>;
       const draft = drafts.find((one) => one.task === "source-fidelity")!;
       draft.sent = { run: "r-sent", kit: "rascal", title: "Remove at a place", at: Date.now() - 25 * 60_000, fields: ["candidate", "source", "brief"] };
       window.localStorage.setItem("whizbang.drafts", JSON.stringify(drafts));
     });
-    await page.reload();
+    await page.goto(`${host.address}#/k/squint/source-fidelity`);
     await expect(page.locator(".sent-from")).toContainText("From Remove at a place · 25m ago");
     await expect(page.locator(".pick-from")).toHaveCount(3);
     await expect(page.locator(".task-canvas img")).toBeVisible();
