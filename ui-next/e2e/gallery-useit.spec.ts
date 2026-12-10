@@ -15,7 +15,7 @@ test("use it in your app at 1440: a removal's calls as MCP's messages", async ({
     await page.locator("#field-prompt").fill("the hose");
     await runWhenReady(page);
     await expect(badge(page)).toHaveText("DONE");
-    await expect(page.locator(".run-picture__img")).toBeVisible();
+    await expect(page.locator(".viewer__img").first()).toBeVisible();
     await inYourApp(page);
     await formText(page, "MCP");
     await page.evaluate(async () => {
