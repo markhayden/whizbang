@@ -12,7 +12,8 @@
 //! else, and that PNG is the file the image holds: no text, EXIF, colour profile or other
 //! chunk or segment of the file given is kept, and neither is its name. Its role is a
 //! picture; its space is flat and bounded unless the caller or its file says it is a
-//! complete equirectangular panorama.
+//! complete equirectangular panorama, which is two to one: a picture said to be one that
+//! is not is refused, naming its size.
 //! Its origin is one step, `import-picture`, whose one input is the digest of the file
 //! given, so what was imported can be told apart from what was not; the origin is not
 //! part of the image's identity, so the same pixels from two files are one image. The
@@ -357,8 +358,20 @@ pub fn import_picture_as(
     Ok(format!("{said}{printed}"))
 }
 
+/// Why a picture of this size is not a complete equirectangular panorama, which is two
+/// to one, its width twice its height (plan mU, task H2); none when it is. Every import of
+/// a picture as a panorama, the command line's and the playground's, is refused by it.
+pub fn not_a_panorama(width: u32, height: u32) -> Option<String> {
+    (u64::from(width) != 2 * u64::from(height)).then(|| {
+        format!(
+            "the picture is {width} by {height}, and an equirectangular panorama is two \
+             to one: its width twice its height"
+        )
+    })
+}
+
 /// The prefix of the name that says where a picture of this projection came from.
-fn imported_as(projection: Projection) -> &'static str {
+pub fn imported_as(projection: Projection) -> &'static str {
     match projection {
         Projection::Equirectangular => IMPORTED_PANORAMA,
         _ => IMPORTED,
@@ -648,6 +661,11 @@ fn picture(
     limits: &DecodeLimits,
     projection: Projection,
 ) -> Result<Image, String> {
+    if projection == Projection::Equirectangular
+        && let Some(why) = not_a_panorama(pixels.width(), pixels.height())
+    {
+        return Err(why);
+    }
     let png = whizbang_core::identity::encode::png(pixels)
         .map_err(|error| format!("cannot write the picture as a PNG: {error}"))?;
     let origin =

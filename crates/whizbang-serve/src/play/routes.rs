@@ -14,6 +14,7 @@ use whizbang_core::contract::{
     RunState, Watched,
 };
 use whizbang_core::egress::DataClass;
+use whizbang_core::identity::Projection;
 
 use super::guard::{self, Guarded};
 use super::http::{PAGE_POLICY, Response, Unread};
@@ -102,8 +103,15 @@ pub(crate) const ROUTES: &[Route] = &[
         method: "POST",
         pattern: "/api/pictures",
         body: Body::Picture,
-        query: &["name"],
+        query: &["name", "projection"],
         handler: picture,
+    },
+    Route {
+        method: "POST",
+        pattern: "/api/masks",
+        body: Body::Picture,
+        query: &["onto", "name"],
+        handler: mask,
     },
     Route {
         method: "GET",
@@ -1097,11 +1105,48 @@ fn picture(shared: &Shared, guarded: &Guarded<'_>) -> Response {
     if name.chars().count() > 200 {
         return Response::refused(400, "a picture's name is at most 200 characters");
     }
+    // The page's word of the picture's projection (plan mU, task H2); without it the
+    // picture's projection is decided as the command line decides it.
+    let projection = match guarded.head.field("projection") {
+        None => None,
+        Some("flat") => Some(Projection::Flat),
+        Some("equirectangular") => Some(Projection::Equirectangular),
+        Some(_) => {
+            return Response::refused(400, "projection is flat or equirectangular");
+        }
+    };
     let bytes = guarded
         .picture
         .as_ref()
         .map_or(&[][..], |picture| &picture.bytes[..]);
-    match shared.play.picture(bytes, name) {
+    match shared.play.picture(bytes, name, projection) {
+        Ok(made) => Response::json(201, &made),
+        Err(refused) => refused_by_play(&refused),
+    }
+}
+
+/// A grey picture dropped as a mask on a stored picture (plan mU, task H2): `onto` names
+/// that picture by its identity, and `name` is kept beside the mask as a picture's is.
+/// It takes one of the two upload places, as a picture does, in the guard.
+fn mask(shared: &Shared, guarded: &Guarded<'_>) -> Response {
+    let name = guarded.head.field("name").unwrap_or_default();
+    if name.chars().count() > 200 {
+        return Response::refused(400, "a mask's name is at most 200 characters");
+    }
+    let Some(onto) = guarded.head.field("onto") else {
+        return Response::refused(400, "a mask names the picture it lies on: onto");
+    };
+    let identity = onto.strip_prefix("sha256:").is_some_and(|hex| {
+        hex.len() == 64 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    });
+    if !identity {
+        return Response::refused(400, "onto is a picture's identity");
+    }
+    let bytes = guarded
+        .picture
+        .as_ref()
+        .map_or(&[][..], |picture| &picture.bytes[..]);
+    match shared.play.mask(bytes, onto, name) {
         Ok(made) => Response::json(201, &made),
         Err(refused) => refused_by_play(&refused),
     }

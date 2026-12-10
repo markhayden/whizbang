@@ -10,7 +10,8 @@ use serde_json::{Value as Json, json};
 use whizbang::import;
 use whizbang_core::artifact::ArtifactId;
 use whizbang_core::artifact::{
-    Artifact, BandProfile, Mask, Origin, Series, Source, Step, UseCase, Windows,
+    Artifact, BandProfile, Line, Location, Mask, Origin, Series, Shape, Source, Step, UseCase,
+    Windows,
 };
 use whizbang_core::identity::{
     Binding, DecodeLimits, Digest, PixelDigest, Projection, Space, identify,
@@ -248,11 +249,18 @@ fn a_series_over_its_bound_is_refused_413_naming_it() {
         Artifact::Series(five.unwrap()),
         "5 channels: over the bound of 4",
     );
-    // More rows than any series is read with, though its image is that tall.
+    // More rows than any series is read with, though its image is that tall: held by the
+    // reader the route calls, on a series no store need hold (a follow-up of the review of
+    // task H1, which kept the test's time down).
     let tall = Series::new(on(1, 65_537), "tall", "", 1, vec![0.0; 65_537], origin());
-    refused(
-        Artifact::Series(tall.unwrap()),
-        "65537 rows: over the bound of 65536",
+    let Err(over) = whizbang::play_data::series_json(&tall.unwrap()) else {
+        panic!("a series of 65,537 rows was read");
+    };
+    assert_eq!(over.status, 413);
+    assert!(
+        over.why.contains("65537 rows: over the bound of 65536"),
+        "{}",
+        over.why
     );
     // Within both, and over the bytes an answer may hold: held by the host, whatever the
     // door gave (`whizbang_serve::play::data`'s own test, which needs no store).
@@ -374,12 +382,23 @@ fn a_masks_three_planes_read_as_png_and_another_name_is_404() {
 fn a_real_ramp_results_mask_data_holds_its_profile_and_its_tone_step_series() {
     let kitted = Kitted::new("data-ramp");
     let picture = kitted.picture(90);
-    let line = made(
-        &kitted,
-        "line",
-        &json!({"image": picture, "column": 32, "width_px": 4}),
-        "location",
-    );
+    // The line `line` would make, committed by the host's writer: one run fewer (a
+    // follow-up of the review of task H1); fan, profile and ramp run as the page runs them.
+    let Artifact::Image(image) = whizbang_core::artifact::get(
+        kitted.store(),
+        whizbang_core::artifact::ArtifactType::Image,
+        ArtifactId(picture.parse().unwrap()),
+        &DecodeLimits::default(),
+    )
+    .unwrap() else {
+        panic!("the picture is an image");
+    };
+    let shape = Shape::Line {
+        line: Line::Column(32.0),
+        width: 4.0,
+    };
+    let line = Location::new(image.binding(), shape, origin()).unwrap();
+    let line = commit(&kitted, Artifact::Location(line));
     let band = made(
         &kitted,
         "fan",
@@ -475,5 +494,40 @@ fn without_the_token_or_from_another_origin_nothing_is_read() {
         assert_eq!(cross.status, 403, "{path}: {}", cross.text());
         // The same request with the token and from the page is answered.
         assert_eq!(get(&kitted, &path).status, 200, "{path}");
+    }
+}
+
+#[test]
+fn a_mask_holding_an_unknown_kind_of_prescription_is_404_on_its_mask_data_and_planes() {
+    // A follow-up of the review of task H1: the mask's reader refuses such a mask whole
+    // (`artifact::masks::a_mask_holding_a_kind_of_prescription_this_build_does_not_know_is_not_read`
+    // in the core), so nothing of it is read. Its file is put under its name as a newer
+    // build would have written it.
+    let kitted = Kitted::new("data-unknown-prescription");
+    let core: Vec<u8> = (0..48).map(|at| u8::from(at % 8 < 4) * 255).collect();
+    let mut mask =
+        Mask::from_core(on(8, 6), UseCase::Seam, core, Source::default(), origin()).unwrap();
+    let step = Series::new(on(8, 6), "tone_step", "", 3, vec![0.5; 18], origin()).unwrap();
+    mask.push_tone_ramp(step, 0.5).unwrap();
+    let id = mask.id();
+    let mut bytes = Artifact::Mask(mask).to_bytes();
+    // One prescription of the kind 0, version 1, then its step: the kind made 9.
+    let mut written = b"u\0\0\0\0\0\0\0\x01u\0\0\0\0\0\0\0\0u\0\0\0\0\0\0\0\x01".to_vec();
+    written.extend_from_slice(b"awhizbang:series");
+    let at = (bytes.windows(written.len()))
+        .position(|window| window == written)
+        .unwrap();
+    bytes[at + 17] = 9;
+    let mut publication = kitted.store().begin().unwrap();
+    let name = whizbang_core::artifact::name(whizbang_core::artifact::ArtifactType::Mask, id);
+    publication.put(&name, &bytes).unwrap();
+    publication.publish().unwrap();
+    for path in [
+        format!("/api/artifacts/{id}/mask-data"),
+        format!("/api/artifacts/{id}/plane/core"),
+    ] {
+        let answer = get(&kitted, &path);
+        assert_eq!(answer.status, 404, "{path}: {}", answer.text());
+        served_as_data(&answer);
     }
 }

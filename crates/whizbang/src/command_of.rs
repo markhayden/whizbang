@@ -617,7 +617,7 @@ mod tests {
                 .write_image(&rgb, width, height, image::ExtendedColorType::Rgb8)
                 .unwrap();
             let (_, door) = self.door();
-            let kept = door.picture(&png, "porch.png").unwrap();
+            let kept = door.picture(&png, "porch.png", None).unwrap();
             door.closing();
             kept["id"].as_str().unwrap().to_owned()
         }

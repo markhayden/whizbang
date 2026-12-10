@@ -394,3 +394,29 @@ fn a_weight_of_one_stated_as_core_and_as_blend_is_two_masks() {
         );
     }
 }
+
+#[test]
+fn a_mask_holding_a_kind_of_prescription_this_build_does_not_know_is_not_read() {
+    // A follow-up of plan mU, task H1: the playground's mask routes answer 404 for such a
+    // mask because its reader refuses it whole, naming the kind.
+    let binding = on("photo");
+    let mut mask = rect_mask(binding.clone());
+    mask.push_tone_ramp(step(binding, 1.0), 0.5).unwrap();
+    let mut bytes = mask.to_bytes();
+    assert_eq!(Mask::from_bytes(&bytes, &limits()).unwrap(), mask);
+    // One prescription, of the kind 0 (a tone ramp), version 1, then its step: the kind's
+    // last byte made 9, a kind no build knows.
+    let mut written = b"u\0\0\0\0\0\0\0\x01u\0\0\0\0\0\0\0\0u\0\0\0\0\0\0\0\x01".to_vec();
+    written.extend_from_slice(b"awhizbang:series");
+    let at = bytes
+        .windows(written.len())
+        .position(|window| window == written)
+        .expect("the prescription as written");
+    bytes[at + 17] = 9;
+    match Mask::from_bytes(&bytes, &limits()) {
+        Err(ArtifactError::Format(why)) => {
+            assert!(why.contains("9 is not a kind of prescription"), "{why}");
+        }
+        other => panic!("read: {other:?}"),
+    }
+}

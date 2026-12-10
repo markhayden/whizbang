@@ -256,12 +256,18 @@ impl Union {
             }
             Some(_) => {}
         }
-        if self.cleared.is_empty() {
-            let space = mask.binding().source_space();
-            self.cleared = cleared_by(&self.exclude, space);
-        }
-        let left =
-            (mask.core().iter().zip(&self.cleared)).any(|(sample, gone)| *sample != 0 && !gone);
+        // With no box to clear, a mask holds a pixel left when its core holds any, and
+        // no image-sized list of what the boxes clear is made (plan mU, task H2).
+        let left = match self.exclude.is_empty() {
+            true => mask.core().iter().any(|sample| *sample != 0),
+            false => {
+                if self.cleared.is_empty() {
+                    let space = mask.binding().source_space();
+                    self.cleared = cleared_by(&self.exclude, space);
+                }
+                (mask.core().iter().zip(&self.cleared)).any(|(sample, gone)| *sample != 0 && !gone)
+            }
+        };
         self.kept += usize::from(left);
         for (out, sample) in self.core.iter_mut().zip(mask.core()) {
             if *sample != 0 {
@@ -307,13 +313,20 @@ impl Union {
                 crate::grow::text_of(y)
             )));
         };
-        let mut core = self.core;
-        let cleared = cleared_by(exclude, binding.source_space());
-        for (sample, gone) in core.iter_mut().zip(cleared) {
-            if gone {
-                *sample = 0;
+        // What the boxes clear: none to clear with no box; the list `add` made for these
+        // same boxes, taken rather than made a second time beside it.
+        if !exclude.is_empty() {
+            let cleared = match self.exclude == exclude && !self.cleared.is_empty() {
+                true => std::mem::take(&mut self.cleared),
+                false => cleared_by(exclude, binding.source_space()),
+            };
+            for (sample, gone) in self.core.iter_mut().zip(cleared) {
+                if gone {
+                    *sample = 0;
+                }
             }
         }
+        let core = self.core;
         if operation::set(&core) == 0 {
             return Err(SelectError::Invalid(format!(
                 "no pixel is left of the {} masks after the {} exclude boxes",
