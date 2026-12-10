@@ -202,15 +202,18 @@ describe("the keys", () => {
     const { made, say } = following(record);
     const view = render(<RunPage id="r-23" hello={HELLO} client={made} go={go} />);
     await say(ended("r-23", "completed"));
-    click(view.get(".answer button"));
+    click(useIt(view));
     key({ key: "Enter", metaKey: true }, view.get(".use-it__find"));
     expect(go).not.toHaveBeenCalled();
-    click(view.get(".answer button"));
+    click(useIt(view));
     key({ key: "Enter", metaKey: true });
     expect(go).toHaveBeenCalledWith("#/k/rascal/remove_prompt");
     view.unmount();
   });
 });
+
+/** The answer's Use it ▾, beside its main button (Save picture, task B4a). */
+const useIt = (view: { all: <T extends Element>(selector: string) => T[] }) => view.all<HTMLButtonElement>(".answer button").find((one) => one.textContent?.startsWith("Use it"))!;
 
 describe("how a run ended", () => {
   it("says what was done, what it cost by capability and backend, free work as free, and offers Use it", async () => {
@@ -230,8 +233,9 @@ describe("how a run ended", () => {
     expect(view.all(".run-side__line dd").map((dd) => dd.textContent)).toEqual(["a picture and a mask", "free", "$0.04", "$0.04", "3.0 s"]);
     expect(view.all(".run-side__line dt").map((dt) => dt.textContent)).toEqual(["Made", "segment · local-seg", `fill × 2 · ${HOSTILE}`, "Total", "Took"]);
     expectShownAsText(view);
-    expect(view.get("[role=tab][aria-selected=true]").textContent).toBe("After");
-    click(view.get(".answer button"));
+    // The viewer opens on Swipe, the picture made over the one given (frame 05a, O1-45).
+    expect(view.get(".views__view[aria-pressed=true]").textContent).toBe("Swipe ▾");
+    click(useIt(view));
     const row = view.get<HTMLAnchorElement>(".use-it__row");
     expect(row.getAttribute("href")).toBe("#/k/rascal/protect");
     expect(row.textContent).toContain("ready");

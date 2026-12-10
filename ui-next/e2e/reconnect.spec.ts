@@ -42,6 +42,6 @@ test("a run from a closed tab ends completed and a new tab finds it in Continue"
   await expect(again).toHaveURL(new RegExp(`#/run/${run}`));
   await script(request, host, "release");
   await expect(badge(again)).toHaveText("DONE");
-  await expect(again.getByRole("tab", { name: "After" })).toBeVisible();
+  await expect(again.getByRole("group", { name: "View" }).getByRole("button", { name: "After" })).toBeVisible();
   await again.close();
 });

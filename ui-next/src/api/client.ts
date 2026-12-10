@@ -231,6 +231,12 @@ export interface Client {
   blobUrl(path: string, signal?: AbortSignal): Promise<string>;
   /** The bytes a `GET` of the API answers, as they came: a report, a record, a download. */
   bytes(path: string): Promise<Blob>;
+  /**
+   * An artifact's bytes, as they came: a picture to save, a location's JSON (task B4a). It
+   * takes one of the two places of [`Client.blobUrl`]'s fetches, waits out a 429 as they do,
+   * and is not kept.
+   */
+  artifactBytes(path: string): Promise<Blob>;
   /** The bytes a `POST` of JSON answers, as they came: a chain's bundle (plan m7, task U2). */
   postBytes(path: string, body: unknown): Promise<Blob>;
   /**
@@ -417,6 +423,12 @@ export function createClient(options: ClientOptions): Client {
     },
     commitLocation: (picture, shape) => client.request<{ id: string }>("POST", "/api/locations", { picture, shape }),
     bytes: (path) => fetchBytes("GET", path, undefined),
+    artifactBytes: (path) =>
+      artifacts.run(async () => {
+        const response = await fetchArtifact(path, new AbortController());
+        if (!response.ok) throw await refusal(response);
+        return response.blob();
+      }),
     postBytes: (path, body) => fetchBytes("POST", path, body),
     blobUrl: (path, signal) => {
       let entry = blobs.get(path);

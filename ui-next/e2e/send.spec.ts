@@ -80,7 +80,7 @@ test("back to the run returns to the sender", async ({ page, host }) => {
   await page.locator(".sent-from").getByRole("button", { name: /Back to the run/ }).click();
   await expect(page).toHaveURL(new RegExp(`#/run/${run}$`));
   await expect(badge(page)).toHaveText("DONE");
-  await expect(page.getByRole("tab", { name: "After" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "View" }).getByRole("button", { name: "After" })).toBeVisible();
 });
 
 test("a result's mask sent to another rascal task binds as its mask with the sender's identity", async ({ page, request, host }) => {

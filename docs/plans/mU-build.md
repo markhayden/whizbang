@@ -1226,7 +1226,7 @@ D1.2, D1.3 (a location drawn), D1.4 and D1.4b (found; labels with unknown names)
    Painting, each from the settled table.
 4. **Export**: Save picture and mask export.
 
-- [ ] Done when: `maskview.test.ts` (each state's layers; the outline at 0.5),
+- [x] Done when: `maskview.test.ts` (each state's layers; the outline at 0.5),
   `answers.test.ts` (each family's bar from a fixture record), `viewer.test.ts` (fit, zoom
   stated, compare modes), screenshots of each family's result (Ubuntu, 1440), and the
   Chrome cases `canvas.spec.ts: tall and wide pictures keep their shape at fit`,
