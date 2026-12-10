@@ -623,6 +623,49 @@ fn a_record_still_over_the_limit_without_its_outputs_says_what_was_noted_and_tha
 }
 
 #[test]
+fn a_record_over_the_limit_without_its_outputs_still_says_the_run_it_continues_and_its_job() {
+    // The second stage leaves out what was noted of the run, and keeps what the door
+    // checked of the request: the run it continues and where its check took its job
+    // from (the review of plan mU, task B0c). Without them a continued run would read
+    // as a fresh one.
+    use whizbang_core::contract::record::{Continued, ContinuedCase, JobSource};
+    let world = World::new();
+    let filler = filler();
+    let executor = engine(
+        &world,
+        roster(None, Some(filler.as_ref()), None),
+        Capabilities::none().with_fill(filler.clone()),
+        vec![pays_and_returns_many(true)],
+    )
+    .with_record_limit(20_000);
+    let continued = Continued {
+        run: "1001-1".to_owned(),
+        step: "fill".to_owned(),
+        case: ContinuedCase::Failed,
+    };
+    let source = JobSource::Run {
+        run: "1001-2".to_owned(),
+    };
+    let request = Request::new(Call::new("pays"))
+        .continuing(continued.clone())
+        .job_from(source.clone());
+    let Answer::Ran(finished) = executor.request(&request).unwrap() else {
+        panic!("the request did not run");
+    };
+    let (record, _) = stored(&world, finished.run());
+    assert_eq!(record.outcome().error.as_ref().unwrap().kind, "record");
+    assert!(record.asked().settings.is_empty() && record.egress().is_empty());
+    assert_eq!(record.continued(), Some(&continued));
+    assert_eq!(record.job_of(), Some(&source));
+    // What a stopped run asks to be held outside runs, which no record lists, is kept too.
+    let mut noted = whizbang_core::contract::record::Facts::none();
+    assert!(noted.keep_outside("mask-0".to_owned()) && noted.continued(continued.clone()));
+    let kept = noted.without_what_was_noted();
+    assert_eq!(kept.kept_outside(), ["mask-0".to_owned()]);
+    assert_eq!(kept.counts(), (0, 0, 0));
+}
+
+#[test]
 fn a_clone_that_notes_from_another_thread_while_the_run_ends_is_in_the_record_or_was_answered_no() {
     // Another module holds a clone of the run's place and notes from its own thread
     // while the run ends. Each note answers yes or no. The record holds exactly the

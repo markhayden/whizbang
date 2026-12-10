@@ -126,9 +126,11 @@ pub(super) fn stored(world: &World, run: &RunId) -> (RunRecord, BTreeMap<String,
     }
     let record = RunRecord::from_bytes(&names["record"]).unwrap();
     let document: Json = serde_json::from_slice(&names["record"]).unwrap();
-    // A record that names a card is `run/7`, held to its own schema (ADR 0048).
+    // A record that names a card is `run/7`, and one that names the run it continues is
+    // `run/9`: each is held to its own schema (ADR 0048, ADR 0005).
     let schema = match record.version() {
         "run/7" => serde_json::from_str(whizbang_core::contract::RUN_7_SCHEMA).unwrap(),
+        "run/9" => serde_json::from_str(whizbang_core::contract::RUN_9_SCHEMA).unwrap(),
         _ => schema(),
     };
     validate(&schema, &document).unwrap();

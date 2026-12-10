@@ -703,7 +703,10 @@ when it makes the call. Each is part of the request's fingerprint (`Request::con
 taking its job from another source, is another request. The executor notes them for the
 run a request makes, and for no run that run calls (`RunFacts::continued`,
 `RunFacts::job_of`). A run a dead process left has neither: its record is made from its
-admission, which does not hold them, as it does not hold `replayed`. Its schema is
+admission, which does not hold them, as it does not hold `replayed`. A record still over
+its limit with no output in it, which leaves out what was noted of the run (ADR 0013),
+keeps both, and keeps what a stopped run asks to be held outside runs for its
+continuation, which no record lists (`Facts::without_what_was_noted`). Its schema is
 `crates/whizbang-core/schemas/run-9.json`.
 
 The rule of the versions before it holds: a record with neither is written in the oldest
@@ -720,7 +723,8 @@ by then, and every one stays readable.
 
 Tests: `record::run_9_reads_and_writes_continued_and_job_of_and_run_8_still_reads`,
 `play_resume::a_checks_job_of_is_recorded_and_part_of_its_fingerprint`,
-`play_resume::provenance_survives_a_reopen_and_says_gone_once_the_source_is_deleted`.
+`play_resume::provenance_survives_a_reopen_and_says_gone_once_the_source_is_deleted`,
+`facts::a_record_over_the_limit_without_its_outputs_still_says_the_run_it_continues_and_its_job`.
 
 ## Consequences
 
