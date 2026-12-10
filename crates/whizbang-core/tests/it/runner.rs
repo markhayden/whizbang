@@ -432,7 +432,7 @@ fn a_run_until_a_step_whose_outputs_cannot_be_read_holds_nothing_for_a_continuat
             return;
         }
         let generation = store.snapshot().unwrap();
-        for (_, run) in generation.runs() {
+        for run in generation.runs().values() {
             for entry in run.entries().values() {
                 if entry.kind == whizbang_core::store::Kind::Output {
                     let _ = std::fs::remove_file(objects.join(entry.digest.hex()));
