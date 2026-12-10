@@ -2,7 +2,7 @@
 // of a drop are handed on. Listened to by name, as the browser names the events (drag over,
 // leave, drop), as components/DropZone.tsx listens.
 import type { RefObject } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 
 /** Whether files are dragged over the place, and the place to listen on. */
 export function useDrop<T extends HTMLElement>(onFiles: ((files: File[]) => void) | undefined): { ref: RefObject<T>; over: boolean } {
@@ -11,7 +11,8 @@ export function useDrop<T extends HTMLElement>(onFiles: ((files: File[]) => void
   const take = useRef(onFiles);
   take.current = onFiles;
   const on = onFiles !== undefined;
-  useEffect(() => {
+  // Listened to as soon as the place is drawn, so a drop that comes at once is not missed.
+  useLayoutEffect(() => {
     const element = ref.current;
     if (!element || !on) return;
     const dragOver = (event: Event) => {

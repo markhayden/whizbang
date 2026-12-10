@@ -138,6 +138,7 @@
 .library-pick__tile { display: flex; flex-direction: column; gap: 6px; padding: 0; border: 0; background: transparent; color: var(--color-ink-2); font: inherit; text-align: left; cursor: pointer; }
 .library-pick__picture { display: flex; aspect-ratio: 3 / 2; overflow: hidden; border-radius: var(--radius-sm); background: var(--color-raised); }
 .library-pick__picture img { width: 100%; height: 100%; object-fit: cover; }
+.library-pick__tile--picked .library-pick__picture { box-shadow: 0 0 0 2px var(--color-brass); }
 .library-pick__tile:hover .library-pick__picture, .library-pick__tile:focus-visible .library-pick__picture { box-shadow: 0 0 0 2px var(--color-brass); }
 .library-pick__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .library-pick__line { color: var(--color-muted); font-size: var(--text-xs); }

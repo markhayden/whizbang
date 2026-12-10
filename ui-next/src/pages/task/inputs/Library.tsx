@@ -12,13 +12,15 @@ import { COPY } from "../../../copy/glossary";
 export interface LibraryAsk {
   /** The field's label: "Pick the Picture". */
   label: string;
+  /** The picture the field holds now, if any: its tile is marked. */
+  current?: string;
   /** Where else in the form each picture is given, by its identity. */
   usedIn: (id: string) => string[];
   onPick: (picture: Picture) => void;
   onClose: () => void;
 }
 
-function Tile({ client, picture, used, onPick }: { client: Client; picture: LibraryPicture; used: string[]; onPick: () => void }) {
+function Tile({ client, picture, used, picked, onPick }: { client: Client; picture: LibraryPicture; used: string[]; picked: boolean; onPick: () => void }) {
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     if (!IDENTITY.test(picture.id)) return;
@@ -29,7 +31,7 @@ function Tile({ client, picture, used, onPick }: { client: Client; picture: Libr
   const name = shownName(picture);
   return (
     <li class="library-pick__item">
-      <button type="button" class={`library-pick__tile${used.length > 0 ? " library-pick__tile--used" : ""}`} title={name} onClick={onPick}>
+      <button type="button" class={`library-pick__tile${used.length > 0 ? " library-pick__tile--used" : ""}${picked ? " library-pick__tile--picked" : ""}`} title={name} aria-pressed={picked} onClick={onPick}>
         <span class="library-pick__picture">{src ? <img src={src} alt="" /> : null}</span>
         <span class="library-pick__name">{name}</span>
       </button>
@@ -91,7 +93,7 @@ export function Library({ client, ask }: { client: Client; ask: LibraryAsk }) {
       ) : (
         <ul class="library-pick__tiles">
           {shown.map((picture) => (
-            <Tile key={picture.id} client={client} picture={picture} used={ask.usedIn(picture.id)} onPick={() => ask.onPick(asPicture(picture))} />
+            <Tile key={picture.id} client={client} picture={picture} used={ask.usedIn(picture.id)} picked={picture.id === ask.current} onPick={() => ask.onPick(asPicture(picture))} />
           ))}
         </ul>
       )}

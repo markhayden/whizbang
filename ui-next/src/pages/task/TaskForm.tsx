@@ -289,17 +289,19 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
       return next;
     });
 
-  const send = (field: TaskField, file: File, projection?: Projection) => {
+  /** A file sent, as the person said it is when asked: the picture as the host kept it, or none, its refusal said. */
+  const send = (field: TaskField, file: File, projection?: Projection): Promise<Picture | null> => {
     setUploading((n) => n + 1);
     refuse(field.name, null);
-    uploadAs(client, file, projection).then(
+    return uploadAs(client, file, projection).then(
       (picture) => {
         setUploading((n) => n - 1);
-        givePicture(field, { id: picture.id, name: picture.name, width: picture.width, height: picture.height, ...(picture.projection ? { projection: picture.projection } : {}) });
+        return { id: picture.id, name: picture.name, width: picture.width, height: picture.height, ...(picture.projection ? { projection: picture.projection } : {}) };
       },
       (error: unknown) => {
         setUploading((n) => n - 1);
         refuse(field.name, error instanceof ApiError ? error.message : String(error));
+        return null;
       },
     );
   };
@@ -308,25 +310,30 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
    * Files given to a field: each one's size read from its header first. One over the host's
    * limit is refused before it is sent, naming the limit; one twice as wide as tall is asked
    * about once (a 360° panorama, or flat?) and sent with the answer; any other is sent, and
-   * the host decides as the command line does.
+   * the host decides as the command line does. A list takes them in the order given, however
+   * their uploads come back.
    */
   const upload = (field: TaskField, files: File[]) => {
-    for (const file of files) {
-      setUploading((n) => n + 1);
-      void sizeOfFile(file).then((size) => {
-        setUploading((n) => n - 1);
+    setUploading((n) => n + 1);
+    void Promise.all(files.map((file) => sizeOfFile(file).then((size) => ({ file, size })))).then((sized) => {
+      setUploading((n) => n - 1);
+      const plain = sized.filter(({ file, size }) => {
         if (size && overLimit(size)) refuse(field.name, COPY.inputs.over(nameOf(file), size.width, size.height));
         else if (size && twoToOne(size)) setAsking((now) => [...now, { field: field.name, file, ...size }]);
-        else send(field, file);
+        else return true;
+        return false;
       });
-    }
+      void Promise.all(plain.map(({ file }) => send(field, file))).then((pictures) => {
+        for (const picture of pictures) if (picture) givePicture(field, picture);
+      });
+    });
   };
   const answer = (panorama: boolean) => {
     const [first] = asking;
     if (!first) return;
     setAsking((now) => now.slice(1));
     const field = fields.find((one) => one.name === first.field);
-    if (field) send(field, first.file, panorama ? "equirectangular" : "flat");
+    if (field) void send(field, first.file, panorama ? "equirectangular" : "flat").then((picture) => picture && givePicture(field, picture));
   };
 
   const forScreen = answered !== null && answered.key === key ? answered.prepared : null;
@@ -809,6 +816,7 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
     const libraryAsk: LibraryAsk | undefined = libraryField
       ? {
           label: labelOf(libraryField),
+          current: idsOf(values[libraryField.name])[0],
           usedIn: (id) => usedIn(id, fields, values, libraryField.name),
           onPick: (picked) => {
             setLibrary(null);

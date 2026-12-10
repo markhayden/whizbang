@@ -17,7 +17,10 @@ import { canvas, TaskForm, TaskMain } from "../TaskForm";
 import { BindingPicker } from "./BindingPicker";
 import { asClient, asked, fakeClient, idOf, settle, type Fake } from "./fake";
 import { bindingsOf, headerSize, offered, toggled } from "./pick";
+import { Library } from "./Library";
 import { ListField, PictureField } from "./PictureInputs";
+import { RunDock } from "../RunDock";
+import { readinessMark } from "../form";
 
 const PICTURE: TaskField = { name: "image", label: "Picture", kind: "picture", artifact: "image", required: true };
 const LIST: TaskField = { name: "references", label: "References", kind: "pictures", artifact: "image", required: true, count: { min: 2, max: 3 } };
@@ -101,7 +104,7 @@ describe("ListField", () => {
   });
 });
 
-describe("DropTarget", () => {
+describe("DropTarget and the library's tiles", () => {
   it("takes PNG and JPEG files only, refuses a drop of anything else, and reads a picture's size from its header", () => {
     const files = [new File(["a"], "a.png", { type: "image/png" }), new File(["b"], "b.txt", { type: "text/plain" }), new File(["c"], "c.jpg", { type: "image/jpeg" })];
     expect(picturesOf(files).map((one) => one.name)).toEqual(["a.png", "c.jpg"]);
@@ -120,6 +123,48 @@ describe("DropTarget", () => {
     const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc0, 0, 11, 8, 0x07, 0xd0, 0x0f, 0xa0, 3, 0, 0, 0]);
     expect(headerSize(jpeg)).toEqual({ width: 4000, height: 2000 });
     expect(headerSize(new Uint8Array([1, 2, 3]))).toBeNull();
+  });
+
+  it("draws each library tile named by its picture, as text, the field's own marked", async () => {
+    const pictures = [
+      { id: idOf("51"), name: HOSTILE, runs: 2, imported: false },
+      { id: idOf("52"), name: "dog.png", runs: 0, imported: true },
+    ];
+    const fake = fakeClient([["/api/library", () => ({ pictures, more: false, counts: { all: 2, named: 2, inputs: 1, imported: 1 } })]]);
+    const onPick = vi.fn();
+    const view = render(<Library client={asClient(fake)} ask={{ label: "Picture", current: idOf("52"), usedIn: () => [], onPick, onClose: vi.fn() }} />);
+    await settle();
+    expectShownAsText(view);
+    expect(view.all(".library-pick__tile").map((one) => [one.getAttribute("title"), one.getAttribute("aria-pressed")])).toEqual([
+      [HOSTILE, "false"],
+      ["dog.png", "true"],
+    ]);
+    expect(view.all(".library-pick__line").map((one) => one.textContent)).toEqual(["2 runs", "imported · not run yet"]);
+    click(view.all(".library-pick__tile")[1]!);
+    expect(onPick).toHaveBeenCalledWith({ id: idOf("52"), name: "dog.png", width: undefined, height: undefined });
+    view.unmount();
+  });
+});
+
+describe("the run button", () => {
+  it("is off with its reason said below it, says its key, is busy while the plan is made, and marks every readiness", () => {
+    const onRun = vi.fn();
+    const view = render(<RunDock needs={[]} bound={0} why="Give Picture." mac onRun={onRun} />);
+    const run = view.get<HTMLButtonElement>(".run-dock__run");
+    expect(run.disabled).toBe(true);
+    expect(run.getAttribute("aria-describedby")).toBe("run-dock-why");
+    expect(view.get("#run-dock-why").textContent).toBe("Give Picture.");
+    click(run);
+    expect(onRun).not.toHaveBeenCalled();
+    view.rerender(<RunDock needs={[]} bound={0} why={null} stale mac onRun={onRun} />);
+    expect(view.get("section").getAttribute("aria-busy")).toBe("true");
+    expect(view.get(".run-dock__key").textContent).toBe("⌘↵");
+    click(view.get(".run-dock__run"));
+    expect(onRun).toHaveBeenCalledTimes(1);
+    view.unmount();
+    expect(readinessMark("out_of_date", 1_000_000).text).toBe("UPDATE · 1.0 MB");
+    expect(readinessMark("damaged").text).toBe("DAMAGED");
+    expect(readinessMark("other").text).toBe("NOT READY");
   });
 });
 
