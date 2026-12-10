@@ -373,16 +373,16 @@ fn a_recipient_that_is_not_the_one_approved_is_refused_in_words_that_say_which_p
         assert_eq!(missing.len(), 1, "{declared:?}");
         assert_eq!(
             missing[0].why(),
-            format!("{declared:?} is not approved to receive any data: {why}"),
+            match cut {
+                Some(cut) =>
+                    format!("{API} (account {cut}) isn't approved to receive anything: {why}"),
+                None => format!("{API} isn't approved to receive anything: {why}"),
+            },
             "{declared:?}"
         );
         assert_eq!(missing[0].recipient(), Some(&declared));
         assert_eq!((filler.requests(), sender.requests()), (0, 0));
         // What is shown of the account is its cut, or nothing.
-        match cut {
-            Some(cut) => assert!(missing[0].why().contains(&format!(" as {cut}"))),
-            None => assert!(!missing[0].why().contains(" as ")),
-        }
         // No value is in the reason: not an account, whole or cut, and not an
         // upstream; and the account is nowhere whole.
         for value in ["acct", "uploads.example.net", "elsewhere"] {

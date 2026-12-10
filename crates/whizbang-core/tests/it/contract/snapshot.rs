@@ -480,7 +480,7 @@ fn a_run_goes_on_under_the_snapshot_it_was_admitted_with_though_the_source_was_s
     };
     assert_eq!(
         missing[0].why(),
-        format!("{:?} is not approved to receive prompts", there())
+        format!("{API} isn't approved to receive your words")
     );
     assert_eq!((made[0].requests(), made[1].requests()), (1, 0));
     assert_eq!(sender.requests(), 1, "the second policy approves nothing");
@@ -581,7 +581,7 @@ fn a_run_and_the_run_it_calls_are_refused_what_their_snapshot_refuses_though_the
     };
     assert_eq!(
         missing[0].why(),
-        format!("{:?} is not approved to receive prompts", there())
+        format!("{API} isn't approved to receive your words")
     );
     assert_eq!(runs(&world), 0);
     let finished = executor.submit(&Call::new("calls")).unwrap();

@@ -555,8 +555,8 @@ fn with_the_default_policy_a_backend_that_names_a_recipient_is_refused_at_the_ga
     assert_eq!(
         whys,
         [
-            "Recipient(https://api.example.com) is not approved to receive source_images, \
-          derived_images"
+            "https://api.example.com isn't approved to receive your pictures and pictures \
+          whizbang made"
         ]
     );
     assert_eq!(missing[0].kind(), MissingKind::NotApproved);

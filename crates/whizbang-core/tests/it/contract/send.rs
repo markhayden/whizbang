@@ -382,8 +382,7 @@ fn with_the_default_policy_a_backend_that_names_a_recipient_hands_nothing_over_a
     assert_eq!(
         missing.iter().map(Missing::why).collect::<Vec<_>>(),
         [format!(
-            "{:?} is not approved to receive any data",
-            recipient()
+            "{API} (account acct...) isn't approved to receive anything",
         )]
     );
     assert_eq!(sender.requests(), 0, "nothing was handed to the sender");

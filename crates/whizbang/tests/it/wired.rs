@@ -869,8 +869,8 @@ fn a_recipient_the_config_does_not_approve_is_refused_at_the_gate_and_one_its_eg
     let refused = executor.submit(&Call::new("paints")).unwrap_err();
     assert_eq!(
         refused.to_string(),
-        "paints cannot run now: it needs fill, and Recipient(https://api.example.com) is not \
-         approved to receive source_images, derived_images"
+        "paints cannot run now: it needs fill, and https://api.example.com isn't approved to \
+         receive your pictures and pictures whizbang made"
     );
     assert_eq!((world.ran(), world.fakes.requests()), (0, 0));
     drop(executor);
@@ -885,7 +885,7 @@ fn a_recipient_the_config_does_not_approve_is_refused_at_the_gate_and_one_its_eg
     assert!(
         refused
             .to_string()
-            .ends_with("is not approved to receive derived_images"),
+            .ends_with("isn't approved to receive pictures whizbang made"),
         "{refused}"
     );
     assert_eq!((world.ran(), world.fakes.requests()), (0, 0));
@@ -979,7 +979,7 @@ fn a_judge_call_to_a_recipient_the_config_does_not_name_is_refused_before_a_byte
         assert!(
             refused
                 .to_string()
-                .ends_with("is not approved to receive prompts"),
+                .ends_with("isn't approved to receive your words"),
             "{refused}"
         );
         drop(executor);
@@ -1006,7 +1006,7 @@ fn a_google_or_openai_call_to_a_recipient_the_config_does_not_name_is_refused_be
             assert!(
                 refused
                     .to_string()
-                    .ends_with("is not approved to receive prompts"),
+                    .ends_with("isn't approved to receive your words"),
                 "{refused}"
             );
             drop(executor);
@@ -2516,7 +2516,7 @@ fn a_fill_to_a_recipient_the_config_does_not_name_is_refused_before_a_byte_leave
         assert!(
             refused
                 .to_string()
-                .ends_with("is not approved to receive source_images, derived_images"),
+                .ends_with("isn't approved to receive your pictures and pictures whizbang made"),
             "{refused}"
         );
         drop(executor);

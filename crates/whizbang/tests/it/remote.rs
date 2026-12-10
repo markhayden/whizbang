@@ -193,7 +193,7 @@ fn a_call_is_sent_through_the_gate_with_its_token_bound_to_its_origin() {
     assert!(
         refused
             .to_string()
-            .ends_with("is not approved to receive source_images, prompts"),
+            .ends_with("isn't approved to receive your pictures and your words"),
         "{refused}"
     );
     drop(executor);

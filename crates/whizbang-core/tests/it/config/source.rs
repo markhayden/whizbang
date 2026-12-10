@@ -1101,7 +1101,7 @@ fn a_recipient_taken_out_of_the_egress_table_is_refused_on_the_next_call_on_one_
         };
         assert_eq!(
             missing[0].why(),
-            "Recipient(https://api.example.com) is not approved to receive prompts"
+            "https://api.example.com isn't approved to receive your words"
         );
         assert_eq!(sender.requests(), 1, "nothing more was handed over");
         assert_eq!(faults.lock().unwrap().len(), 0);
