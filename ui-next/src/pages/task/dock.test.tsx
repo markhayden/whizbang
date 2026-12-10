@@ -72,4 +72,15 @@ describe("the run dock's plan", () => {
     expect(view.all(".dock-cost")).toHaveLength(0);
     expect(view.get<HTMLButtonElement>(".run-dock__run").disabled).toBe(false);
   });
+
+  it("says no bound before any plan, says a reason said above only once, and shows the run key of the machine", () => {
+    const view = render(<RunDock needs={[]} bound={null} why="Give Picture." mac={false} />);
+    expect(view.get(".run-dock__total").textContent).toBe("—");
+    expect(view.get(".run-dock__key").textContent).toBe("Ctrl+↵");
+    const unready: PlanNeed = { capability: "fill", backend: "remote-fill", requests: 1, each: 0, total: 0, ready: false, why: "not approved" };
+    view.rerender(<RunDock needs={[unready]} bound={0} ready={false} why="Not ready: fill. See above." whySaidAbove mac />);
+    expect(view.all(".run-dock__why")).toHaveLength(0);
+    expect(view.get(".run-dock__figures").textContent).toBe("not ready");
+    expect(view.get(".run-dock__key").textContent).toBe("⌘↵");
+  });
 });

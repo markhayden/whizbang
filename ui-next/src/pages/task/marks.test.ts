@@ -1,8 +1,7 @@
 // The marks the form shows are the description's (plan mU, task B2a; O1-32): a mark the
 // engine gives or takes away fails this until marks.ts says the same. The description is
-// read from the repository; a copy of ui-next/ alone (scripts/tests/test-ui.sh's) has none,
-// and there only the lookup is held.
-import { existsSync } from "node:fs";
+// read from the repository; scripts/tests/test-ui.sh's copy of the two trees alone has none,
+// and says so (WHIZBANG_UI_TREES_ALONE), so there only the lookup is held.
 import { describe, expect, it } from "vitest";
 import { file } from "../../test/files";
 import { MARKS, markOf } from "./marks";
@@ -10,7 +9,7 @@ import { MARKS, markOf } from "./marks";
 const DESCRIPTION = "../docs/reference/description.json";
 
 describe("the marks of a form", () => {
-  it.skipIf(!existsSync(DESCRIPTION))("are exactly the description's", () => {
+  it.skipIf(process.env.WHIZBANG_UI_TREES_ALONE === "1")("are exactly the description's", () => {
     const description = JSON.parse(file(DESCRIPTION)) as { marks: Array<{ tool: string; mark: string }> };
     expect(Object.fromEntries(description.marks.map((one) => [one.tool, one.mark]))).toEqual(MARKS);
   });

@@ -5,7 +5,7 @@
 // said on the form with its way out; the draft is said when the form opens again and is
 // forgotten once the run starts.
 import { act } from "preact/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type Client } from "../../api/client";
 import { draftOf, localStore, saveDraft } from "../../api/drafts";
 import type { Hello, Picture, Prepared } from "../../api/types";
@@ -66,8 +66,13 @@ async function settle(times = 2) {
   }
 }
 
+/** Every form a case rendered, unmounted after it, so no form of another case hears its keys. */
+const shown: Array<ReturnType<typeof render>> = [];
+
 function form(made: ReturnType<typeof client>, task = "remove_prompt", kit = "rascal", go = vi.fn()) {
-  return render(<TaskForm hello={HELLO} client={made as unknown as Client} kit={kit} task={task} go={go} now={() => 2_000_000} prepareDelay={0} />);
+  const view = render(<TaskForm hello={HELLO} client={made as unknown as Client} kit={kit} task={task} go={go} now={() => 2_000_000} prepareDelay={0} />);
+  shown.push(view);
+  return view;
 }
 
 async function givePicture(view: ReturnType<typeof render>) {
@@ -82,6 +87,9 @@ async function givePicture(view: ReturnType<typeof render>) {
 const run = (view: ReturnType<typeof render>) => view.get<HTMLButtonElement>(".run-dock__run");
 
 beforeEach(() => localStorage.clear());
+afterEach(() => {
+  for (const view of shown.splice(0)) if (view.root.isConnected) view.unmount();
+});
 
 describe("the task form", () => {
   it("opens a third kit's task with its heading, and says a task this build lacks", () => {
@@ -164,10 +172,70 @@ describe("the task form", () => {
     });
     await settle();
     expect(run(view).disabled).toBe(true);
-    expect(view.get(".run-dock__said").textContent).toContain("fill: not approved");
+    // Said once, on the form with its way out; the dock says which need is not ready.
+    expect(view.get(".run-dock__said").textContent).toBe("Not ready: fill. See above.");
     expect(view.get(".not-ready").textContent).toContain("remote-fill isn't ready");
+    expect(view.text().split("not approved to receive source_images")).toHaveLength(2);
     expect(view.get<HTMLAnchorElement>(".not-ready a").textContent).toBe("Approve…");
     expect(view.get<HTMLAnchorElement>(".not-ready a").getAttribute("href")).toBe("#/models");
+  });
+
+  it("keeps what a draft carries that the form does not own, through every save, until it starts over", async () => {
+    const carried = { kept: { set: 1 }, jobOf: { example: "e1" }, example: { id: "e1", fellBack: [] }, sent: { run: "r0" }, chain: { digest: "d", step: 1 } };
+    saveDraft(localStore(), { kit: "rascal", task: "remove_prompt", values: { image: PORCH.id, prompt: "x" }, pictures: { [PORCH.id]: PORCH }, at: 1, ...carried });
+    const view = form(client());
+    await settle();
+    input(view.get<HTMLInputElement>("#field-prompt"), "xy");
+    await settle();
+    const saved = draftOf(localStore(), "remove_prompt");
+    expect(saved?.values.prompt).toBe("xy");
+    expect(saved?.kept).toEqual({ set: 1 });
+    expect(saved).toMatchObject(carried);
+    click(view.get(".task-form__link"));
+    await settle();
+    input(view.get<HTMLInputElement>("#field-prompt"), "z");
+    await settle();
+    expect(draftOf(localStore(), "remove_prompt")?.kept).toBeUndefined();
+  });
+
+  it("sends nothing on ⌘↵ while the call on screen is not the one prepared, nor a paid run over what is left", async () => {
+    let wait: ((prepared: Prepared) => void) | null = null;
+    const made = client();
+    made.prepare.mockImplementation((_action: string, args: Record<string, unknown>) =>
+      args.prompt === "edited" ? new Promise<Prepared>((resolve) => (wait = resolve)) : args.prompt === "refused" ? Promise.reject(new ApiError(422, "no such field")) : Promise.resolve(READY),
+    );
+    const view = form(made);
+    await givePicture(view);
+    input(view.get<HTMLInputElement>("#field-prompt"), "the hose");
+    await settle();
+    expect(run(view).disabled).toBe(false);
+    input(view.get<HTMLInputElement>("#field-prompt"), "edited");
+    await settle();
+    const key = () => act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true })));
+    key();
+    await settle();
+    expect(made.start).not.toHaveBeenCalled();
+    // The call on screen could not be prepared: the earlier answer, of another call, is never run.
+    input(view.get<HTMLInputElement>("#field-prompt"), "refused");
+    await settle();
+    expect(view.get(".run-dock__said").textContent).toBe("The call could not be prepared.");
+    key();
+    await settle();
+    expect(made.start).not.toHaveBeenCalled();
+    await act(async () => wait?.({ ...READY, handle: "h2" }));
+    await settle();
+    // A paid run whose worst case is over what is left: the review offers no Run, and the key starts nothing.
+    made.request.mockImplementation(() => Promise.resolve({ epoch: 1, allowance: 1, left: 0.01 }));
+    made.prepare.mockImplementation(() => Promise.resolve({ ready: true, handle: "h3", needs: [{ capability: "fill", backend: "cloud-fill", requests: 1, each: 0.04, bound: 0.04 }], bound: 0.04 }));
+    // The draft of the call on screen was kept: nothing ran.
+    expect(draftOf(localStore(), "remove_prompt")?.values.prompt).toBe("refused");
+    view.unmount();
+    const paid = form(made);
+    await settle();
+    expect(paid.get(".dock-cost").getAttribute("aria-label")).toBe("RUN DOCK · OVER WHAT'S LEFT");
+    key();
+    await settle();
+    expect(made.start).not.toHaveBeenCalled();
   });
 
   it("says a draft when the form opens again, starts over on asking, and stops before filling when ticked", async () => {

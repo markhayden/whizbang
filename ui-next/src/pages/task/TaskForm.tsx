@@ -16,13 +16,14 @@ import { Badge } from "../../components/Badge";
 import { EmptyState } from "../../components/EmptyState";
 import { kitTone } from "../../components/kitTone";
 import { NotReady } from "../../components/NotReady";
+import { fits } from "../../components/RunDockCost";
 import { COPY } from "../../copy/glossary";
 import { ago } from "../../format";
 import { actionOf } from "../../shell/keys";
 import type { SpendAnswer } from "../../shell/money";
 import { hrefOf } from "../../shell/routes";
 import { BUILT, checkingCall, detailsFor, fieldsFor, isChecking, isUseCase, useCasesOf, type CheckingState } from "./checking";
-import { ArtifactField, BackendField, BooleanField, ChoiceField, NumberField, PictureField, PicturesField, TextField } from "./fields";
+import { picturesOf, ArtifactField, BackendField, BooleanField, ChoiceField, NumberField, PictureField, PicturesField, TextField } from "./fields";
 import { callOf, choicesFor, fieldError, fieldsOf, idsOf, kindWord, planNeeds, seeded, stopBeforeFill, taskOf, whyNotRun, type Values } from "./form";
 import { markOf } from "./marks";
 import { RunDock } from "./RunDock";
@@ -45,6 +46,20 @@ interface Kept {
   useCase?: string;
   details?: string[];
   stop?: boolean;
+}
+
+/** What a draft holds that this form sets itself; everything else it carries as it was. */
+const OWN = new Set(["kit", "task", "values", "pictures", "at", "useCase", "details", "stop"]);
+
+/**
+ * What an opened draft carries that this form does not own (a recipe's kept `set`, `from`
+ * and `until`, the result it was sent from, a check's job, the example or the chain's step
+ * it came from), so that a save keeps it as it was.
+ */
+export function carriedOf(draft: Draft | undefined): Record<string, unknown> {
+  const carried: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(draft ?? {})) if (!OWN.has(name)) carried[name] = value;
+  return carried;
 }
 
 /** A field the form lays out: the descriptor's, or a checking form's own. */
@@ -95,6 +110,7 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
   const [spend, setSpend] = useState<{ left: number; allowance: number } | null>(null);
   const [draftShown, setDraftShown] = useState(opened !== undefined);
   const [keepOutOpen, setKeepOutOpen] = useState(false);
+  const [carried, setCarried] = useState<Record<string, unknown>>(() => carriedOf(opened));
   const touched = useRef(false);
 
   const fields = shownFields(task, checking);
@@ -152,7 +168,7 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
   useEffect(() => {
     if (!touched.current) return;
     const extra: Kept = { ...(checking ? { useCase: checking.useCase, details: checking.details } : {}), ...(stop ? { stop } : {}) };
-    saveDraft(store, { kit, task: task.name, values, pictures, at: now(), ...extra });
+    saveDraft(store, { ...carried, kit, task: task.name, values, pictures, at: now(), ...extra });
   }, [values, pictures, checking, stop]);
 
   const change = (name: string, value: unknown) => {
@@ -192,8 +208,10 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
   const shown = answered?.prepared ?? null;
   const why = whyNotRun(formTask, values, forScreen, preparing || (preparable && !forScreen && failedKey !== key), { invalid, pending, failed: failedKey === key });
 
+  // A paid run whose worst case is over what is left is never started (D4.05), by any key.
+  const over = !!forScreen && (forScreen.bound ?? 0) > 0 && spend !== null && !fits(forScreen.bound ?? 0, spend.left);
   const run = () => {
-    if (why !== null || starting || !forScreen?.handle) return;
+    if (why !== null || over || starting || !forScreen?.handle) return;
     setStarting(true);
     setProblem(null);
     client.start({ action: task.name, arguments: args, handle: forScreen.handle }).then(
@@ -233,16 +251,17 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
     setTyped({});
     setStop(false);
     setDraftShown(false);
+    setCarried({});
   };
 
   const fieldOf = (field: TaskField) => {
     const value = values[field.name];
     switch (field.kind) {
       case "picture":
-        return <PictureField key={field.name} field={field} client={client} value={value} pictures={pictures} error={refusals[field.name]} onFiles={(files) => upload(field, files)} onClear={() => change(field.name, undefined)} />;
+        return <PictureField key={field.name} field={field} client={client} value={value} pictures={pictures} error={refusals[field.name]} onFiles={(files) => upload(field, files)} onRefused={(said) => setRefusals((current) => ({ ...current, [field.name]: said }))} onClear={() => change(field.name, undefined)} />;
       case "pictures": {
         const ids = idsOf(value);
-        return <PicturesField key={field.name} field={field} client={client} value={ids} pictures={pictures} error={refusals[field.name]} onFiles={(files) => upload(field, files)} onRemove={(at) => change(field.name, ids.filter((_, index) => index !== at))} />;
+        return <PicturesField key={field.name} field={field} client={client} value={ids} pictures={pictures} error={refusals[field.name]} onFiles={(files) => upload(field, files)} onRefused={(said) => setRefusals((current) => ({ ...current, [field.name]: said }))} onRemove={(at) => change(field.name, ids.filter((_, index) => index !== at))} />;
       }
       case "artifact":
         return <ArtifactField key={field.name} field={field} value={value} onClear={() => change(field.name, undefined)} />;
@@ -404,12 +423,13 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
       </div>
       <RunDock
         needs={planNeeds(plan, backends)}
-        bound={plan?.bound ?? 0}
+        bound={plan ? (plan.bound ?? 0) : null}
         attempts={attempts}
         stale={preparing}
         unmatched={!preparing && plan !== null && forScreen === null}
         ready={plan ? plan.ready !== false : true}
-        why={starting ? COPY.form.checking : why}
+        why={starting ? COPY.form.checking : why !== null && unready.length > 0 && forScreen !== null && forScreen.ready === false ? COPY.form.notReadyRun(unready.map(({ field }) => field.capability ?? field.name).join(", ")) : why}
+        whySaidAbove={unready.length > 0}
         spend={spend}
         onRun={run}
         onFewer={() => {
@@ -488,7 +508,7 @@ export function TaskCanvas({ client, id, picture, onFiles }: { client: Client; i
         onDragOver={(event) => event.preventDefault()}
         onDrop={(event) => {
           event.preventDefault();
-          const files = Array.from(event.dataTransfer?.files ?? []);
+          const files = picturesOf(Array.from(event.dataTransfer?.files ?? []));
           if (files.length > 0) onFiles?.(files);
         }}
       >

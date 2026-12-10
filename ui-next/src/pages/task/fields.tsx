@@ -155,8 +155,19 @@ export function PictureThumb({ client, id }: { client: Client; id: string }) {
   return <span class="task-picture__thumb">{src ? <img src={src} alt="" /> : null}</span>;
 }
 
-/** Where a file is chosen or dropped; each file chosen is handed on. */
-function Upload({ id, label, many, onFiles, children }: { id: string; label: string; many?: boolean; onFiles: (files: File[]) => void; children: ComponentChildren }) {
+/** The kinds of picture a field takes: what the chooser offers, and what a drop is held to. */
+const TAKEN = ["image/png", "image/jpeg"];
+
+/** The files a drop or a choice gives that are pictures a field takes. */
+export function picturesOf(files: File[]): File[] {
+  return files.filter((file) => TAKEN.includes(file.type));
+}
+
+/**
+ * Where a file is chosen or dropped; each picture is handed on, and a drop of anything else
+ * is refused on the page (the chooser's `accept` does not hold a drop to it).
+ */
+function Upload({ id, label, many, error, onFiles, onRefused, children }: { id: string; label: string; many?: boolean; error?: string; onFiles: (files: File[]) => void; onRefused: (said: string) => void; children: ComponentChildren }) {
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   return (
@@ -170,11 +181,13 @@ function Upload({ id, label, many, onFiles, children }: { id: string; label: str
       onDrop={(event) => {
         event.preventDefault();
         setOver(false);
-        const files = Array.from(event.dataTransfer?.files ?? []);
+        const dropped = Array.from(event.dataTransfer?.files ?? []);
+        const files = picturesOf(dropped);
         if (files.length > 0) onFiles(many ? files : files.slice(0, 1));
+        else if (dropped.length > 0) onRefused(COPY.form.picture.notPicture);
       }}
     >
-      <button type="button" class="task-picture__choose" onClick={() => input.current?.click()}>
+      <button type="button" class="task-picture__choose" aria-label={COPY.form.picture.chooseFor(label)} aria-describedby={error} onClick={() => input.current?.click()}>
         {children}
       </button>
       <span class="task-picture__drop">{COPY.form.picture.drop}</span>
@@ -183,14 +196,16 @@ function Upload({ id, label, many, onFiles, children }: { id: string; label: str
         id={id}
         class="visually-hidden"
         type="file"
-        accept="image/png,image/jpeg"
+        accept={TAKEN.join(",")}
         multiple={many}
         tabIndex={-1}
         aria-label={label}
         onChange={(event) => {
-          const files = Array.from((event.currentTarget as HTMLInputElement).files ?? []);
+          const chosen = Array.from((event.currentTarget as HTMLInputElement).files ?? []);
           (event.currentTarget as HTMLInputElement).value = "";
+          const files = picturesOf(chosen);
           if (files.length > 0) onFiles(files);
+          else if (chosen.length > 0) onRefused(COPY.form.picture.notPicture);
         }}
       />
     </div>
@@ -213,7 +228,7 @@ function PictureRow({ client, id, picture, onRemove }: { client: Client; id: str
 }
 
 /** One picture, given by upload; shown by its name and size once it is given. */
-export function PictureField({ field, client, value, pictures, error, onFiles, onClear }: { field: TaskField; client: Client; value: unknown; pictures: Record<string, Picture>; error?: string | null; onFiles: (files: File[]) => void; onClear: () => void }) {
+export function PictureField({ field, client, value, pictures, error, onFiles, onRefused, onClear }: { field: TaskField; client: Client; value: unknown; pictures: Record<string, Picture>; error?: string | null; onFiles: (files: File[]) => void; onRefused: (said: string) => void; onClear: () => void }) {
   const id = typeof value === "string" && value !== "" ? value : null;
   return (
     <div class="task-field task-picture">
@@ -221,7 +236,7 @@ export function PictureField({ field, client, value, pictures, error, onFiles, o
       {id ? (
         <PictureRow client={client} id={id} picture={pictures[id]} onRemove={onClear} />
       ) : (
-        <Upload id={`field-${field.name}`} label={labelOf(field)} onFiles={onFiles}>
+        <Upload id={`field-${field.name}`} label={labelOf(field)} error={error ? `error-${field.name}` : undefined} onFiles={onFiles} onRefused={onRefused}>
           {COPY.form.picture.choose}
         </Upload>
       )}
@@ -231,17 +246,17 @@ export function PictureField({ field, client, value, pictures, error, onFiles, o
 }
 
 /** A list of pictures in order, held to the port's count; ordering is task B2b's. */
-export function PicturesField({ field, client, value, pictures, error, onFiles, onRemove }: { field: TaskField; client: Client; value: string[]; pictures: Record<string, Picture>; error?: string | null; onFiles: (files: File[]) => void; onRemove: (at: number) => void }) {
+export function PicturesField({ field, client, value, pictures, error, onFiles, onRefused, onRemove }: { field: TaskField; client: Client; value: string[]; pictures: Record<string, Picture>; error?: string | null; onFiles: (files: File[]) => void; onRefused: (said: string) => void; onRemove: (at: number) => void }) {
   const most = field.count?.max ?? null;
   const room = most === null || value.length < most;
   return (
     <div class="task-field task-picture">
-      <FieldHead field={field} id={`field-${field.name}`} aside={most === null ? undefined : `${value.length} of ${most}`} />
+      <FieldHead field={field} id={`field-${field.name}`} aside={most === null ? undefined : COPY.form.picture.count(value.length, most)} />
       {value.map((id, at) => (
         <PictureRow key={`${id}:${at}`} client={client} id={id} picture={pictures[id]} onRemove={() => onRemove(at)} />
       ))}
       {room ? (
-        <Upload id={`field-${field.name}`} label={labelOf(field)} many onFiles={(files) => onFiles(most === null ? files : files.slice(0, most - value.length))}>
+        <Upload id={`field-${field.name}`} label={labelOf(field)} many error={error ? `error-${field.name}` : undefined} onRefused={onRefused} onFiles={(files) => onFiles(most === null ? files : files.slice(0, most - value.length))}>
           {value.length === 0 ? COPY.form.picture.choose : COPY.form.picture.add}
         </Upload>
       ) : null}

@@ -6,6 +6,7 @@
 // review (fits, over what's left) for a paid one, whose Run says the price.
 import { RunDockCost } from "../../components/RunDockCost";
 import { COPY } from "../../copy/glossary";
+import { onMac } from "../../components/TopBar";
 import { amount } from "../../shell/money";
 import { boughtWords, type PlanNeed } from "./form";
 
@@ -19,8 +20,8 @@ export function needFigures(need: PlanNeed): string {
 
 export interface RunDockProps {
   needs: PlanNeed[];
-  /** The total bound of the call: what is held while it runs. */
-  bound: number;
+  /** The total bound of the call: what is held while it runs; null before any plan. */
+  bound: number | null;
   attempts?: { asked: number; allowed: number } | null;
   /** The call is being prepared again, after a change. */
   stale?: boolean;
@@ -39,12 +40,17 @@ export interface RunDockProps {
   onRun?: () => void;
   onFewer?: () => void;
   onAllowance?: () => void;
+  /** A need not ready is said on the form above, with its way out: its reason is not said again here. */
+  whySaidAbove?: boolean;
+  /** Whether the keys are a Mac's: ⌘↵, else Ctrl+↵. */
+  mac?: boolean;
 }
 
-export function RunDock(props: RunDockProps) {
+export function RunDock({ mac = onMac(), ...props }: RunDockProps) {
   const words = COPY.form.plan;
   const ready = props.ready !== false;
-  const paid = ready && props.why === null && props.bound > 0 && props.spend;
+  const bound = props.bound ?? 0;
+  const paid = ready && props.why === null && bound > 0 && props.spend;
   return (
     <section class="run-dock" aria-label={words.title} aria-busy={props.stale ? "true" : undefined} data-unmatched={props.unmatched ? "true" : undefined}>
       <dl class="run-dock__plan">
@@ -59,7 +65,7 @@ export function RunDock(props: RunDockProps) {
               </span>
             </dt>
             <dd class="run-dock__figures">{needFigures(need)}</dd>
-            {need.ready === false && need.why ? <dd class="run-dock__why">{need.why}</dd> : null}
+            {need.ready === false && need.why && !props.whySaidAbove ? <dd class="run-dock__why">{need.why}</dd> : null}
           </div>
         ))}
         {props.attempts ? (
@@ -70,12 +76,12 @@ export function RunDock(props: RunDockProps) {
         ) : null}
         <div class="run-dock__row run-dock__row--total">
           <dt class="run-dock__name">{words.upTo}</dt>
-          <dd class="run-dock__total">{!ready ? words.notReady : props.bound === 0 ? words.free : amount(props.bound)}</dd>
+          <dd class="run-dock__total">{!ready ? words.notReady : props.bound === null ? words.none : bound === 0 ? words.free : amount(bound)}</dd>
         </div>
       </dl>
       {paid && props.spend ? (
         <RunDockCost
-          atMost={props.bound}
+          atMost={bound}
           what={boughtWords(props.needs)}
           left={props.spend.left}
           allowance={props.spend.allowance}
@@ -88,7 +94,7 @@ export function RunDock(props: RunDockProps) {
         <>
           <button type="button" class="button button--main run-dock__run" disabled={props.why !== null} aria-describedby={props.why !== null ? "run-dock-why" : undefined} onClick={props.onRun}>
             <span>{COPY.form.run}</span>
-            <span class="run-dock__key">{COPY.form.runKey}</span>
+            <span class="run-dock__key">{COPY.form.runKey(mac)}</span>
           </button>
           {props.why !== null ? (
             <p class="run-dock__said" id="run-dock-why" role="status">
