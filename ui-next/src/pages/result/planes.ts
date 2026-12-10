@@ -64,19 +64,24 @@ export interface LayerImages {
 export async function layerImages(layers: MaskLayers): Promise<LayerImages> {
   const { width, height } = layers;
   const made: string[] = [];
-  const png = async (plane: Uint8Array) => {
-    const src = await pngOf(width, height, rgbaOf(plane));
+  const png = async (rgba: Uint8ClampedArray<ArrayBuffer>) => {
+    const src = await pngOf(width, height, rgba);
     made.push(src);
     return src;
   };
-  const grey = await pngOf(width, height, greyOf(layers.mask));
-  made.push(grey);
-  const out: LayerImages = { width, height, mask: await png(layers.mask), edge: await png(layers.edge), grey, layers: {}, bounds: boundsOfPlane(layers.mask, width, height), made };
-  for (const name of ["added", "taken", "edge-before", "kept-out"] as const) {
-    const plane = layers[name];
-    if (plane) out.layers[name] = await png(plane);
+  try {
+    const grey = await png(greyOf(layers.mask));
+    const out: LayerImages = { width, height, mask: await png(rgbaOf(layers.mask)), edge: await png(rgbaOf(layers.edge)), grey, layers: {}, bounds: boundsOfPlane(layers.mask, width, height), made };
+    for (const name of ["added", "taken", "edge-before", "kept-out"] as const) {
+      const plane = layers[name];
+      if (plane) out.layers[name] = await png(rgbaOf(plane));
+    }
+    return out;
+  } catch (error) {
+    // A layer that could not be drawn gives back every address already made for this view.
+    made.forEach((src) => URL.revokeObjectURL(src));
+    throw error;
   }
-  return out;
 }
 
 /** The planes of a mask, and of the mask before it, read and drawn as one view's layers. */

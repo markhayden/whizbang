@@ -365,3 +365,45 @@ describe("the step list and the bars", () => {
     view.unmount();
   });
 });
+
+describe("pick what to keep", () => {
+  it("shows on a segment result and opens select with every mask found, asking before it replaces an unrun draft of select", async () => {
+    localStorage.removeItem(DRAFTS_KEY);
+    const second = `sha256:${"d".repeat(64)}`;
+    const hello: Hello = { ...HELLO, tools: [{ name: "select", title: "select", kind: "primitive", fields: [{ name: "mask", kind: "artifact", required: true }] }] };
+    const record = recorded("r-30", "completed", null, {
+      action: "segment",
+      title: "segment",
+      arguments: [{ name: "query", value: "the cup" }],
+      outputs: [
+        { port: "mask", type: "mask", id: MASK, on: IMAGE, share: 0.1 },
+        { port: "mask", type: "mask", id: second, on: IMAGE, share: 0.05 },
+      ],
+      send_to: [],
+    });
+    saveDraft(localStore(), { kit: "", task: "select", values: { mask: [MASK] }, pictures: {}, at: 1 });
+    const go = vi.fn();
+    const { made, say } = following(record);
+    const view = render(<RunPage id="r-30" hello={hello} client={made} go={go} now={() => 5} />);
+    await say(ended("r-30", "completed"));
+    const pick = view.all<HTMLButtonElement>(".answer button").find((one) => one.textContent === "Pick what to keep")!;
+    expect(pick.classList.contains("button--main")).toBe(true);
+    click(pick);
+    // The unrun draft of select is not replaced without a yes.
+    expect(go).not.toHaveBeenCalled();
+    expect(draftOf(localStore(), "select")?.values.mask).toEqual([MASK]);
+    click(view.get(".run-replacing .button--main"));
+    expect(go).toHaveBeenCalledWith("#/k/tools/select");
+    const draft = draftOf(localStore(), "select")!;
+    expect(draft.values.mask).toEqual([MASK, second]);
+    expect((draft.sent as { fields?: string[] } | undefined)?.fields).toEqual(["mask"]);
+    // Without select in this build, there is no button.
+    view.unmount();
+    const bare = following(record);
+    const without = render(<RunPage id="r-30" hello={HELLO} client={bare.made} go={go} />);
+    await bare.say(ended("r-30", "completed"));
+    expect(without.get(".answer__said").textContent).toBe('Found 2 things for "the cup". Each is its own mask, best first.');
+    expect(without.all(".answer button").map((one) => one.textContent)).not.toContain("Pick what to keep");
+    without.unmount();
+  });
+});

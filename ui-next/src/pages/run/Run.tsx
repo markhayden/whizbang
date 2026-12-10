@@ -31,6 +31,7 @@ import { hrefOf } from "../../shell/routes";
 import { followers, going as goingOf, START, type Followed, type Follower } from "./follow";
 import { endBadge, failedStep, lastStep, nothingFound, progressOf, stepsOf, type StepEntry, type StepRow } from "./steps";
 import { destinationsOf } from "./useit";
+import { selectDraft } from "../../families/finding/answer";
 import { mainOf, ResultFacts, ResultViewer, SaveButton, useResult } from "../result/Result";
 import { Viewer } from "../result/Viewer";
 
@@ -446,7 +447,9 @@ function Ended(props: RunProps & { seen: Seen; follower: Follower | null }) {
               ? COPY.run.said.stoppedAt(record.continue.kept_steps.at(-1) ?? "", record.continue.runs.join(", "))
               : COPY.run.said.done(madeWords(record));
   const destinations = record.send_to ?? [];
-  const pickDraft = destinations.find((one) => one.task === "select") ?? null;
+  // Pick what to keep opens select on every mask found (frame D1.4), through the same opener
+  // as Use it, so an unrun draft of select is asked about before it is replaced.
+  const pickDraft = main?.kind === "pick" ? selectDraft(record, tasksOf(props.hello)) : null;
   return (
     <div class="run-ended">
       <AnswerBar

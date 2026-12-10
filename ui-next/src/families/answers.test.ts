@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { Artifact, RunRecordView } from "../api/resume";
 import { answerOf, editMain, plainShows } from "./answers";
 import { familyOf } from "./family";
-import { classesAsked } from "./finding/answer";
+import { selectDraft } from "./finding/answer";
 import { lengthOf, placeOf } from "./places/answer";
 
 const id = (hex: string) => `sha256:${hex.repeat(64).slice(0, 64)}`;
@@ -63,8 +63,10 @@ describe("each family's answer", () => {
     expect(answerOf(record("close", { arguments: [{ name: "radius_px", value: 10 }], inputs: [mask("mask", MASK, 0.02)], outputs: [mask("mask", MADE, 0.021)] }))!.said).toBe("Closed gaps up to 10 px: the mask went from 2.0% to 2.1% of the picture.");
     expect(answerOf(record("plug", { arguments: [{ name: "max_share", value: 0.5 }], inputs: [mask("mask", MASK, 0.02)], outputs: [mask("mask", MADE, 0.021)] }))!.said).toBe("Filled holes up to 50% of the shape: the mask went from 2.0% to 2.1% of the picture.");
     expect(answerOf(record("feather", { arguments: [{ name: "sigma_px", value: 18 }], inputs: [mask("mask", MASK, 0.02)], outputs: [mask("mask", MADE, 0.02)] }))!.said).toBe("The edge now fades out over about 18 px; the mask covers 2.0% of the picture.");
-    // A share the record does not hold is said to be unknown, never worked out.
-    expect(answerOf(record("grow", { inputs: [mask("mask", MASK, null)], outputs: [mask("mask", MADE, 0.0001)] }))!.said).toBe("The mask grew from an unknown share to under 0.1% of the picture: 0 px all round.");
+    // A share or a setting the record does not hold is said to be unknown, never read as 0.
+    expect(answerOf(record("grow", { inputs: [mask("mask", MASK, null)], outputs: [mask("mask", MADE, 0.0001)] }))!.said).toBe("The mask grew from an unknown share to under 0.1% of the picture: a setting the record does not hold.");
+    expect(answerOf(record("shrink", { inputs: [mask("mask", MASK, 0.04)], outputs: [mask("mask", MADE, 0.03)] }))!.facts.at(-1)).toEqual({ label: "Shrank by", value: "a setting the record does not hold" });
+    expect(answerOf(record("plug", { inputs: [mask("mask", MASK, 0.02)], outputs: [mask("mask", MADE, 0.021)] }))!.said).toBe("Filled holes up to 10% of the shape: the mask went from 2.0% to 2.1% of the picture.");
   });
 
   it("says what went into a new mask and the share it covers: select's kept of found, tighten's areas", () => {
@@ -79,6 +81,8 @@ describe("each family's answer", () => {
     expect(select.faint).toEqual(given.map((one) => one.id));
     expect(select.shows).toMatchObject({ mask: MADE, maskBefore: null, kind: "mask" });
     expect(select.key).toEqual(["kept", "found"]);
+    // Every mask given kept: none is drawn as found and not kept.
+    expect(answerOf(record("select", { inputs: given, outputs: [mask("mask", MADE, 0.023)], measurements: [{ name: "masks_given", value: 3, unit: "masks" }, { name: "masks_kept", value: 3, unit: "masks" }] }))!.faint).toEqual([]);
     const tighten = answerOf(record("tighten", { inputs: [{ port: "image", type: "image", id: PICTURE }], outputs: [mask("mask", MADE, 0.003)], measurements: [{ name: "stroke_area_px", value: 11264, unit: "px" }, { name: "mask_area_px", value: 3145, unit: "px" }, { name: "samples", value: 40, unit: "samples" }, { name: "samples_tightened", value: 31, unit: "samples" }] }))!;
     expect(tighten.said).toBe("Tightened the stroke to the mark: 3,145 px of mask, from a stroke of 11,264 px. 31 of 40 samples tightened.");
     expect(answerOf(record("rasterize", { outputs: [mask("mask", MADE, 0.009)] }))!.said).toBe("Made a mask covering 0.9% of the picture.");
@@ -98,19 +102,24 @@ describe("each family's answer", () => {
       [2, "sun lounger", "0.5%"],
     ]);
     expect(found.main).toEqual({ kind: "pick", label: "Pick what to keep" });
+    // Its draft is select's, given every mask found; none without select or without a mask.
+    const segment = record("segment", { outputs: masks });
+    expect(selectDraft(segment, [{ name: "select", title: "Pick what to keep", kit: null }])).toEqual({ task: "select", kit: null, title: "Pick what to keep", values: { mask: masks.map((one) => one.id) }, from: ["mask"], line: "the 2 masks found, to pick from" });
+    expect(selectDraft(segment, [])).toBeNull();
+    expect(selectDraft(record("segment"), [{ name: "select" }])).toBeNull();
     expect(found.shows).toEqual({ before: PICTURE, after: null, mask: masks[0]!.id, maskBefore: null, kind: "found" });
     const none = answerOf(record("segment", { arguments: [{ name: "kind", value: "point" }, { name: "query", value: "10 20" }] }))!;
     expect(none.said).toBe("Found nothing at that place.");
     expect(none.main).toBeNull();
   });
 
-  it("names the classes labels found with how sure, a weak one in brass, and those not found or not known with the closest", () => {
+  it("names the classes labels found with how sure, a weak one in brass, and those not found or not known with the closest, from the record alone", () => {
     const labels = record("labels", {
-      arguments: [{ name: "classes", value: "palm\\nchair\\nwater\\nskie" }],
+      // The call's own text is not read: a CRLF or a space before a name changes nothing.
+      arguments: [{ name: "classes", value: " palm\\r\\nchair\\r\\nwater\\r\\nskie" }],
       outputs: [mask("mask", id("1"), 0.131), mask("mask", id("2"), 0.0002)],
       labels: { known: [{ name: "palm", pixels: 137_000, score: 0.91 }, { name: "chair", pixels: 236, score: 0.41 }, { name: "water", pixels: 0, score: null }], unknown: [{ name: "skie", closest: ["sky", "ski"] }], unknown_left_out: 0 },
     });
-    expect(classesAsked(labels)).toEqual(["palm", "chair", "water", "skie"]);
     const answer = answerOf(labels)!;
     expect(answer.said).toBe("Found 2 of the 4 classes. Not found: water. Not known to this labeller: skie: the closest it knows are sky, ski.");
     expect(answer.found.map((one) => [one.name, one.figures, one.weak ?? false])).toEqual([
@@ -128,6 +137,9 @@ describe("each family's answer", () => {
     ]);
     expect(answer.main).toEqual({ kind: "save-mask", label: "Save palm mask", of: id("1") });
     expect(answer.key).toEqual(["showing"]);
+    // Names the report left out count among those asked.
+    const more = answerOf(record("labels", { outputs: [mask("mask", id("1"), 0.2)], labels: { known: [{ name: "sky", pixels: 20, score: 0.9 }], unknown: [{ name: "skie", closest: [] }], unknown_left_out: 3 } }))!;
+    expect(more.said).toBe("Found 1 of the 5 classes. Not known to this labeller: skie, and 3 more not shown.");
   });
 
   it("says the share fill repainted and that nothing outside the mask changed, opens on Swipe, and saves the picture; render saves a cut-out", () => {

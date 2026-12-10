@@ -159,6 +159,38 @@ describe("the compare modes", () => {
   });
 });
 
+describe("masks on the viewer", () => {
+  const layers = (width = 8, height = 8) => () => Promise.resolve({ width, height, mask: "blob:mask", edge: "blob:edge", grey: "blob:grey", layers: {}, bounds: null, made: [] });
+
+  it("draws the painted area over the pictures only once its key is on", async () => {
+    const view = viewer({ ...picture, mask: id("c") }, [64, 32], { layerKey: ["painted"], drawMask: layers(64, 32) });
+    await settle();
+    expect(view.get(".layer-key__item").getAttribute("aria-pressed")).toBe("false");
+    expect(view.all(".viewer__veil")).toHaveLength(0);
+    click(view.get(".layer-key__item"));
+    await settle();
+    expect(view.get(".layer-key__item").getAttribute("aria-pressed")).toBe("true");
+    expect(view.all(".viewer__swipe .viewer__veil")).toHaveLength(1);
+    click(view.get(".layer-key__item"));
+    expect(view.all(".viewer__veil")).toHaveLength(0);
+  });
+
+  it("draws a mask with no picture under it alone, at its own size, never Loading for ever (O1-31)", async () => {
+    const view = viewer({ before: null, after: null, mask: id("c"), maskBefore: null, kind: "mask" }, [1, 1], { drawMask: layers(80, 40) });
+    await settle();
+    expect(view.all(".views__view").map((one) => one.textContent)).toEqual(["Mask", "Mask only"]);
+    const alone = view.get<HTMLElement>(".viewer__figure--alone");
+    expect(px(alone)).toEqual([320, 160]);
+    expect(alone.querySelectorAll(".viewer__veil, [data-layer=edge]")).toHaveLength(2);
+    expect(view.text()).not.toContain("Loading");
+    expect(view.get(".zoom__size").textContent).toBe("80 × 40 · 400%");
+    // One the host cannot give says so.
+    const lost = viewer({ before: null, after: null, mask: id("c"), maskBefore: null, kind: "mask" }, [1, 1], { drawMask: () => Promise.reject(new Error("the host is busy")) });
+    await settle();
+    expect(lost.get("[role=alert]").textContent).toBe("The mask couldn't be drawn: the host is busy");
+  });
+});
+
 describe("the canvas a place is drawn on", () => {
   const stage = (onMark = vi.fn(), tools: Array<"box" | "point"> | null = ["box"]) => {
     const view = render(<Stage src="/p.png" name="p" width={400} height={200} {...(tools ? { draw: { tools, marks: [], width: 2, onMark } } : {})} />);
@@ -205,7 +237,7 @@ describe("a result's facts and list", () => {
       arguments: [{ name: "classes", value: `${HOSTILE}\\nwater` }],
       inputs: [],
       outputs: [{ port: "mask", type: "mask", id: AFTER, share: 0.2 }],
-      labels: { known: [{ name: HOSTILE, pixels: 20, score: 0.9 }], unknown: [{ name: `${HOSTILE}!`, closest: [HOSTILE] }], unknown_left_out: 0 },
+      labels: { known: [{ name: HOSTILE, pixels: 20, score: 0.9 }, { name: "water", pixels: 0, score: null }], unknown: [{ name: `${HOSTILE}!`, closest: [HOSTILE] }], unknown_left_out: 0 },
     };
     const view = render(
       <dl>

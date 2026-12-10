@@ -6,7 +6,8 @@
 // enlarged past its pixels keeps them hard. Masks are drawn from their planes (task H1) in
 // the mask view's one language (D1.1b). Every picture comes through the client's artifact
 // fetches, two at once a tab (connections.spec.ts). A picture that cannot be had says so.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import { createContext } from "preact";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { artifactPath, type Client } from "../../api/client";
 import { LayerKey, ViewSwitch, Zoom, type Layer, type LayerLook } from "../../components/Canvas";
 import { FoundChip } from "../../components/FoundPicker";
@@ -34,6 +35,8 @@ export interface ViewerProps {
   tool?: string;
   /** The room, for a test; else measured. */
   room?: Room;
+  /** How a mask's layers are drawn; a test gives its own. */
+  drawMask?: DrawMask;
   /** How a picture's size is read; a test gives its own. */
   decode?: (src: string) => Promise<{ width: number; height: number }>;
 }
@@ -91,14 +94,19 @@ export function usePicture(client: Client, id: string | null, decode = decodeSiz
 }
 
 /** A mask's view, drawn from its planes and those of the mask before it. */
+/** How a mask's layers are drawn: from its planes, or a test's own. */
+type DrawMask = typeof maskImages;
+const Drawing = createContext<DrawMask>(maskImages);
+
 function useMask(client: Client, mask: string | null, before: string | null, coreOnly = false): { images: LayerImages | null; problem: string | null } {
+  const draw = useContext(Drawing);
   const [state, setState] = useState<{ images: LayerImages | null; problem: string | null }>({ images: null, problem: null });
   useEffect(() => {
     setState({ images: null, problem: null });
     if (!mask) return;
     const controller = new AbortController();
     let made: string[] = [];
-    maskImages(client, mask, before, controller.signal, coreOnly).then(
+    draw(client, mask, before, controller.signal, coreOnly).then(
       (images) => {
         made = images.made;
         if (controller.signal.aborted) images.made.forEach((src) => URL.revokeObjectURL(src));
@@ -110,15 +118,19 @@ function useMask(client: Client, mask: string | null, before: string | null, cor
       controller.abort();
       made.forEach((src) => URL.revokeObjectURL(src));
     };
-  }, [client, mask, before, coreOnly]);
+  }, [client, mask, before, coreOnly, draw]);
   return state;
 }
 
 const masked = (src: string) => ({ maskImage: cssUrl(src), WebkitMaskImage: cssUrl(src) });
 
 /** The mask view's layers over a picture, sized by the figure they are in (D1.1b). */
-function MaskLayers({ images, on, faint, dim = true }: { images: LayerImages; on: Record<string, boolean>; faint?: boolean; dim?: boolean }) {
-  if (faint) return <span class="viewer__layer viewer__faint" style={masked(images.edge)} />;
+function MaskLayers({ images, on, faint, dim = true, cut }: { images: LayerImages; on: Record<string, boolean>; faint?: boolean; dim?: boolean; cut?: string }) {
+  // Faint, its outline alone; with `cut`, none of it inside that mask (what select kept).
+  if (faint) {
+    const image = cut ? `${cssUrl(images.edge)}, ${cssUrl(cut)}` : cssUrl(images.edge);
+    return <span class="viewer__layer viewer__faint" data-layer="faint" style={{ maskImage: image, WebkitMaskImage: image, ...(cut ? { maskComposite: "subtract", WebkitMaskComposite: "source-out" } : {}) }} />;
+  }
   return (
     <>
       {dim ? <span class="viewer__layer viewer__dim" style={{ maskImage: `linear-gradient(var(--color-canvas), var(--color-canvas)), ${cssUrl(images.mask)}`, WebkitMaskImage: `linear-gradient(var(--color-canvas), var(--color-canvas)), ${cssUrl(images.mask)}` }} /> : null}
@@ -217,6 +229,16 @@ const LOOK: Record<KeyItem, LayerLook> = {
 const SHOWN_FIRST: Partial<Record<KeyItem, boolean>> = { painted: false };
 
 export function Viewer(props: ViewerProps) {
+  return props.drawMask ? (
+    <Drawing.Provider value={props.drawMask}>
+      <ViewerBody {...props} />
+    </Drawing.Provider>
+  ) : (
+    <ViewerBody {...props} />
+  );
+}
+
+function ViewerBody(props: ViewerProps) {
   const { client, shows } = props;
   const key = props.layerKey ?? [];
   const found = props.found ?? [];
@@ -263,6 +285,15 @@ export function Viewer(props: ViewerProps) {
         <img class="viewer__img" src={shown.src} alt={name} draggable={false} />
         {extra}
       </figure>
+    ) : shown === before && !shows.before && shows.mask ? (
+      // A mask with no picture under it (O1-31): the mask alone, on the page's ground.
+      width > 0 ? (
+        <figure class={`viewer__figure viewer__figure--alone${hard}`} style={figure} role="img" aria-label={name}>
+          {extra}
+        </figure>
+      ) : (
+        loading(mask.problem)
+      )
     ) : (
       loading(shown.problem)
     );
@@ -352,7 +383,7 @@ export function Viewer(props: ViewerProps) {
             {mask.problem}
           </span>
         ) : null}
-        {on("found") ? (props.faint ?? []).map((id) => <FoundMask client={client} thing={{ mask: id, number: 0, name: "", figures: "" }} shown={false} numbered={false} key={id} width={width} height={height} />) : null}
+        {on("found") ? (props.faint ?? []).map((id) => <FoundMask client={client} thing={{ mask: id, number: 0, name: "", figures: "" }} shown={false} numbered={false} key={id} width={width} height={height} cut={mask.images?.mask} />) : null}
         {overlays()}
       </>,
     );
@@ -439,12 +470,12 @@ export function Viewer(props: ViewerProps) {
 }
 
 /** A found thing that is not the one shown: its veil and outline with its number, or faint. */
-function FoundMask({ client, thing, shown, numbered, width, height }: { client: Client; thing: Found; shown: boolean; numbered: boolean; width: number; height: number }) {
+function FoundMask({ client, thing, shown, numbered, width, height, cut }: { client: Client; thing: Found; shown: boolean; numbered: boolean; width: number; height: number; cut?: string }) {
   const { images } = useMask(client, thing.mask, null, true);
   if (!images) return null;
   return (
     <>
-      <MaskLayers images={images} on={{}} faint={!shown} dim={false} />
+      <MaskLayers images={images} on={{}} faint={!shown} dim={false} cut={cut} />
       {images.bounds && numbered && thing.number > 0 ? <Chip bounds={images.bounds} width={width} height={height} number={thing.number} picked={shown} /> : null}
     </>
   );

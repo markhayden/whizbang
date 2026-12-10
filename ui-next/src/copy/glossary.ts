@@ -600,6 +600,7 @@ export const COPY = {
       px: (px: number) => `${px} px`,
       times: (times: string) => `now ${times}×`,
       unknownShare: "an unknown share",
+      unknownSetting: "a setting the record does not hold",
     },
     finding: {
       found: (count: number, asked: string) => (count === 0 ? `Found nothing for "${asked}".` : `Found ${count} ${count === 1 ? "thing" : "things"} for "${asked}". Each is its own mask, best first.`),
@@ -618,6 +619,7 @@ export const COPY = {
       show: (name: string) => `Show ${name}`,
       all: "Show all",
       thing: "thing",
+      pickLine: (count: number) => `the ${count} ${count === 1 ? "mask" : "masks"} found, to pick from`,
     },
     painting: {
       fill: (share: string) => `Painted where the mask was: ${share} of the picture changed. Nothing outside the mask did.`,
@@ -673,7 +675,6 @@ export const COPY = {
     skipped: (count: number) => `${count} ${count === 1 ? "message" : "messages"} not kept`,
     stepNote: (outcome: string, run: string) => `${outcome} · run ${run}`,
     state: { done: "done", failed: "failed", running: "running", waiting: "next" },
-    views: { label: "View", live: "Live", before: "Before", mask: "Mask", after: "After", afterLater: "After · when done" },
     nothingToShow: "This run made no picture to show.",
     loading: "Loading the picture…",
     facts: (took: string, cost: string, when: string) => `${took} · ${cost} · ${when}`,

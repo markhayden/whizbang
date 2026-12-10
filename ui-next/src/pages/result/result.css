@@ -49,3 +49,4 @@
 .result-found__row--on { background: var(--color-hover); }
 .result-found__figures { color: var(--color-muted); font-size: var(--text-xs); }
 .result-found__figures--weak { color: var(--color-brass); }
+.viewer__figure--alone { background: var(--color-canvas); }

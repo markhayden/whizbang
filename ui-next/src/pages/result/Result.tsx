@@ -89,7 +89,15 @@ export function fileName(...parts: string[]): string {
 
 /** The mask's weight as a grey PNG: what Save mask writes. */
 export async function maskPng(client: Client, mask: string): Promise<Blob> {
-  const planes = await readPlanes(client, mask, new AbortController().signal);
+  // The planes are held only while they are read: once given up, the client lets their
+  // addresses go as it lets any picture's go (before, three were held for every save).
+  const holding = new AbortController();
+  let planes: Awaited<ReturnType<typeof readPlanes>>;
+  try {
+    planes = await readPlanes(client, mask, holding.signal);
+  } finally {
+    holding.abort();
+  }
   const canvas = document.createElement("canvas");
   canvas.width = planes.width;
   canvas.height = planes.height;

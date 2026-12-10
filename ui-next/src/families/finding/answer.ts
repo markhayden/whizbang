@@ -5,7 +5,8 @@
 // and not found, or not known to the labeller with the closest it knows (task B0f), is
 // listed, never dropped. The answer counts what was found, then names what is weak or
 // missing. The main button is Pick what to keep for segment, Save <class> mask for labels.
-import type { RunRecordView } from "../../api/resume";
+import type { OpenDraft, RunRecordView } from "../../api/resume";
+import type { Task } from "../../api/types";
 import { COPY, shareText } from "../../copy/glossary";
 import { argument, outputsOf, pictureOfRecord, type Answer, type Fact, type Found, type Missing } from "../family";
 
@@ -13,12 +14,15 @@ import { argument, outputsOf, pictureOfRecord, type Answer, type Fact, type Foun
 export const WEAK = 0.5;
 
 /**
- * The classes a labels call asked, one a line, as it was given them. The record route
- * escapes a line break as `\n`, so either one ends a class.
+ * Pick what to keep: select's draft, given every mask segment found, as Use it's drafts are
+ * kept (`select` is a tool, so the record's Send to, which lists tasks, has none). Null when
+ * nothing was found or this build has no select.
  */
-export function classesAsked(record: RunRecordView): string[] {
-  const value = argument(record, "classes");
-  return typeof value === "string" ? value.split(/\n|\\n/).map((one) => one.trim()).filter(Boolean) : [];
+export function selectDraft(record: RunRecordView, tasks: Task[]): OpenDraft | null {
+  const masks = outputsOf(record, "mask").map((one) => one.id);
+  const select = tasks.find((one) => one.name === "select");
+  if (record.action !== "segment" || masks.length === 0 || !select) return null;
+  return { task: "select", kit: select.kit ?? null, title: select.title ?? select.name, values: { mask: masks }, from: ["mask"], line: COPY.result.finding.pickLine(masks.length) };
 }
 
 function segmentAnswer(record: RunRecordView): Answer {
@@ -56,15 +60,15 @@ function labelsAnswer(record: RunRecordView): Answer {
     const figures = [score !== null ? words.sure(score) : null, weak && one ? COPY.result.px(one.pixels) : typeof mask.share === "number" ? shareText(mask.share) : null, weak ? COPY.result.weak : null].filter(Boolean).join(" · ");
     return { mask: mask.id, number: index + 1, name: one?.name ?? mask.port, figures, ...(weak ? { weak } : {}) };
   });
-  const asked = classesAsked(record);
-  const unknownNames = new Set(labels.unknown.map((one) => one.name));
-  const foundNames = new Set(known.map((one) => one.name));
-  const notFound = asked.filter((name) => !foundNames.has(name) && !unknownNames.has(name));
+  // The record says what was asked: each class it knows, found or with no pixel, and each name
+  // it does not know (those its report left out counted); the call's own text is not read.
+  const notFound = labels.known.filter((one) => one.pixels === 0).map((one) => one.name);
+  const asked = labels.known.length + labels.unknown.length + labels.unknown_left_out;
   const missing: Missing[] = [...notFound.map((name) => ({ name, said: words.notFoundRow })), ...labels.unknown.map((one) => ({ name: one.name, said: one.closest.length > 0 ? `${words.notKnownRow} · ${one.closest.join(", ")}` : words.notKnownRow }))];
-  const parts = [words.labels(found.length, asked.length || found.length + missing.length)];
+  const parts = [words.labels(found.length, asked)];
   if (notFound.length > 0) parts.push(words.missing(notFound.join(", ")));
   if (labels.unknown.length > 0) parts.push(words.unknown(labels.unknown.map((one) => (one.closest.length > 0 ? words.closest(one.name, one.closest.join(", ")) : one.name)).join("; ") + (labels.unknown_left_out > 0 ? `, ${words.more(labels.unknown_left_out)}` : "")));
-  const facts: Fact[] = [{ label: COPY.result.facts.found, value: `${found.length} of ${asked.length || found.length + missing.length} classes` }];
+  const facts: Fact[] = [{ label: COPY.result.facts.found, value: `${found.length} of ${asked} classes` }];
   if (notFound.length > 0) facts.push({ label: COPY.result.facts.notFound, value: notFound.join(" · "), weak: true });
   if (labels.unknown.length > 0) facts.push({ label: COPY.result.facts.notKnown, value: labels.unknown.map((one) => one.name).join(" · "), weak: true });
   return {

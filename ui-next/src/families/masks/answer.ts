@@ -16,24 +16,34 @@ function share(value: number | null | undefined): string {
   return typeof value === "number" && Number.isFinite(value) ? shareText(value) : COPY.result.masks.unknownShare;
 }
 
-/** The setting of a shaping tool, in words, from its call. */
+/**
+ * The setting of a shaping tool, in words, from its call; said to be unknown when the record
+ * does not hold it, never read as 0. plug's share is its default when not given.
+ */
 function settingOf(record: RunRecordView): string {
   const masks = COPY.result.masks;
+  const given = (name: string) => numberArgument(record, name);
+  const px = (value: number | null) => (value === null ? masks.unknownSetting : masks.px(value));
   switch (record.action) {
-    case "grow":
-      return masks.growSetting(numberArgument(record, "px") ?? 0, numberArgument(record, "down_px") ?? 0);
+    case "grow": {
+      const all = given("px");
+      return all === null ? masks.unknownSetting : masks.growSetting(all, given("down_px") ?? 0);
+    }
     case "shrink":
-      return masks.px(numberArgument(record, "px") ?? 0);
+      return px(given("px"));
     case "close":
-      return masks.px(numberArgument(record, "radius_px") ?? 0);
+      return px(given("radius_px"));
     case "plug":
-      return `${Math.round((numberArgument(record, "max_share") ?? 0) * 100)}%`;
+      return `${Math.round((given("max_share") ?? PLUG_SHARE) * 100)}%`;
     case "feather":
-      return masks.px(numberArgument(record, "sigma_px") ?? 0);
+      return px(given("sigma_px"));
     default:
       return "";
   }
 }
+
+/** plug's share of the shape when the call does not give one (its descriptor's default). */
+const PLUG_SHARE = 0.1;
 
 export function masksAnswer(record: RunRecordView, family: "making" | "shaping"): Answer {
   const made = outputsOf(record, "mask")[0] ?? null;
@@ -80,7 +90,8 @@ export function masksAnswer(record: RunRecordView, family: "making" | "shaping")
       said = words.select(kept, found, after);
       facts.push({ label: COPY.result.facts.kept, value: `${kept} of ${found} found` });
     }
-    faint.push(...given.map((one) => one.id).filter((id) => id !== made?.id));
+    // What was found and not kept, drawn faint; nothing when every mask given was kept.
+    if (kept === null || found === null || kept < found) faint.push(...given.map((one) => one.id).filter((id) => id !== made?.id));
     key.push("kept", "found");
   } else if (tool === "tighten") {
     const drawn = measured(record, "stroke_area_px");
