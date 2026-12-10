@@ -5,7 +5,7 @@
 // on Linux alone).
 import type { Page } from "@playwright/test";
 import { expect, test, withHost } from "./fixtures";
-import { give, openForm } from "./form";
+import { give, openForm, runButton } from "./form";
 import { picture } from "./png";
 
 async function still(page: Page) {
@@ -55,6 +55,7 @@ test("picking inputs at 1440: a list and the library, a panorama asked about, a 
     await expect(page.locator(".sent-from")).toContainText("From Remove at a place · 25m ago");
     await expect(page.locator(".pick-from")).toHaveCount(3);
     await expect(page.locator(".task-canvas img")).toBeVisible();
+    await expect(runButton(page)).toBeEnabled();
     await expect.soft(page).toHaveScreenshot("inputs-sent-1440.png", await still(page));
   });
 });
