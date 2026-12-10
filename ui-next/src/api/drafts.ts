@@ -77,3 +77,9 @@ export function draftOf(store: Store | null, task: string): Draft | undefined {
 export function saveDraft(store: Store | null, draft: Draft): void {
   write(store, [draft, ...readDrafts(store).filter((kept) => kept.task !== draft.task)]);
 }
+
+/** Forgets the draft of a task: it was run, or the person started over (task B2a). */
+export function dropDraft(store: Store | null, task: string): void {
+  const kept = readDrafts(store);
+  if (kept.some((draft) => draft.task === task)) write(store, kept.filter((draft) => draft.task !== task));
+}

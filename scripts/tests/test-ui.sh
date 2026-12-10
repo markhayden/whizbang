@@ -14,6 +14,9 @@ source "$(dirname "$0")/lib.sh"
 scripts/ui.sh install ui >/dev/null
 scripts/ui.sh install next >/dev/null
 copy=$tmp/repo
+# The copy holds the two trees alone, no docs/: the unit tests that read the repository's
+# other files are told so, and skip.
+export WHIZBANG_UI_TREES_ALONE=1
 mkdir -p "$copy/scripts/e2e-retired" "$copy/crates/whizbang-serve/src/play"
 cp scripts/ui.sh scripts/tool-versions.txt scripts/thread-guard.sh "$copy/scripts/"
 cp scripts/e2e-retired/*.tsv "$copy/scripts/e2e-retired/"
