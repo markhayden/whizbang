@@ -1,0 +1,57 @@
+# What task B3 of plan mU retires: each old browser case or old unit group whose every
+# assertion is in a green case or test of the new tree. Fields, apart by tabs: the old file,
+# the old title (a case's, or a unit group's `describe`), the replacement's file and its
+# title. scripts/e2e.sh leaves these cases out of the old tree's run and scripts/ui.sh these
+# groups out of its unit tests; scripts/tests/test-e2e.sh holds every line to owners.tsv.
+# Cases that span two tasks name both replacements, one a line: readiness · a paid run
+# (B2a's bound before Run, B3's stale start and its end), inputs · box and stroke and
+# inputs · a picture picked in search (B2b's preparation halves; search's half is B6's),
+# and status · ProgressBar, SpendMeter, AllowanceBar, CostTable (B8's allowance row). Not
+# here: the workspace's group "the workspace", whose earlier-runs list no task of the plan
+# builds (b2b.tsv says why).
+# Where the new design differs, and the old assertion has no counterpart: a check that
+# passed is HELD and one unsure NOT SURE (the glossary's badge words), where the old tag
+# said PASS and UNSURE; the result is the view After, not the tab Result, and Stop says
+# Stop, not Stop run; a prompt that matched nothing is an ERROR callout whose facts say
+# "nothing found", not a tag ERROR · NOTHING FOUND; the top bar's meter says what is
+# counted of the allowance ("$0.04 of $10"), not "spent of"; a sent draft's first line
+# names the sending task and when (frame D6.2), not its kit and run id (Back to the run
+# opens that run), and a field it filled is tagged "from the run", not FROM RASCAL; Use it's
+# rows name a task by its title, not "Kit · Title" in a Send to menu; the task form lists no
+# earlier runs (frame 01), so a picture's run is found from its panel on Home, whose run
+# page shows its mask and its result; the run's bar says no title or figures of its own
+# (its head says the step), the run's spend is Spent and Up to over a meter "Spent of what
+# is held", and a free run shows no meter (Up to says free) where the old meter said 0 of 0;
+# a step's figures say its state first ("running · 6.2 s"), and the old figure of a step's
+# price beside its time is the answering backend's, or the cost lines on the right.
+ui/e2e/reconnect.spec.ts	a reloaded page shows the running run and follows it to its end	ui-next/e2e/reconnect.spec.ts	a reloaded page follows the running run
+ui/e2e/reconnect.spec.ts	a run started in a tab that is closed ends completed, and a new tab finds it in Continue and opens its result	ui-next/e2e/reconnect.spec.ts	a run from a closed tab ends completed and a new tab finds it in Continue
+ui/e2e/run.spec.ts	a rascal task runs from a picture and words to a result	ui-next/e2e/run.spec.ts	a rascal task from a picture and words to a result
+ui/e2e/run.spec.ts	a squint task runs from two pictures and a brief to a verdict	ui-next/e2e/run.spec.ts	a squint task from two pictures and a brief to a verdict
+ui/e2e/run.spec.ts	each of the five squint use cases runs from its form	ui-next/e2e/run.spec.ts	each of the five use cases runs from its form
+ui/e2e/run.spec.ts	a value the field does not take keeps Run off, and what runs is the value shown (finding O1-33)	ui-next/e2e/run.spec.ts	a value the field refuses keeps Run off and what runs is what is shown
+ui/e2e/run.spec.ts	progress shows each step as it starts and ends	ui-next/e2e/run.spec.ts	progress shows each step start and end
+ui/e2e/run.spec.ts	the running step list shows a step running and an attempt started before the run ends	ui-next/e2e/run.spec.ts	the running step list shows an attempt started
+ui/e2e/run.spec.ts	stop ends the run as cancelled and nothing is committed	ui-next/e2e/run.spec.ts	stop ends cancelled and commits nothing
+ui/e2e/run.spec.ts	a prompt that matches nothing says so plainly, shows the original, and the run keeps its outcome	ui-next/e2e/run.spec.ts	a prompt that matches nothing says so plainly
+ui/e2e/run.spec.ts	the top bar says what is spent of the allowance, and says it again once a paid run ends	ui-next/e2e/run.spec.ts	the top bar says spent of the allowance, again after a paid run
+ui/e2e/send.spec.ts	run again opens a draft whose changes do not touch the result it came from	ui-next/e2e/send.spec.ts	run again opens a draft that does not touch the result
+ui/e2e/send.spec.ts	send to squint opens check an edit with the source, the edit and the words tagged from rascal	ui-next/e2e/send.spec.ts	send to check opens it with the source, the edit and the words
+ui/e2e/send.spec.ts	back to the run returns to the sending result	ui-next/e2e/send.spec.ts	back to the run returns to the sender
+ui/e2e/send.spec.ts	a result's mask sent to another rascal task binds as its mask	ui-next/e2e/send.spec.ts	a result's mask sent to another rascal task binds as its mask with the sender's identity
+ui/e2e/send.spec.ts	a removal sent to check an edit carries the job the loop writes	ui-next/e2e/send.spec.ts	a removal sent to check carries the loop's job
+ui/e2e/readiness.spec.ts	a paid run shows each need's bound and the total before Run, and Run is refused once the preparation is stale	ui-next/e2e/readiness.spec.ts	a paid run shows each need's bound and the total before Run
+ui/e2e/readiness.spec.ts	a paid run shows each need's bound and the total before Run, and Run is refused once the preparation is stale	ui-next/e2e/run.spec.ts	a stale preparation's start is refused 409, prepared again, and the paid run then ends DONE
+ui/e2e/inputs.spec.ts	a box and a stroke drawn on the canvas become the location the task is given, and a click and a drag become segment's point and box	ui-next/e2e/inputs.spec.ts	box and stroke become the location the prepared call holds; click and drag become segment's query
+ui/e2e/inputs.spec.ts	a box and a stroke drawn on the canvas become the location the task is given, and a click and a drag become segment's point and box	ui-next/e2e/run.spec.ts	a drawn box and stroke run to a result whose location is the one drawn
+ui/e2e/inputs.spec.ts	a picture changed on disk after it was sent leaves the run's input and result as they were	ui-next/e2e/run.spec.ts	a picture changed on disk after sending leaves the run's input and result, after a reload too
+ui/e2e/inputs.spec.ts	a picture picked in search starts a task, whose mask port lists the store's masks after a reload, and a task shows its earlier runs with their mask and result	ui-next/e2e/search.spec.ts	a picture picked in search opens a task with it
+ui/e2e/inputs.spec.ts	a picture picked in search starts a task, whose mask port lists the store's masks after a reload, and a task shows its earlier runs with their mask and result	ui-next/e2e/inputs.spec.ts	a picture picked in search fills the task's field and its mask port lists the store
+ui/e2e/inputs.spec.ts	a picture picked in search starts a task, whose mask port lists the store's masks after a reload, and a task shows its earlier runs with their mask and result	ui-next/e2e/run.spec.ts	a picture picked in search runs, and the task then lists the run and its mask after a reload
+ui/src/form.test.ts	the step list	ui-next/src/pages/run/steps.test.ts	the step list
+ui/src/screens/run.test.tsx	a run	ui-next/src/pages/run/run.test.tsx	a run
+ui/src/components/status.test.tsx	StepList	ui-next/src/pages/run/run.test.tsx	the step list and the bars
+ui/src/components/status.test.tsx	ProgressBar, SpendMeter, AllowanceBar, CostTable	ui-next/src/pages/run/run.test.tsx	the step list and the bars
+ui/src/components/status.test.tsx	ProgressBar, SpendMeter, AllowanceBar, CostTable	ui-next/src/pages/run/run.test.tsx	a run
+ui/src/components/status.test.tsx	ProgressBar, SpendMeter, AllowanceBar, CostTable	ui-next/src/pages/run/run.test.tsx	how a run ended
+ui/src/components/status.test.tsx	ProgressBar, SpendMeter, AllowanceBar, CostTable	ui-next/src/pages/models/models.test.tsx	the allowance row

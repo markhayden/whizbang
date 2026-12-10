@@ -13,6 +13,7 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ApiError, artifactPath, IDENTITY, nameOf, overlayPath, type Client } from "../../api/client";
 import { dropMask, uploadAs, type Projection } from "../../api/data";
+import { afterChange, continuedOf } from "../../api/resume";
 import { draftOf, dropDraft, localStore, saveDraft, type Draft } from "../../api/drafts";
 import { fetchCard } from "../../api/library";
 import { callKey, createPreparer, type Preparer } from "../../api/preparer";
@@ -164,6 +165,7 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
   const latest = useRef<Record<string, number>>({});
   const sent = sentOf(carried);
   const kept = keptOf(carried);
+  const continued = continuedOf(carried);
   const jobOf = carried.jobOf ?? sent?.jobOf;
 
   const fields = shownFields(task, checking);
@@ -236,7 +238,11 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
   const touch = (name: string) => {
     const field = fieldsOf(task).find((one) => one.name === name);
     const input = field && (field.kind === "picture" || field.kind === "pictures" || field.kind === "artifact");
-    setCarried((now) => {
+    setCarried((before) => {
+      // A Continue draft (task B3): a change to a field a step before its start takes
+      // makes it an ordinary run of the whole recipe; any other change keeps it.
+      const continuing = continuedOf(before) !== undefined;
+      const now = afterChange(before, name);
       const next = { ...now };
       const was = sentOf(now);
       if (was?.fields.includes(name)) next.sent = { ...was, fields: was.fields.filter((one) => one !== name) };
@@ -244,7 +250,7 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
         delete next.jobOf;
         if (was) next.sent = { ...(next.sent as Sent), jobOf: undefined };
       }
-      if (input) {
+      if (input && !continuing) {
         const left = withoutFrom(keptOf(now));
         if (left) next.kept = left;
         else delete next.kept;
@@ -365,7 +371,7 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
     if (why !== null || over || starting || !forScreen?.handle) return;
     setStarting(true);
     setProblem(null);
-    client.start({ action: task.name, arguments: args, handle: forScreen.handle }).then(
+    client.start({ action: task.name, arguments: args, handle: forScreen.handle, ...(continued ? { continues: continued.continues } : {}) }).then(
       (started) => {
         dropDraft(store, task.name);
         go(hrefOf({ name: "run", id: started.run }));
@@ -692,7 +698,12 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
             </select>
           </div>
         ) : null}
-        {kept ? (
+        {continued ? (
+          <p class="task-form__kept" role="note">
+            {COPY.run.continues(continued.continues.run, continued.kept_steps.join(", "), continued.runs.join(", "))}
+            {continued.again.map((one) => ` ${COPY.run.runsAgain(one.step, one.why)}`).join("")}
+          </p>
+        ) : kept ? (
           <p class="task-form__kept" role="note">
             {COPY.inputs.kept(Object.keys(kept).join(", "))}
           </p>

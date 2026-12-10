@@ -1170,7 +1170,7 @@ so the run cases of the old tree retire here. Frames 02, 03, 03b, 04, 05a (Use i
    not touch the result; send to check with the source, edit and words; back to the run; a
    mask sent binds as the receiving task's mask with the sender's output identity.
 
-- [ ] Done when: `steps.test.ts` (step marks, attempt divider, gaps, failed step),
+- [x] Done when: `steps.test.ts` (step marks, attempt divider, gaps, failed step),
   `run.test.tsx` (steps, spend, stop; check tagged by verdict), `useit.test.ts` (suggested
   first), screenshots of 02, 03, 03b and 04 (Ubuntu, 1440), and the Chrome cases
   `run.spec.ts: a rascal task from a picture and words to a result`,

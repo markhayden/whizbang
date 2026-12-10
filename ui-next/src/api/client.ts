@@ -83,6 +83,8 @@ export interface RunStart {
   handle: string;
   /** A step of a guided chain replay (plan m7, task U2): the bundle and the step it makes again. */
   replay?: { bundle: string; step: number };
+  /** A run continued from the step it stopped, failed or was cancelled at (task B0c): the run and that step. */
+  continues?: { run: string; step: string };
 }
 
 /** What `POST /api/runs` answers: the run it started, or the one its request id started. */
