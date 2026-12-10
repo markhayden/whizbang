@@ -291,7 +291,11 @@ not at its place and names the file it is kept as: move that file back by hand. 
 that do not take the config's lock (an editor) are not kept out: an edit such a program writes through a file it opened before the
 save lands in the file moved aside, which is kept and named, and not in the new config; and
 a program that reads the config in the instant between the move and the new file finds no
-config and refuses, never allowing more. Beside the config is `<config>.lock`, the lock
+config and refuses, never allowing more. If a name the save writes beside the config is
+already another file's, nothing is saved, the config is as it was, and that file is left.
+If the machine stops in the instant after the config is moved aside and before it is kept
+under its `replaced-` name, the config is at `<config>.aside-<id>` beside it, where `<id>`
+is the review's: move it back by hand. Beside the config is `<config>.lock`, the lock
 whizbang takes; it may be left there.
 
 ## Where models are kept

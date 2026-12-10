@@ -13,7 +13,10 @@ release notes of each version say the same.
   in the words preparation uses, before any step runs and before anything is reserved or
   charged. Before, such a run was admitted, could run and pay for its earlier steps, and
   was refused only when a later step tried to send. Each send is still checked as it
-  leaves.
+  leaves. Admission checks every class a backend states, so an approval that served
+  before may now need more: `evidence` for a judge (a service judge always states it) or
+  `source_images` for a segmenter. A call refused there leaves no run record, so
+  `runs list` does not show it.
 - **That refusal now reads as plain words.** Preparation (the playground's readiness)
   and admission say "https://fill.example.org isn't approved to receive your pictures
   and pictures whizbang made" where they said "Recipient(https://fill.example.org) is
@@ -24,7 +27,6 @@ release notes of each version say the same.
 - `store import --projection equirectangular` (or a file that declares itself
   equirectangular) now refuses a picture that isn't 2:1, naming its size; panoramas
   already stored still read.
-
 - **Structured tool results on MCP and the engine API** (ADR 0054; plan mU, task B5a).
   Under MCP's revision 2025-06-18, `tools/list` gives each tool an `outputSchema`, and a
   result about a run that ended carries `structuredContent`, the run's `result/1`: its

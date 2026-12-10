@@ -187,14 +187,6 @@ pub fn mask(store: &Store, bytes: &[u8], onto: &str, name: &str) -> Result<Json,
         .parse::<Digest>()
         .map_err(|_| Refused::new(400, "onto is a picture's identity"))?;
     let no_picture = || Refused::new(404, "the store holds no picture of that identity");
-    let image = match read_any(store, onto) {
-        Ok(Artifact::Image(image)) => image,
-        Ok(_) => return Err(no_picture()),
-        Err(refused) if refused.status == 404 => return Err(no_picture()),
-        Err(refused) => return Err(refused),
-    };
-    let space = image.binding().source_space();
-    let (width, height) = (space.width(), space.height());
     // The size its header states, against the picture's, before a pixel is decoded.
     let Some((sent_width, sent_height)) = whizbang_serve::play::guard::dimensions(bytes) else {
         return Err(Refused::new(
@@ -202,7 +194,7 @@ pub fn mask(store: &Store, bytes: &[u8], onto: &str, name: &str) -> Result<Json,
             "the body is not a picture this build reads",
         ));
     };
-    let other_size = |(w, h): (u32, u32)| {
+    let other_size = |(w, h): (u32, u32), (width, height): (u32, u32)| {
         Refused::new(
             422,
             &format!(
@@ -211,8 +203,23 @@ pub fn mask(store: &Store, bytes: &[u8], onto: &str, name: &str) -> Result<Json,
             ),
         )
     };
+    // A picture the playground kept has its size kept beside it, in a small file: a drop
+    // of another size is refused from that, before the stored picture is read whole.
+    if let Some(kept) = named_size(store, &digest)
+        && (sent_width, sent_height) != kept
+    {
+        return Err(other_size((sent_width, sent_height), kept));
+    }
+    let image = match read_any(store, onto) {
+        Ok(Artifact::Image(image)) => image,
+        Ok(_) => return Err(no_picture()),
+        Err(refused) if refused.status == 404 => return Err(no_picture()),
+        Err(refused) => return Err(refused),
+    };
+    let space = image.binding().source_space();
+    let (width, height) = (space.width(), space.height());
     if (sent_width, sent_height) != (width, height) {
-        return Err(other_size((sent_width, sent_height)));
+        return Err(other_size((sent_width, sent_height), (width, height)));
     }
     let limits = DecodeLimits {
         max_pixels: u64::from(width) * u64::from(height),
@@ -222,7 +229,7 @@ pub fn mask(store: &Store, bytes: &[u8], onto: &str, name: &str) -> Result<Json,
         .map_err(|_| Refused::new(400, "the body is not a picture this build reads"))?;
     let decoded = (identified.pixels.width(), identified.pixels.height());
     if decoded != (width, height) {
-        return Err(other_size(decoded));
+        return Err(other_size(decoded, (width, height)));
     }
     let file = Digest::of_bytes(bytes);
     let mask = import::mask_of(&identified.pixels, (width, height), &image, digest, file)
@@ -240,6 +247,17 @@ pub fn mask(store: &Store, bytes: &[u8], onto: &str, name: &str) -> Result<Json,
         .map_err(|_| Refused::new(500, "the store could not keep the mask"))?;
     Ok(json!({"id": named.id, "type": "mask", "onto": named.onto,
               "name": escaped(&named.name), "width": width, "height": height}))
+}
+
+/// The width and height kept beside the picture of this identity, when the playground
+/// kept it ([`Named`]); nothing for a picture it did not, or a name it cannot read.
+fn named_size(store: &Store, picture: &Digest) -> Option<(u32, u32)> {
+    let generation = store.snapshot().ok()?;
+    let entry = generation
+        .entries()
+        .get(&format!("{PICTURES}{}", picture.hex()))?;
+    let named: Named = serde_json::from_slice(&store.read(entry).ok()?).ok()?;
+    (named.id == picture.to_string()).then_some((named.width, named.height))
 }
 
 /// The pictures the playground kept, newest first: at most `limit`, after the picture

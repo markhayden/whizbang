@@ -238,6 +238,33 @@ describe("where pictures go on models", () => {
     view.unmount();
   });
 
+  it("leaves a newer dialog open when a stale refusal of an earlier review comes late", async () => {
+    let refuse: (error: unknown) => void = () => undefined;
+    const { client, request } = hosted({
+      "POST /api/egress/review": (body) =>
+        (body as { recipient: string }).recipient === "1@r1"
+          ? new Promise((_, reject) => {
+              refuse = reject;
+            })
+          : Promise.resolve(reviewed("0@r1")),
+    });
+    const view = render(<Models client={client} />);
+    await settle();
+    click(view.get("[aria-label='Approve… remote-fill.example.org']"));
+    await settle();
+    // Not now while the first review is asked; then another recipient's review is opened.
+    click(view.all<HTMLButtonElement>(".approve__buttons button").find((button) => button.textContent === "Not now")!);
+    click(view.get("[aria-label='Revoke fill']"));
+    await settle();
+    expect(view.get(".approve__title").textContent).toBe("Stop sending to fill?");
+    refuse(new ApiError(409, "the config changed since it was reviewed, and nothing was saved; review again"));
+    await settle();
+    expect(view.get(".approve__title").textContent).toBe("Stop sending to fill?");
+    expect(view.all(".models-page__problem")).toHaveLength(0);
+    expect(calls(request, "/api/egress/review")).toEqual([{ recipient: "1@r1" }, { recipient: "0@r1" }]);
+    view.unmount();
+  });
+
   it("reads the list defensively, and a backend's approval only from what the list says it sends", () => {
     const listed = listedOf({ recipients: [FILL, REMOTE, { key: 3 }, { key: "9@r1", approved: ["everything", "prompts"], senders: [{ capability: "x" }] }], runs_going: [{ run: 1 }, { run: "r-1" }] });
     expect(listed.recipients.map((row) => row.key)).toEqual(["0@r1", "1@r1", "9@r1"]);
@@ -255,6 +282,10 @@ describe("where pictures go on models", () => {
     expect(approvalOf(listed, true, "fill", "cloud-fill")).toBe("unknown");
     expect(approvalOf(listed, false, "judge", "nowhere")).toBe("unknown");
     expect(approvalOf(listedOf({ recipients: [{ ...FILL, senders: [{ capability: "fill", backend: "cloud-fill", sends: null }] }] }), false, "fill", "cloud-fill")).toBe("unknown");
+    // A backend that sends no class: admission still needs its recipient approved for something.
+    const empty = (approved: string[]) => listedOf({ recipients: [{ ...REMOTE, approved, senders: [{ capability: "fill", backend: "remote-fill", sends: [] }] }] });
+    expect(approvalOf(empty([]), false, "fill", "remote-fill")).toBe("none");
+    expect(approvalOf(empty(["prompts"]), false, "fill", "remote-fill")).toBe("all");
   });
 });
 

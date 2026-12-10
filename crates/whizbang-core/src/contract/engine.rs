@@ -2723,8 +2723,10 @@ impl Engine {
                 inside.asked.clear();
                 inside.timed.clear();
                 inside.verdict = None;
-                // What was noted of the run is left out with the requests it is about.
-                noted = Facts::none();
+                // What was noted of the run is left out with the requests it is about;
+                // the run it continues, where its job came from and what it holds
+                // outside runs are kept.
+                noted = noted.without_what_was_noted();
                 record = record_of(&outcome, &inside, &noted);
             }
             // The reservation of a run nothing called is closed in the same publication:

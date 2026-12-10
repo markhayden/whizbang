@@ -942,10 +942,6 @@ impl Action for RecipeAction {
         }
         let limits = DecodeLimits::default();
         if last + 1 < self.recipe.steps.len() {
-            // Stopped where it was asked to: a continuation runs from the next step to
-            // the last.
-            let to_the_end = self.recipe.steps.len() - 1;
-            self.keep_crossing(context, (last + 1, first, to_the_end), &made);
             let step = &self.recipe.steps[last];
             context
                 .events()
@@ -964,6 +960,12 @@ impl Action for RecipeAction {
                     produced = produced.with(&at, read);
                 }
             }
+            // Stopped where it was asked to: a continuation runs from the next step to
+            // the last. What crosses into it is held only once the step's outputs were
+            // read: a run that fails reading them is not continued, and holds nothing
+            // for a continuation until it is deleted.
+            let to_the_end = self.recipe.steps.len() - 1;
+            self.keep_crossing(context, (last + 1, first, to_the_end), &made);
             return Ok(produced);
         }
         let mut produced = Produced::nothing();

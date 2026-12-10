@@ -156,6 +156,9 @@ export function approvalOf(listed: Listed | null, unread: boolean, capability: s
   const row = rowOfBackend(listed, capability, backend);
   const sends = row?.senders.find((sender) => sender.capability === capability && sender.backend === backend)?.sends;
   if (!row || !sends) return "unknown";
+  // Admission lets a backend that sends no class reach a recipient approved for something
+  // (`may_receive` needs a non-empty approval), so an empty send set is `all` only then.
+  if (sends.length === 0) return row.approved.length > 0 ? "all" : "none";
   const approved = sends.filter((one) => row.approved.includes(one));
   if (approved.length === sends.length) return "all";
   return approved.length === 0 ? "none" : "part";

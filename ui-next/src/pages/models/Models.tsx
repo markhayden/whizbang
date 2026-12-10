@@ -63,6 +63,8 @@ export function Models({ client, focus }: ModelsProps) {
   const [refused, setRefused] = useState<{ model: string; said: string } | null>(null);
   const [dialog, setDialog] = useState<Asked | null>(null);
   const [changing, setChanging] = useState(false);
+  /** Which review the open dialog is of: a late answer to an earlier one acts on nothing. */
+  const reviewing = useRef(0);
   const focused = useRef<string | null>(null);
 
   // The models, asked again every 250 ms while an install goes (an install has no events).
@@ -147,11 +149,14 @@ export function Models({ client, focus }: ModelsProps) {
       setSaid(null);
       setPickAgain(null);
       setDialog({ change, key: row.key, row, review: null, busy: true });
+      const mine = ++reviewing.current;
       reviewEgress(client, row.key).then(
         (answer) => setDialog((open) => (open && open.key === row.key ? { ...open, review: answer, busy: false } : open)),
         (error: unknown) => {
-          if (stale(error)) choose(error);
-          else setDialog((open) => (open && open.key === row.key ? { ...open, problem: sentence(error), busy: false } : open));
+          if (stale(error)) {
+            // A refusal of an earlier review, come late, leaves a newer dialog open.
+            if (reviewing.current === mine) choose(error);
+          } else setDialog((open) => (open && open.key === row.key ? { ...open, problem: sentence(error), busy: false } : open));
         },
       );
     },
@@ -167,13 +172,16 @@ export function Models({ client, focus }: ModelsProps) {
     const open = dialog;
     if (!open?.review || open.busy || open.problem) return;
     setDialog({ ...open, busy: true });
+    const mine = reviewing.current;
     confirmEgress(client, open.change, open.review.id).then(
       (saved) => {
-        setDialog(null);
+        if (reviewing.current === mine) setDialog(null);
         setSaid(saved.said);
         again();
       },
       (error: unknown) => {
+        // An answer that comes after another review was opened leaves that dialog alone.
+        if (reviewing.current !== mine) return;
         if (stale(error)) choose(error);
         // The review served once: the host's words stay on the dialog, which offers only Not now.
         else setDialog((now) => (now ? { ...now, busy: false, problem: sentence(error) } : now));

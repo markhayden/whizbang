@@ -220,6 +220,10 @@ outputs of the step `until` named were held outside runs, as the recipe's own.
   deleted. What it was given in place of the steps before its start it holds already, as
   it holds every input it takes. Nothing else of its steps is held: an output only an
   earlier step took stays the run's alone. A run that completed whole keeps nothing more.
+  A run stopped by `until` asks only once it has read back the outputs of the step
+  `until` named: one that cannot read them ends as an error of the type `output` and
+  holds nothing for a continuation
+  (`runner::a_run_until_a_step_whose_outputs_cannot_be_read_holds_nothing_for_a_continuation`).
 - **A continuation of a continuation.** The run it continues was given, at its
   `from_<step>_<port>`, what crossed into it; its `Started.given` (`run/6`) says so, and the
   door binds those identities again (`play_resume`). Provenance names the immediate

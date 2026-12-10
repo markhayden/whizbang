@@ -417,6 +417,45 @@ fn a_run_until_a_step_hands_back_its_outputs_which_a_later_call_takes_until_the_
     assert!(world.store.snapshot().unwrap().runs().is_empty());
 }
 
+/// A run until a step that cannot read that step's outputs back ends as an error, and
+/// holds nothing outside runs for a continuation: the hold of what crosses is noted only
+/// once the read succeeded (the review of plan mU, task B0c).
+#[test]
+fn a_run_until_a_step_whose_outputs_cannot_be_read_holds_nothing_for_a_continuation() {
+    let world = World::new("recipe-until-unread");
+    let seed = world.put(rect_mask(on("photo")));
+    // Once the step's end is durable, and before the recipe reads it back, the file of
+    // each output a run holds goes from the store.
+    let (store, objects) = (world.store.clone(), world.root().join("objects"));
+    let hook: whizbang_core::contract::PanicHook = Arc::new(move |action, at| {
+        if action != "mark" || at != whizbang_core::contract::PanicAt::Durable {
+            return;
+        }
+        let generation = store.snapshot().unwrap();
+        for run in generation.runs().values() {
+            for entry in run.entries().values() {
+                if entry.kind == whizbang_core::store::Kind::Output {
+                    let _ = std::fs::remove_file(objects.join(entry.digest.hex()));
+                }
+            }
+        }
+    });
+    let outside = || -> Vec<String> {
+        let generation = world.store.snapshot().unwrap();
+        generation.entries().keys().cloned().collect()
+    };
+    let before = outside();
+    let executor =
+        engine(&world, &recipe(TWO_MARKS, "second.mask"), Vec::new()).with_panic_at(hook);
+    let until = executor
+        .submit(&call(seed).argument("until", Value::text("first")))
+        .unwrap();
+    assert_eq!(until.outcome().name(), "error", "{:?}", until.outcome());
+    // Outside runs: the seed's names alone, as before. The mask `first` made, which
+    // crosses into `second`, is not held for a continuation.
+    assert_eq!(outside(), before);
+}
+
 fn recipe_text() -> String {
     recipe(TWO_MARKS, "second.mask")
 }
