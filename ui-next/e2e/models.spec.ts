@@ -102,11 +102,11 @@ test("no key is shown for a backend without one and no key is ever in the page",
 
 test("a reset needs the amount and the word reset, and the allowance is then what is spent since it", async ({ page, pageDir }) => {
   await withHost(pageDir, [], async (host) => {
-    // The run dock's "Change the allowance" lands on the allowance with its dialog open.
-    await openModels(page, host, "#/models?allowance");
+    await openModels(page, host);
     const allowance = page.locator(".allowance-row");
     await expect(allowance).toContainText("left of $10.00");
     await expect(allowance.locator(".allowance-row__cap")).toContainText("Per run");
+    await allowance.getByRole("button", { name: "Change the allowance" }).click();
     const dialog = page.getByRole("dialog", { name: "Change the allowance" });
     await expect(dialog).toContainText("This starts a new count");
     await expect(page.getByLabel("New allowance, in US dollars")).toBeFocused();

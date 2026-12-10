@@ -2,10 +2,10 @@
 // owner decision O1-92; the host's routes of task B0b). Each case runs a host of its own,
 // whose config is a temporary file beside its store: nothing here reads or writes a real
 // config, and nothing leaves the machine.
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, test, withHost, type Host } from "./fixtures";
 import { give, openForm, runButton } from "./form";
-import { call, openModels, recipient, script } from "./models";
+import { call, openModels, recipient, row, script } from "./models";
 import { picture } from "./png";
 
 interface Listed {
@@ -35,7 +35,8 @@ test("approve makes the choice ready and revoke makes it not ready again", async
     const dialog = page.getByRole("dialog", { name: "Send pictures to remote-fill.example.org?" });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText("https://remote-fill.example.org");
-    await expect(dialog.getByRole("button", { name: "Approve remote-fill.example.org" })).toBeFocused();
+    // It opens on Not now, so a stray Enter approves nothing.
+    await expect(dialog.getByRole("button", { name: "Not now" })).toBeFocused();
     await dialog.getByRole("button", { name: "Approve remote-fill.example.org" }).click();
     await expect(page.locator(".models-page__said")).toContainText("Runs started from now on use it");
     await expect(recipient(page, REMOTE)).toContainText("APPROVED");
@@ -60,9 +61,24 @@ test("approve makes the choice ready and revoke makes it not ready again", async
   });
 });
 
+/** The judge choices of the check form, as the form says each is ready; the second time, its draft holds the picture. */
+async function judges(page: Page, host: Host, seed?: number) {
+  await openForm(page, host, "#/k/squint/reality-checks");
+  if (seed !== undefined) await give(page, "candidate", "accounts.png", seed);
+  await page.locator("#field-judge").click();
+  return page.getByRole("radiogroup", { name: "Judge" });
+}
+
 test("two accounts that show alike are approved apart", async ({ page, request, pageDir }) => {
   await withHost(pageDir, ["--two-accounts"], async (host) => {
-    await openModels(page, host);
+    // Models and the form say the same of each: alpha-2 is approved for your words alone, and
+    // its judge sends pictures too, so it is not ready on the form and not in the pass colour here.
+    let choices = await judges(page, host, 63);
+    await expect(choices.locator("label", { hasText: "alpha-1" })).toContainText("NOT APPROVED");
+    await expect(choices.locator("label", { hasText: "alpha-2" })).toContainText("NOT APPROVED");
+    await page.goto(`${host.address}#/models`);
+    await expect(row(page, "alpha-1")).toContainText("NOT APPROVED");
+    await expect(row(page, "alpha-2")).toContainText("APPROVED IN PART");
     const one = recipient(page, "alpha-1");
     const two = recipient(page, "alpha-2");
     // Shown alike, as the engine prints them; the whole account is never in the page.
@@ -74,6 +90,8 @@ test("two accounts that show alike are approved apart", async ({ page, request, 
     await expect(dialog.locator(".approve__fact", { hasText: /^Account/ })).toHaveText("Accountacct...");
     await dialog.getByRole("button", { name: "Approve alpha-1" }).click();
     await expect(one.getByRole("button", { name: "Revoke alpha-1" })).toBeVisible();
+    await expect(row(page, "alpha-1")).toContainText("READY");
+    await expect(row(page, "alpha-2")).toContainText("APPROVED IN PART");
     expect(await page.content()).not.toContain("acct-alpha");
     let list = await listed(request, host);
     expect(approvedOf(list, "alpha-1")?.length).toBeGreaterThan(0);
@@ -86,6 +104,10 @@ test("two accounts that show alike are approved apart", async ({ page, request, 
     expect(approvedOf(list, "alpha-2")).toEqual([]);
     expect(approvedOf(list, "alpha-1")?.length).toBeGreaterThan(0);
     await expect(one.getByRole("button", { name: "Revoke alpha-1" })).toBeVisible();
+    await expect(row(page, "alpha-2")).toContainText("NOT APPROVED");
+    choices = await judges(page, host);
+    await expect(choices.locator("label", { hasText: "alpha-1" })).toContainText("READY");
+    await expect(choices.locator("label", { hasText: "alpha-2" })).toContainText("NOT APPROVED");
   });
 });
 
@@ -108,10 +130,14 @@ test("a config changed while the dialog is open asks for a fresh review", async 
     // Another program saves the config while the dialog is open.
     await script(request, host, "touch-config");
     await dialog.getByRole("button", { name: "Approve remote-fill.example.org" }).click();
-    await expect(dialog.getByRole("alert")).toHaveText("the config changed since it was reviewed, and nothing was saved; review again");
+    // Refused: the dialog shuts, the list is read again, and the recipient is picked again.
+    await expect(dialog).toHaveCount(0);
+    const said = page.locator(".models-page__problem[role=alert]");
+    await expect(said).toHaveText("the config changed since it was reviewed, and nothing was saved; review again The config changed since you opened this, so nothing was saved: pick the recipient again.");
+    await expect(said).toBeFocused();
     expect(approvedOf(await listed(request, host), REMOTE)).toEqual([]);
-    await dialog.getByRole("button", { name: "Review again" }).click();
-    await expect(dialog.getByRole("alert")).toHaveCount(0);
+    await recipient(page, REMOTE).getByRole("button", { name: "Approve…" }).click();
+    await expect(said).toHaveCount(0);
     await dialog.getByRole("button", { name: "Approve remote-fill.example.org" }).click();
     await expect(recipient(page, REMOTE)).toContainText("APPROVED");
     expect(approvedOf(await listed(request, host), REMOTE)).toEqual(["source_images", "derived_images", "prompts"]);

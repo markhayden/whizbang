@@ -28,7 +28,7 @@ test("Models, where pictures go, approving a recipient and changing the allowanc
     await page.setViewportSize({ width: 1440, height: 900 });
     await recipient(page, "https://remote-fill.example.org").getByRole("button", { name: "Approve…" }).click();
     const dialog = page.getByRole("dialog", { name: "Send pictures to remote-fill.example.org?" });
-    await expect(dialog.getByRole("button", { name: "Approve remote-fill.example.org" })).toBeFocused();
+    await expect(dialog.getByRole("button", { name: "Not now" })).toBeFocused();
     await expect.soft(page).toHaveScreenshot("approve-1440.png", await still(page));
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Change the allowance" }).click();
