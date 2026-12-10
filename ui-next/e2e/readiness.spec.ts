@@ -31,7 +31,7 @@ test("each choice says ready, no key, get with its size or not approved; a not-r
   await filler.locator("label", { hasText: "remote-fill" }).click();
   await expect(run).toBeDisabled();
   await expect(page.locator(".run-dock__said")).toContainText("fill");
-  await expect(page.getByRole("link", { name: "Approve…" })).toHaveAttribute("href", "#/models");
+  await expect(page.getByRole("link", { name: "Approve…" })).toHaveAttribute("href", "#/models?approve=fill.remote-fill");
   // A judge whose key is not set: NO KEY, and Run says so once it is picked.
   await page.goto(`${host.address}#/k/squint/reality-checks`);
   await give(page, "candidate", "judged.png", 92);
