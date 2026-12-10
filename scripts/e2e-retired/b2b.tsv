@@ -15,9 +15,15 @@
 # page at a time, a later page dropped once they are read again, and the last run's Mask and
 # Result views) are of a runs list frame 01 no longer has and no task of the plan builds:
 # it stays in the old tree's run until the plan gives those three an owner. Where the new
-# design differs: Run keeps its key in view while it is off (frame 01), and ⌘↵ then sends
-# nothing (task.test.tsx); a picture field is never disabled, since a started run opens
-# its own page; Change replaces Clear.
+# design differs, and the old assertion has no counterpart: Run keeps its key in view while
+# it is off (frame 01), and ⌘↵ then sends nothing (task.test.tsx); the board's Button has
+# the kinds main, second, band and square, not primary, secondary, quiet and danger, and
+# no busy state of its own, the run dock being busy (aria-busy) while its plan is made
+# ("the run button"); a text field has no placeholder, no error of its own (a field's
+# error is a number field's, said in place of its help with aria-invalid: "the form's
+# controls"), no "· optional" mark (Keep out says it of its row) and is never disabled; a
+# picture field is never disabled either, since a started run opens its own page; Change
+# replaces Clear.
 ui/e2e/inputs.spec.ts	a variadic port takes, orders and removes pictures within its count	ui-next/e2e/inputs.spec.ts	a list port takes, orders and removes within its count
 ui/e2e/inputs.spec.ts	an artifact port binds a picture from the library and from a drop	ui-next/e2e/inputs.spec.ts	an artifact port binds from the library and from a drop, each type read from the host
 ui/e2e/security.spec.ts	an upload of a picture over the pixel limit is refused, naming the limit	ui-next/e2e/security-upload.spec.ts	an upload over the pixel limit is refused naming the limit

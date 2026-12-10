@@ -278,8 +278,17 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
     setPictures((current) => ({ ...current, [picture.id]: picture }));
     touched.current = true;
     touch(field.name);
-    setValues((current) => (field.kind === "pictures" ? { ...current, [field.name]: [...idsOf(current[field.name]), picture.id] } : { ...current, [field.name]: picture.id }));
+    setValues((current) => {
+      if (field.kind !== "pictures") return { ...current, [field.name]: picture.id };
+      // A list is held to its most however many gives are in flight: one past it is dropped.
+      const ids = idsOf(current[field.name]);
+      const most = field.count?.max ?? null;
+      return most !== null && ids.length >= most ? current : { ...current, [field.name]: [...ids, picture.id] };
+    });
   };
+
+  /** How many pictures each list has on their way, so a second give does not pass its most. */
+  const inFlight = useRef<Record<string, number>>({});
 
   const refuse = (field: string, said: string | null) =>
     setRefusals((current) => {
@@ -313,7 +322,15 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
    * the host decides as the command line does. A list takes them in the order given, however
    * their uploads come back.
    */
-  const upload = (field: TaskField, files: File[]) => {
+  const upload = (field: TaskField, given: File[]) => {
+    // One picture alone takes one file; a list, what its most leaves once the pictures it
+    // holds and those on their way are counted.
+    const most = field.kind === "pictures" ? (field.count?.max ?? null) : null;
+    const room = field.kind !== "pictures" ? 1 : most === null ? given.length : Math.max(0, most - idsOf(values[field.name]).length - (inFlight.current[field.name] ?? 0));
+    const files = given.slice(0, room);
+    if (files.length === 0) return;
+    inFlight.current[field.name] = (inFlight.current[field.name] ?? 0) + files.length;
+    const landed = (count: number) => (inFlight.current[field.name] = Math.max(0, (inFlight.current[field.name] ?? 0) - count));
     setUploading((n) => n + 1);
     void Promise.all(files.map((file) => sizeOfFile(file).then((size) => ({ file, size })))).then((sized) => {
       setUploading((n) => n - 1);
@@ -323,7 +340,9 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
         else return true;
         return false;
       });
+      landed(files.length - plain.length);
       void Promise.all(plain.map(({ file }) => send(field, file))).then((pictures) => {
+        landed(plain.length);
         for (const picture of pictures) if (picture) givePicture(field, picture);
       });
     });
@@ -413,6 +432,7 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
 
   // carry's corner: read from the run of view that cut the crop from the picture, else asked
   // of the person, who drags the crop's outline into place; asked again when either changes.
+  const dragged = useRef(false);
   const cropId = crop ? idsOf(values[crop.crop])[0] : undefined;
   const imageId = crop ? idsOf(values[crop.image])[0] : undefined;
   const imageSize = imageId ? pictures[imageId] : undefined;
@@ -423,10 +443,12 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
       return;
     }
     let gone = false;
+    dragged.current = false;
     setCorner("ask");
     cornerOfRun(client, cropId, imageId, { width: imageSize.width, height: imageSize.height }).then(
       (found) => {
-        if (gone || !found) return;
+        // A corner dragged while the read was out wins: the read is dropped.
+        if (gone || !found || dragged.current) return;
         setCorner("read");
         setValues((current) => ({ ...current, [crop.left]: found.left, [crop.top]: found.top }));
       },
@@ -808,6 +830,7 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
             onPlace: (left, top) => {
               const at = placedAt(left, top, { width: cropPicture.width!, height: cropPicture.height! }, { width: picture.width!, height: picture.height! });
               touched.current = true;
+              dragged.current = true;
               setCorner("dragged");
               setValues((current) => ({ ...current, [crop.left]: at.left, [crop.top]: at.top }));
             },
@@ -902,6 +925,7 @@ export function TaskCanvas({ client, id, picture, onFiles, draw, crop, library, 
     image.onload = () => setNatural({ width: image.naturalWidth, height: image.naturalHeight });
     image.src = src;
   }, [src, picture?.width, picture?.height]);
+  const size = useMemo(() => (picture?.width && picture.height ? COPY.form.picture.size(picture.width, picture.height) : null), [picture]);
   if (library) {
     return (
       <div class="task-canvas task-canvas--library">
@@ -917,7 +941,6 @@ export function TaskCanvas({ client, id, picture, onFiles, draw, crop, library, 
       </div>
     );
   }
-  const size = useMemo(() => (picture?.width && picture.height ? COPY.form.picture.size(picture.width, picture.height) : null), [picture]);
   if (!id) {
     return (
       <div

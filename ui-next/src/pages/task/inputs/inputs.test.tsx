@@ -256,6 +256,9 @@ describe("the form's controls", () => {
     click(view.get("#field-judge"));
     expectShownAsText(view);
     expect(view.all(".task-choices__row .task-choice__mark").map((one) => one.textContent)).toEqual(["READY", "NO KEY", "GET · 3.4 GB"]);
+    // Each readiness in its tone: ready pass, no key lacquer, not installed volt.
+    expect(view.all(".task-choices__row .task-choice__mark").map((one) => one.className.replace("task-choice__mark ", ""))).toEqual(["task-mark--pass", "task-mark--lacquer", "task-mark--volt"]);
+    expect([readinessMark("ready").tone, readinessMark("no_key").tone, readinessMark("not_installed", 1).tone]).toEqual(["pass", "lacquer", "volt"]);
     expect(view.all(".task-choices__row--on")).toHaveLength(1);
     expect(view.all(".task-choices__row")[1]!.getAttribute("title")).toBe("the env file names no key");
     const radio = view.all<HTMLInputElement>("input[type=radio]")[1]!;
@@ -366,6 +369,43 @@ describe("picking inputs on the task form", () => {
     await settle();
     await choose(view, "image", [pngOf(640, 480, "porch.png")]);
     expect(fake.upload).toHaveBeenLastCalledWith("/api/pictures?name=porch.png", expect.any(File));
+  });
+
+  it("takes one file of two dropped on a picture field, and holds a list to its most however many gives are on their way", async () => {
+    const fake = fakeClient();
+    let made = 0;
+    const answers: Array<() => void> = [];
+    fake.upload.mockImplementation(() => {
+      const id = idOf((10 + (made += 1)).toString(16).padStart(2, "0"));
+      return new Promise((resolve) => answers.push(() => resolve({ id, name: `${id.slice(-4)}.png`, width: 64, height: 64 })));
+    });
+    const view = form(fake, "protect");
+    await settle();
+    const drop = new Event("drop", { bubbles: true }) as Event & { dataTransfer: unknown };
+    drop.dataTransfer = { files: [pngOf(64, 48, "one.png"), pngOf(64, 48, "two.png")] };
+    act(() => {
+      view.get(".task-field[data-field=image] .pick-drop").dispatchEvent(drop);
+    });
+    await settle();
+    expect(fake.upload).toHaveBeenCalledTimes(1);
+    expect(fake.upload).toHaveBeenLastCalledWith("/api/pictures?name=one.png", expect.any(File));
+    await act(async () => answers.shift()!());
+    await settle();
+    expect(view.all(".task-field[data-field=image] .task-picture__set")).toHaveLength(1);
+    view.unmount();
+    // A list of at most 3: three given, and two more given before the three come back.
+    const list = form(fake, "reference-consistency", "squint");
+    await settle();
+    await choose(list, "references", [pngOf(64, 48, "a.png"), pngOf(64, 48, "b.png"), pngOf(64, 48, "c.png")]);
+    expect(list.all("input[type=file]#field-references")).toHaveLength(1);
+    await choose(list, "references", [pngOf(64, 48, "d.png"), pngOf(64, 48, "e.png")]);
+    expect(fake.upload).toHaveBeenCalledTimes(4);
+    await act(async () => {
+      for (const one of answers.splice(0)) one();
+    });
+    await settle();
+    expect(list.all(".pick-list__row")).toHaveLength(3);
+    expect(list.text()).toContain("3 of 2 to 3");
   });
 
   it("lists Home's library in a picture field over the canvas, a page at a time, names where a picture is given already, and fills the field", async () => {

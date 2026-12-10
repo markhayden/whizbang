@@ -98,4 +98,17 @@ describe("carry's crop", () => {
     expect(canvas.get().crop).toBeUndefined();
     expect(again.text()).toContain("Give the crop and the picture it was cut from.");
   });
+
+  it("keeps a corner dragged while the run of view is read, and drops the read", async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    const fake = fakeClient([["/api/runs?output=image&action=view", () => new Promise((resolve) => (answer = resolve))], VIEWED[1]!]);
+    const view = form(fake, { mask: [MASK], crop: CROP, image: IMAGE });
+    await settle(5);
+    canvas.get().crop!.onPlace(20, 30);
+    await settle();
+    answer(VIEWED[0]![1](""));
+    await settle(5);
+    expect(lastPrepared(fake)).toEqual({ mask: [MASK], crop: CROP, image: IMAGE, left: 20, top: 30 });
+    expect(view.text()).toContain("From 20, 30: drag the outline on the picture to move it.");
+  });
 });
