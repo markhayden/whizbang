@@ -1179,7 +1179,11 @@ refuses, fails or stops at a barrier when a test says so.
 
 **The gate.** A request to a backend that names a recipient goes on only when the
 policy approves that recipient for the classes the request is said to hold
-(`DispatchPolicy::why_not`, the question the checked sender asks). One it refuses
+(`DispatchPolicy::why_not`, the question the checked sender asks). Since plan mU's
+task B0g admission asks it first, for the classes the backend states it sends
+(`PreparedCall::approved_by`, as preparation asks): a call it refuses makes no run, so
+the gate's place refuses only what admission could not know of, a request known to
+hold a class its backend did not state. One it refuses
 reaches neither the meter's place nor its backend, so the backend's own count of
 requests is none and nothing is handed to any sender; the refusal is among the run's
 refusals and in its list of where data went, as a send that was refused; and the
