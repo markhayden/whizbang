@@ -61,3 +61,5 @@
 .run-side .step-failed__body { flex-basis: calc(100% - 32px); min-width: 0; }
 .run-side .step-failed__said { overflow-wrap: anywhere; }
 .run-side .step-failed__action { margin-left: 32px; }
+.run-replacing { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 20px; border-bottom: 1px solid var(--color-line); background: var(--color-brass-soft); }
+.run-replacing__said { flex-basis: 100%; margin: 0; color: var(--color-ink); }

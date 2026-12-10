@@ -306,6 +306,10 @@ impl Play for Fixture {
         self.kit.picture_asked();
         self.door.artifact(id, edge)
     }
+    // A mask over the picture it lies on (finding O1-31), as the binary serves it.
+    fn overlay(&self, id: &str, on: Option<&str>) -> Result<(&'static str, Vec<u8>), Refused> {
+        self.door.overlay(id, on)
+    }
     // The artifact data routes (plan mU, task H1): what the band, plan, ramp and measure
     // steps the fixture runs commit, read as the page reads them.
     fn artifact_data(&self, id: &str) -> Result<Json, Refused> {
@@ -334,11 +338,20 @@ impl Play for Fixture {
     fn record(&self, run: &RunId) -> Result<Json, Refused> {
         self.door.record(run)
     }
+    fn diagnostic(&self, run: &RunId, name: &str) -> Result<(&'static str, Vec<u8>), Refused> {
+        self.door.diagnostic(run, name)
+    }
     fn command(&self, run: &RunId) -> Result<Json, Refused> {
         self.door.command(run)
     }
     fn default_backend(&self, capability: &str) -> Option<String> {
         self.door.default_backend(capability)
+    }
+    fn key_variable(&self, capability: &str, backend: &str) -> Option<String> {
+        self.door.key_variable(capability, backend)
+    }
+    fn recipient_key(&self, recipient: &whizbang_core::egress::Recipient) -> Option<String> {
+        self.door.recipient_key(recipient)
     }
     fn admitted(&self, id: &RequestId) -> Option<RunId> {
         self.door.admitted(id)

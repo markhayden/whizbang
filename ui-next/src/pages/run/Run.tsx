@@ -9,9 +9,9 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { artifactPath, IDENTITY, overlayPath, type Client } from "../../api/client";
-import { localStore, saveDraft } from "../../api/drafts";
+import { draftOf, localStore, saveDraft, type Draft } from "../../api/drafts";
 import { fetchCard } from "../../api/library";
-import { draftFrom, type OpenDraft, type RunRecordView } from "../../api/resume";
+import { draftFrom, sameDraft, type OpenDraft, type RunRecordView } from "../../api/resume";
 import { tasksOf, type Hello, type Prepared, type Task } from "../../api/types";
 import { AnswerBar } from "../../components/AnswerBar";
 import { Badge } from "../../components/Badge";
@@ -93,14 +93,34 @@ function useSeen(props: RunProps): [Seen, Follower | null] {
   return [{ state, task, going, entries, record: state.record, time }, follower];
 }
 
-/** The draft a result opens, kept for its task, then the task's form opened. */
-function opener(props: RunProps, record: RunRecordView | null) {
-  const go = props.go ?? ((href: string) => (window.location.hash = href));
+function goOf(props: RunProps): (href: string) => void {
+  return props.go ?? ((href: string) => (window.location.hash = href));
+}
+
+/** A draft kept for its task, then the task's form opened. */
+function keep(props: RunProps, draft: Draft, href: string): void {
+  saveDraft(localStore(), draft);
+  goOf(props)(href);
+}
+
+/**
+ * The draft a result opens, kept for its task, then the task's form opened. An unrun draft
+ * of that task that would run something else is not replaced without a yes: the page asks
+ * first (as Home and saved examples do).
+ */
+function opener(props: RunProps, record: RunRecordView | null, follower: Follower | null) {
   const now = props.now ?? Date.now;
-  return (open: OpenDraft | null | undefined, how: "again" | "send" | "continue", navigate = true) => {
+  return (open: OpenDraft | null | undefined, how: "again" | "send" | "continue") => {
     if (!open || !record) return;
-    saveDraft(localStore(), draftFrom(open, record, how, now(), kitOfTask(props.hello, record.action)));
-    if (navigate) go(hrefOf({ name: "kit", kit: open.kit ?? "tools", task: open.task }));
+    const draft = draftFrom(open, record, how, now(), kitOfTask(props.hello, record.action));
+    const href = hrefOf({ name: "kit", kit: open.kit ?? "tools", task: open.task });
+    const unrun = draftOf(localStore(), open.task);
+    if (unrun && !sameDraft(unrun, draft)) {
+      const title = tasksOf(props.hello).find((one) => one.name === open.task)?.title ?? open.title;
+      follower?.ask({ title, draft, href });
+      return;
+    }
+    keep(props, draft, href);
   };
 }
 
@@ -130,7 +150,7 @@ function notApproved(next: Prepared | null): { capability: string; backend: stri
 export function RunInputs(props: RunProps) {
   const [seen, follower] = useSeen(props);
   const { state, task, going, record } = seen;
-  const open = opener(props, record);
+  const open = opener(props, record, follower);
   const args = state.arguments ?? Object.fromEntries((record?.arguments ?? []).map((one) => [one.name, one.value]));
   const fields = task?.fields ?? [];
   const shown = [...fields.filter((field) => args[field.name] !== undefined), ...Object.keys(args).filter((name) => !fields.some((field) => field.name === name) && name !== "until" && name !== "from" && !name.startsWith("from_")).map((name) => ({ name, label: name, kind: "text" as const }))];
@@ -149,8 +169,10 @@ export function RunInputs(props: RunProps) {
   };
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      // Escape stops the run only when nothing else on the page takes it: no field, no dialog.
-      if (event.key === "Escape" && keys.current.going && !event.defaultPrevented && !isEditing(event.target) && !document.querySelector("[role=dialog]")) {
+      // A key goes to the run only when nothing else on the page takes it: no field, and no
+      // dialog, menu or card open.
+      if (event.defaultPrevented || isEditing(event.target) || document.querySelector("[role=dialog], [role=menu], [role=tooltip]")) return;
+      if (event.key === "Escape" && keys.current.going) {
         event.preventDefault();
         keys.current.stop();
       } else if (actionOf(event)?.kind === "run" && !keys.current.going) {
@@ -261,13 +283,19 @@ export function RunMain(props: RunProps) {
     ? [{ id: "live", label: COPY.run.views.live }, ...(input ? [{ id: "before", label: COPY.run.views.before }] : []), ...(mask ? [{ id: "mask", label: COPY.run.views.mask }] : [])]
     : [...(input ? [{ id: "before", label: COPY.run.views.before }] : []), ...(result ? [{ id: "after", label: COPY.run.views.after }] : []), ...(mask ? [{ id: "mask", label: COPY.run.views.mask }] : [])];
   const chosen = views.find((one) => one.id === view)?.id ?? (going ? "live" : result ? "after" : mask ? "mask" : "before");
-  // A mask is shown over its picture; where the host cannot draw it so, the mask alone.
-  const masked = (id: string) => [overlayPath(id, input), artifactPath(id)];
-  const shownPaths = chosen === "after" && result ? [artifactPath(result)] : chosen === "mask" && mask ? masked(mask) : chosen === "live" && stepMask ? masked(stepMask) : input ? [artifactPath(input)] : [];
+  // A mask is shown over its picture, as the host draws it.
+  const shownPath = chosen === "after" && result ? artifactPath(result) : chosen === "mask" && mask ? overlayPath(mask, input) : chosen === "live" && stepMask ? overlayPath(stepMask, input) : input ? artifactPath(input) : null;
   return (
     <div class="run-main">
       {state.lost ? <OfflineBand seconds={null} onTry={() => follower?.retry()} /> : null}
-      {going || !record ? <Head seen={seen} /> : <Ended {...props} seen={seen} follower={follower} />}
+      {state.asking ? <Replacing {...props} asking={state.asking} follower={follower} /> : null}
+      {!going && !record && state.recordProblem ? (
+        <ErrorCallout facts={COPY.run.title} said={COPY.run.recordLost(state.recordProblem)} action={<Button kind="main" onClick={() => follower?.retry()}>{COPY.offline.tryNow}</Button>} />
+      ) : going || !record ? (
+        <Head seen={seen} />
+      ) : (
+        <Ended {...props} seen={seen} follower={follower} />
+      )}
       {state.problem && state.last ? (
         <p class="task-form__problem run-main__problem" role="alert">
           {state.problem.message}
@@ -275,8 +303,37 @@ export function RunMain(props: RunProps) {
       ) : null}
       <div class="run-main__stage">
         <div class="run-main__views">{views.length > 0 ? <Tabs label={COPY.run.views.label} tabs={views} current={chosen} onPick={setView} /> : null}</div>
-        <Shown client={props.client} paths={shownPaths} name={views.find((one) => one.id === chosen)?.label ?? ""} />
+        <Shown client={props.client} path={shownPath} name={views.find((one) => one.id === chosen)?.label ?? ""} />
       </div>
+    </div>
+  );
+}
+
+/** A draft that would replace an unrun draft of its task: replaced on a yes, or that draft opened. */
+function Replacing(props: RunProps & { asking: NonNullable<Followed["asking"]>; follower: Follower | null }) {
+  const { asking } = props;
+  const done = () => props.follower?.ask(null);
+  return (
+    <div class="run-replacing" role="alert">
+      <p class="run-replacing__said">{COPY.picked.replacing(asking.title)}</p>
+      <Button
+        kind="main"
+        onClick={() => {
+          done();
+          keep(props, asking.draft, asking.href);
+        }}
+      >
+        {COPY.picked.replace}
+      </Button>
+      <Button
+        onClick={() => {
+          done();
+          goOf(props)(asking.href);
+        }}
+      >
+        {COPY.picked.openDraft}
+      </Button>
+      <Button onClick={done}>{COPY.picked.close}</Button>
     </div>
   );
 }
@@ -343,7 +400,7 @@ function costWords(record: RunRecordView): string {
 function Ended(props: RunProps & { seen: Seen; follower: Follower | null }) {
   const { seen } = props;
   const record = seen.record!;
-  const open = opener(props, record);
+  const open = opener(props, record, props.follower);
   const [using, setUsing] = useState(false);
   const took = record.start_ms && record.end_ms ? elapsed(record.end_ms - record.start_ms) : "";
   const facts = COPY.run.facts(took, costWords(record), ago(record.end_ms ?? seen.time, seen.time));
@@ -407,7 +464,7 @@ function Ended(props: RunProps & { seen: Seen; follower: Follower | null }) {
           </>
         }
       />
-      {using ? <UseItPopover {...props} record={record} onPick={(draft) => open(draft, "send", false)} /> : null}
+      {using ? <UseItPopover {...props} record={record} onPick={(draft) => open(draft, "send")} /> : null}
     </div>
   );
 }
@@ -424,7 +481,10 @@ function UseItPopover(props: RunProps & { record: RunRecordView; onPick: (draft:
     tone: toneOfKit(props.hello, one.draft.kit),
     ...(one.needs ? { needs: one.needs } : {}),
     href: hrefOf({ name: "kit", kit: one.draft.kit ?? "tools", task: one.draft.task }),
-    onPick: () => props.onPick(one.draft),
+    onPick: (event: MouseEvent) => {
+      event.preventDefault();
+      props.onPick(one.draft);
+    },
   });
   return (
     <div class="run-use-it">
@@ -433,24 +493,18 @@ function UseItPopover(props: RunProps & { record: RunRecordView; onPick: (draft:
   );
 }
 
-/** The picture of the view chosen: the first of its addresses the host answers. */
-function Shown({ client, paths, name }: { client: Client; paths: string[]; name: string }) {
+/** The picture of the view chosen. */
+function Shown({ client, path, name }: { client: Client; path: string | null; name: string }) {
   const [src, setSrc] = useState<string | null>(null);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
-  const key = paths.join(" ");
   useEffect(() => {
     setSrc(null);
-    if (paths.length === 0) return;
+    if (!path) return;
     const controller = new AbortController();
-    const next = (at: number) => {
-      const path = paths[at];
-      if (!path) return;
-      client.blobUrl(path, controller.signal).then(setSrc, () => !controller.signal.aborted && next(at + 1));
-    };
-    next(0);
+    client.blobUrl(path, controller.signal).then(setSrc, () => setSrc(null));
     return () => controller.abort();
-  }, [client, key]);
-  if (paths.length === 0) return <p class="run-main__nothing">{COPY.run.nothingToShow}</p>;
+  }, [client, path]);
+  if (!path) return <p class="run-main__nothing">{COPY.run.nothingToShow}</p>;
   return (
     <div class="run-picture">
       {size ? <span class="task-canvas__size">{COPY.form.picture.size(size.width, size.height)}</span> : null}

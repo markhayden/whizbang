@@ -141,3 +141,16 @@ export function afterChange(carried: Record<string, unknown>, field: string): Re
   else delete next.kept;
   return next;
 }
+
+/** What of a draft says what it would run: everything but when it was kept and how its pictures are named. */
+function said(draft: Draft): string {
+  const sorted = (value: unknown): unknown =>
+    Array.isArray(value) ? value.map(sorted) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)).map(([key, one]) => [key, sorted(one)])) : value;
+  const { at: _at, pictures: _pictures, ...rest } = draft;
+  return JSON.stringify(sorted(rest));
+}
+
+/** Whether two drafts of a task would run the same: one may replace the other without asking. */
+export function sameDraft(a: Draft, b: Draft): boolean {
+  return said(a) === said(b);
+}

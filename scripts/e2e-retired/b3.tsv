@@ -21,7 +21,9 @@
 # earlier runs (frame 01), so a picture's run is found from its panel on Home, whose run
 # page shows its mask and its result; the run's bar says no title or figures of its own
 # (its head says the step), the run's spend is Spent and Up to over a meter "Spent of what
-# is held", and a free run shows no meter (Up to says free) where the old meter said 0 of 0;
+# is held", where the old SpendMeter's title said "Settled so far", and a free run shows no
+# meter (Up to says free) where the old meter said 0 of 0; the cost's total is the host's
+# (the record's cost.total), where the old CostTable's costTotal summed its lines on the page;
 # a step's figures say its state first ("running · 6.2 s"), and the old figure of a step's
 # price beside its time is the answering backend's, or the cost lines on the right.
 ui/e2e/reconnect.spec.ts	a reloaded page shows the running run and follows it to its end	ui-next/e2e/reconnect.spec.ts	a reloaded page follows the running run

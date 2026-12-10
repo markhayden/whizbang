@@ -523,6 +523,7 @@ export const COPY = {
   run: {
     title: "Run",
     notFound: "No run has that id in this store.",
+    recordLost: (said: string) => `The run has ended, and what it made couldn't be read: ${said}`,
     home: "Back to Home",
     inputs: "Inputs",
     soFar: "SO FAR",

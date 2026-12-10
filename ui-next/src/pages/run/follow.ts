@@ -6,6 +6,7 @@
 // again from its first event. The run page's three places (the inputs, the picture, the
 // steps) read one follower, shared while any of them shows the run; the last to go stops it.
 import { ApiError, type Client } from "../../api/client";
+import type { Draft } from "../../api/drafts";
 import { fetchRecord, type RunRecordView } from "../../api/resume";
 import type { Polled, Prepared } from "../../api/types";
 import { hear, type Heard } from "./steps";
@@ -21,12 +22,22 @@ export interface Followed {
   lost: boolean;
   stopping: boolean;
   record: RunRecordView | null;
+  /** Why the ended run's record could not be read; "Try now" asks again. */
   recordProblem: string | null;
+  /** A draft a result would open in place of an unrun draft of its task, waiting for a yes. */
+  asking: Asking | null;
   /** The preparation of the run's Continue draft, once read. */
   next: Prepared | null;
 }
 
-export const START: Followed = { last: null, heard: [], action: null, arguments: null, problem: null, lost: false, stopping: false, record: null, recordProblem: null, next: null };
+/** A draft waiting for a yes before it replaces an unrun draft of the same task. */
+export interface Asking {
+  title: string;
+  draft: Draft;
+  href: string;
+}
+
+export const START: Followed = { last: null, heard: [], action: null, arguments: null, problem: null, lost: false, stopping: false, record: null, recordProblem: null, asking: null, next: null };
 
 /** Whether a polled state is a run still going. */
 export function going(last: Polled | null): boolean {
@@ -37,8 +48,10 @@ export interface Follower {
   get(): Followed;
   listen(listener: (state: Followed) => void): () => void;
   stop(): void;
-  /** Ask at once, after a lost connection ("Try now"). */
+  /** Ask at once, after a lost connection or a record that could not be read ("Try now"). */
   retry(): void;
+  /** Hold a draft for a yes, or let it go (null). */
+  ask(asking: Asking | null): void;
   /** Ask the host to stop the run; what it ends as comes by the poll. */
   cancel(): void;
 }
@@ -56,6 +69,7 @@ export function follow(client: Client, id: string): Follower {
     for (const listener of [...listeners]) listener(state);
   };
   const ended = () => {
+    set({ recordProblem: null });
     fetchRecord(client, id).then(
       (record) => {
         set({ record, recordProblem: null });
@@ -71,6 +85,7 @@ export function follow(client: Client, id: string): Follower {
   };
   const poll = () => {
     stopPoll?.();
+    // Asked again after a lost connection, it goes on from the last event the page has.
     stopPoll = client.pollRun(
       id,
       (answer) => {
@@ -87,6 +102,7 @@ export function follow(client: Client, id: string): Follower {
         if (!going(answer)) ended();
       },
       (error) => set(error.status === 0 || error.status === 503 || error.status === 429 ? { lost: true } : { problem: error, lost: false }),
+      after,
     );
   };
   poll();
@@ -103,7 +119,9 @@ export function follow(client: Client, id: string): Follower {
     },
     retry: () => {
       if (going(state.last)) poll();
+      else if (!state.record) ended();
     },
+    ask: (asking) => set({ asking }),
     cancel: () => {
       set({ stopping: true, problem: null });
       client.cancelRun(id).catch((error: unknown) => set({ stopping: false, problem: error instanceof ApiError ? error : new ApiError(0, String(error)) }));

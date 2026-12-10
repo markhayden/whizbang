@@ -10,7 +10,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { act } from "preact/test-utils";
 import { ApiError, type Client } from "../../api/client";
-import { DRAFTS_KEY } from "../../api/drafts";
+import { draftOf, DRAFTS_KEY, localStore, saveDraft } from "../../api/drafts";
 import { afterChange, type RunRecordView } from "../../api/resume";
 import type { Hello, Polled, Prepared } from "../../api/types";
 import { click, expectShownAsText, HOSTILE, render } from "../../test/render";
@@ -54,11 +54,11 @@ function recorded(run: string, outcome: string, verdict: string | null, more: Pa
   };
 }
 
-function following(record: RunRecordView, prepared?: Prepared) {
+function following(record: RunRecordView, prepared?: Prepared, recordOf: () => Promise<RunRecordView> = () => Promise.resolve(record)) {
   let answer: (polled: Polled) => void = () => undefined;
   let failed: (error: ApiError) => void = () => undefined;
   const made = {
-    request: vi.fn((_: string, path: string) => (path.endsWith("/record") ? Promise.resolve(record) : Promise.reject(new ApiError(404, "no")))),
+    request: vi.fn((_: string, path: string) => (path.endsWith("/record") ? recordOf() : Promise.reject(new ApiError(404, "no")))),
     prepare: vi.fn(() => Promise.resolve(prepared ?? { ready: true })),
     pollRun: vi.fn((_: string, on: (polled: Polled) => void, error: (error: ApiError) => void) => {
       answer = on;
@@ -78,6 +78,8 @@ function following(record: RunRecordView, prepared?: Prepared) {
     fail: (error: ApiError) => act(() => failed(error)),
   };
 }
+
+const key = (init: KeyboardEventInit, target: EventTarget = window) => act(() => void target.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init })));
 
 const ended = (run: string, outcome: string, verdict: "pass" | "fail" | "unsure" | null = null): Polled => ({ run, state: "ended", outcome, verdict, events: [], next: 0, skipped: 0 });
 
@@ -138,6 +140,75 @@ describe("a run", () => {
     none.fail(new ApiError(404, "no such run"));
     expect(gone.text()).toContain("No run has that id in this store.");
     gone.unmount();
+  });
+});
+
+describe("asked again", () => {
+  it("goes on from the last event after Try now, and lists each step once", async () => {
+    const { made, say, fail } = following(recorded("r-20", "completed", null));
+    const view = render(<RunPage id="r-20" hello={HELLO} client={made} />);
+    const started = { seq: 0, at_ms: 0, message: "", event: { kind: "step_started" as const, step: "segment", action: "segment" } };
+    await say({ run: "r-20", state: "running", events: [started], next: 1, skipped: 0, action: "remove_prompt" });
+    fail(new ApiError(0, "not answering"));
+    click(view.get(".offline button"));
+    const asked = (made.pollRun as unknown as { mock: { calls: unknown[][] } }).mock.calls;
+    expect(asked.at(-1)?.[3]).toBe(1);
+    // An answer that brings the first event again adds it once.
+    await say({ run: "r-20", state: "running", events: [started, { seq: 1, at_ms: 5, message: "", event: { kind: "step_ended", step: "segment", outcome: "completed", run: "c-1" } }], next: 2, skipped: 0 });
+    expect(view.all("[data-state]").map((step) => `${step.querySelector(".run-steps__name")?.textContent}:${step.getAttribute("data-state")}`)).toEqual(["segment:done", "fill:waiting"]);
+    expect(view.get(".run-head .badge").textContent).toBe("RUNNING · STEP 2 OF 2");
+    view.unmount();
+  });
+
+  it("says a record it could not read, and reads it again on Try now", async () => {
+    let tries = 0;
+    const record = recorded("r-21", "completed", null);
+    const { made, say } = following(record, undefined, () => (tries++ === 0 ? Promise.reject(new ApiError(0, "The playground's host is not answering.")) : Promise.resolve(record)));
+    const view = render(<RunPage id="r-21" hello={HELLO} client={made} />);
+    await say(ended("r-21", "completed"));
+    expect(view.get(".callout__said").textContent).toBe("The run has ended, and what it made couldn't be read: The playground's host is not answering.");
+    click(view.get(".callout__action button"));
+    await act(async () => undefined);
+    await act(async () => undefined);
+    expect(view.get(".answer .badge").textContent).toBe("DONE");
+    view.unmount();
+  });
+});
+
+describe("the keys", () => {
+  it("stops the run on Esc, but not from a field or while a menu takes it", async () => {
+    const { made, say } = following(recorded("r-22", "cancelled", null));
+    const view = render(<RunPage id="r-22" hello={HELLO} client={made} />);
+    await say({ run: "r-22", state: "running", events: [], next: 0, skipped: 0, action: "remove_prompt" });
+    const menu = document.createElement("div");
+    menu.setAttribute("role", "menu");
+    document.body.appendChild(menu);
+    key({ key: "Escape" });
+    menu.remove();
+    const field = document.createElement("input");
+    document.body.appendChild(field);
+    key({ key: "Escape" }, field);
+    field.remove();
+    expect(made.cancelRun).not.toHaveBeenCalled();
+    key({ key: "Escape" });
+    expect(made.cancelRun).toHaveBeenCalledWith("r-22");
+    view.unmount();
+  });
+
+  it("runs again on ⌘↵ once the run has ended, but not while Use it's search is typed in", async () => {
+    localStorage.removeItem(DRAFTS_KEY);
+    const go = vi.fn();
+    const record = recorded("r-23", "completed", null, { outputs: [{ port: "image", type: "image", id: RESULT }], send_to: [{ task: "protect", kit: "rascal", title: "Protect a first edit", values: { image: RESULT }, from: ["image"] }] });
+    const { made, say } = following(record);
+    const view = render(<RunPage id="r-23" hello={HELLO} client={made} go={go} />);
+    await say(ended("r-23", "completed"));
+    click(view.get(".answer button"));
+    key({ key: "Enter", metaKey: true }, view.get(".use-it__find"));
+    expect(go).not.toHaveBeenCalled();
+    click(view.get(".answer button"));
+    key({ key: "Enter", metaKey: true });
+    expect(go).toHaveBeenCalledWith("#/k/rascal/remove_prompt");
+    view.unmount();
   });
 });
 
@@ -211,7 +282,9 @@ describe("the drafts a result opens", () => {
     click(view.get(".run-dock .button"));
     expect(go).toHaveBeenLastCalledWith("#/k/rascal/remove_prompt");
     expect(kept()[0]).toEqual({ kit: "rascal", task: "remove_prompt", values: { image: IMAGE, prompt: "the hose" }, pictures: { [IMAGE]: { id: IMAGE, name: "r-8 · its picture" } }, at: 9000, kept: { set: "grow.px=4" } });
+    // Continue's draft runs something else than the unrun Run again just kept: it asks first.
     click(view.get(".answer .button--main"));
+    click(view.get(".run-replacing .button--main"));
     expect(kept()[0]?.continued).toEqual({ continues: { run: "r-8", step: "feather" }, case: "stopped", kept_steps: ["segment"], runs: ["fill"], again: [], before: ["image"], dropped: ["from"] });
     expect(kept()[0]?.kept).toEqual({ from: "fill" });
     click(view.get(".answer .button--second"));
@@ -219,6 +292,29 @@ describe("the drafts a result opens", () => {
     const sent = kept().find((one) => one.task === "protect");
     expect(sent?.sent).toEqual({ run: "r-8", kit: "rascal", title: "Remove what you name", at: 4000, fields: ["image"], jobOf: "r-8" });
     expect(sent?.pictures).toEqual({ [RESULT]: { id: RESULT, name: "r-8 · result" } });
+    view.unmount();
+  });
+});
+
+describe("an unrun draft of the same task", () => {
+  it("is replaced only on a yes, and a draft that would run the same is not asked about", async () => {
+    localStorage.removeItem(DRAFTS_KEY);
+    saveDraft(localStore(), { kit: "rascal", task: "remove_prompt", values: { image: IMAGE, prompt: "my own words" }, pictures: {}, at: 1 });
+    const go = vi.fn();
+    const { made, say } = following(recorded("r-24", "completed", null));
+    const view = render(<RunPage id="r-24" hello={HELLO} client={made} go={go} now={() => 5} />);
+    await say(ended("r-24", "completed"));
+    click(view.get(".run-dock .button"));
+    expect(go).not.toHaveBeenCalled();
+    expect(view.get(".run-replacing").textContent).toContain("This replaces the draft of Remove what you name you have not run yet.");
+    expect(draftOf(localStore(), "remove_prompt")?.values.prompt).toBe("my own words");
+    click(view.get(".run-replacing .button--main"));
+    expect(go).toHaveBeenCalledWith("#/k/rascal/remove_prompt");
+    expect(draftOf(localStore(), "remove_prompt")?.values.prompt).toBe("the hose");
+    expect(view.all(".run-replacing")).toHaveLength(0);
+    // The same draft again: opened at once.
+    click(view.get(".run-dock .button"));
+    expect(go).toHaveBeenCalledTimes(2);
     view.unmount();
   });
 });

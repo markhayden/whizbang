@@ -257,4 +257,43 @@ describe("the task form", () => {
     expect(draftOf(localStore(), "remove_prompt")).toBeUndefined();
     expect(view.get<HTMLInputElement>("#field-prompt").value).toBe("");
   });
+
+  it("keeps a Continue draft through a change only later steps take, and lets it go for one an earlier step takes", async () => {
+    const mask = `sha256:${"cd".repeat(32)}`;
+    const continuing = () =>
+      saveDraft(localStore(), {
+        kit: "rascal",
+        task: "remove_prompt",
+        values: { image: PORCH.id, prompt: "the hose", filler: "cloud-fill" },
+        pictures: { [PORCH.id]: PORCH },
+        at: 1,
+        kept: { from: "fill", from_segment_mask: mask },
+        continued: { continues: { run: "r-0", step: "segment" }, case: "stopped", kept_steps: ["segment"], runs: ["fill"], again: [], before: ["prompt"], dropped: ["from", "from_segment_mask"] },
+      });
+    // A picture given again, which only the fill takes here: still a continue, from the fill.
+    continuing();
+    const made = client();
+    const view = form(made);
+    await settle();
+    expect(view.get(".task-form__kept").textContent).toBe("Continues r-0: keeps segment; runs fill.");
+    click(view.all("button").find((button) => button.textContent === "Change")!);
+    await givePicture(view);
+    expect(made.prepare).toHaveBeenLastCalledWith("remove_prompt", { image: PORCH.id, prompt: "the hose", filler: "cloud-fill", from: "fill", from_segment_mask: mask });
+    click(run(view));
+    await settle();
+    expect((made.start.mock.calls as unknown as unknown[][])[0]?.[0]).toMatchObject({ arguments: { from: "fill", from_segment_mask: mask }, continues: { run: "r-0", step: "segment" } });
+    view.unmount();
+    // The words, which the segmenter takes: an ordinary run of the whole recipe.
+    continuing();
+    const other = client();
+    const changed = form(other);
+    await settle();
+    input(changed.get<HTMLInputElement>("#field-prompt"), "the rake");
+    await settle();
+    expect(other.prepare).toHaveBeenLastCalledWith("remove_prompt", { image: PORCH.id, prompt: "the rake", filler: "cloud-fill" });
+    expect(changed.all(".task-form__kept")).toHaveLength(0);
+    click(run(changed));
+    await settle();
+    expect((other.start.mock.calls as unknown as unknown[][])[0]?.[0]).not.toHaveProperty("continues");
+  });
 });

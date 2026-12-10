@@ -12,11 +12,16 @@ import { middle } from "../../format";
 /** What a poll heard, kept in order: its lines, and gaps of lines the run did not keep. */
 export type Heard = Array<JournalLine | { skipped: number; seq: number }>;
 
-/** Adds one poll's answer to what was heard: a gap first when it skipped any. */
+/**
+ * Adds one poll's answer to what was heard: a gap first when it skipped any. A line at or
+ * below the last one heard is heard already (a poll asked again from an earlier point) and
+ * is dropped, as is a gap such a poll reports before it.
+ */
 export function hear(heard: Heard, lines: JournalLine[], skipped: number, after: number): Heard {
+  const last = heard.reduce((most, item) => Math.max(most, "skipped" in item ? item.seq + item.skipped - 1 : item.seq), -1);
   const next = [...heard];
-  if (skipped > 0) next.push({ skipped, seq: after });
-  for (const line of lines) next.push(line);
+  if (skipped > 0 && after > last) next.push({ skipped, seq: after });
+  for (const line of lines) if (line.seq > last) next.push(line);
   return next;
 }
 

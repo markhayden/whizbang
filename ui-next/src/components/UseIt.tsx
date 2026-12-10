@@ -20,7 +20,7 @@ export interface NextStep {
   needs?: string;
   href: string;
   /** Done as it is followed: the draft it opens is kept first. */
-  onPick?: () => void;
+  onPick?: (event: MouseEvent) => void;
 }
 
 export interface UseItProps {
@@ -92,12 +92,12 @@ export function UseIt({ side, onSide, query, onQuery, chip = "all", onChip, coun
             </button>
           </div>
           {suggested.length ? <span class="use-it__group">{COPY.useIt.suggested}</span> : null}
-          {suggested.map((step) => (
-            <Row step={step} key={step.href} />
+          {suggested.map((step, index) => (
+            <Row step={step} key={`suggested-${index}`} />
           ))}
           {others.length ? <span class="use-it__rule" /> : null}
-          {others.map((step) => (
-            <Row step={step} key={step.href} />
+          {others.map((step, index) => (
+            <Row step={step} key={`other-${index}`} />
           ))}
         </>
       ) : (

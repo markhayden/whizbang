@@ -40,6 +40,18 @@ describe("the step list", () => {
   });
 });
 
+describe("what is heard again", () => {
+  it("drops lines at or below the last one heard, and a gap already heard", () => {
+    const once = hear([], [line(0, 0, { kind: "step_started", step: "segment", action: "segment" })], 0, 0);
+    // Asked again from the start: the line it has is not added twice; the new one is.
+    const again = hear(once, [line(0, 0, { kind: "step_started", step: "segment", action: "segment" }), line(1, 5, { kind: "step_ended", step: "segment", outcome: "completed", run: "r-1" })], 0, 0);
+    expect(again.map((item) => ("skipped" in item ? `gap ${item.seq}` : item.seq))).toEqual([0, 1]);
+    expect(said(stepsOf(again, ["segment", "fill"], 10, true))).toEqual(["segment:done", "fill:waiting"]);
+    const gapped = hear([], [line(5, 0, { kind: "step_started", step: "fill", action: "fill" })], 5, 0);
+    expect(hear(gapped, [line(5, 0, { kind: "step_started", step: "fill", action: "fill" })], 5, 0)).toEqual(gapped);
+  });
+});
+
 describe("how a run ended", () => {
   it("is its verdict in the glossary's words, else its outcome", () => {
     expect(endBadge("completed", "pass")).toBe("held");
