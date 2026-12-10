@@ -1,6 +1,7 @@
-// What a modal dialog does with the keys and the focus (plan mU, task B8; the review of pull request 352's
-// finding F5): it takes the focus when it opens, keeps Tab and Shift+Tab inside it, shuts on
-// Escape, and gives the focus back to what opened it when it shuts.
+// What a modal dialog does with the keys and the focus (plan mU, task B8; the review of pull
+// request 352, finding F5): it takes the focus when it opens, keeps Tab and Shift+Tab inside
+// it, makes everything beside it inert, shuts on Escape, and gives the focus back to what
+// opened it when it shuts.
 import type { RefObject } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 
@@ -9,6 +10,24 @@ const FOCUSABLE = "a[href], button:not([disabled]), input:not([disabled]), selec
 /** The elements inside that take the focus, in order. */
 export function focusables(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE));
+}
+
+/**
+ * Makes inert every element beside the path from `root` up to the body, and gives back a
+ * function that undoes it: what was inert already stays so.
+ */
+export function inertBeside(root: HTMLElement): () => void {
+  const made: HTMLElement[] = [];
+  for (let at: HTMLElement | null = root; at && at !== document.body; at = at.parentElement) {
+    for (const sibling of Array.from(at.parentElement?.children ?? [])) {
+      if (sibling === at || !(sibling instanceof HTMLElement) || sibling.hasAttribute("inert")) continue;
+      sibling.setAttribute("inert", "");
+      made.push(sibling);
+    }
+  }
+  return () => {
+    for (const one of made) one.removeAttribute("inert");
+  };
 }
 
 /**
@@ -22,6 +41,7 @@ export function useModal(ref: RefObject<HTMLElement>, onClose: (() => void) | un
     const root = ref.current;
     if (!active || !root) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const undo = inertBeside(root);
     const picked = first ? root.querySelector<HTMLElement>(first) : null;
     const start = (picked && !(picked as HTMLButtonElement).disabled ? picked : null) ?? focusables(root)[0] ?? root;
     start.focus();
@@ -51,6 +71,7 @@ export function useModal(ref: RefObject<HTMLElement>, onClose: (() => void) | un
     root.addEventListener("keydown", onKey);
     return () => {
       root.removeEventListener("keydown", onKey);
+      undo();
       if (opener && opener.isConnected) opener.focus();
     };
   }, [active, ref, first]);

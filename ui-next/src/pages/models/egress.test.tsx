@@ -9,7 +9,7 @@
 import { act } from "preact/test-utils";
 import { describe, expect, it, vi } from "vitest";
 import { ApiError, type Client } from "../../api/client";
-import { listedOf, rowOfBackend, sameRow } from "../../api/egress";
+import { approvalOf, listedOf, rowOfBackend } from "../../api/egress";
 import { ApproveDialog } from "../../components/ApproveDialog";
 import { Recipients } from "../../components/Recipients";
 import { click, expectShownAsText, HOSTILE, render } from "../../test/render";
@@ -107,7 +107,9 @@ describe("where pictures go on models", () => {
       [true, true],
     ]);
     expect(view.get(".approve__file").textContent).toBe("saved to play.toml");
-    expect(document.activeElement?.textContent).toBe("Approve remote-fill.example.org");
+    // It opens on Not now, so a stray Enter approves nothing; the page behind it is inert.
+    expect(document.activeElement?.textContent).toBe("Not now");
+    expect(view.get(".models-page__panels").hasAttribute("inert")).toBe(true);
     click(view.get(".approve__buttons .button--main"));
     await settle();
     // Only the review's id: never classes, an origin or an account the page could name.
@@ -135,37 +137,44 @@ describe("where pictures go on models", () => {
     view.unmount();
   });
 
-  it("says each refusal in the host's words, and a stale config's asks for a fresh review of the same recipient", async () => {
+  it("shuts the dialog on a stale refusal, reads the list again and has the recipient picked again, reviewing nothing by itself", async () => {
     const stale = "the config changed since it was reviewed, and nothing was saved; review again";
-    let refusals = 1;
-    const { client, request, setList } = hosted({
-      "POST /api/egress/approve": () => (refusals-- > 0 ? Promise.reject(new ApiError(409, stale)) : Promise.resolve({ saved: "approved", said: "Saved.", runs_going: [] })),
-    });
+    const { client, request, setList } = hosted({ "POST /api/egress/approve": () => Promise.reject(new ApiError(409, stale)) });
     const view = render(<Models client={client} />);
     await settle();
+    const opener = view.get<HTMLButtonElement>("[aria-label='Approve… remote-fill.example.org']");
+    opener.focus();
+    click(opener);
+    await settle();
+    // While the host is asked, the focus stays in the dialog: the button is off, not disabled.
+    const main = view.get<HTMLButtonElement>(".approve__buttons .button--main");
+    main.focus();
+    // Another place now holds what looks the same: a review by place would land on it.
+    setList({ recipients: [FILL, { ...REMOTE, key: "1@r2", account: "acct...", upstreams: ["https://other.example.org"] }, NAMED], runs_going: [] });
+    click(main);
+    expect(main.getAttribute("aria-disabled")).toBe("true");
+    expect(main.disabled).toBe(false);
+    expect(view.get("[role=dialog]").contains(document.activeElement)).toBe(true);
+    await settle();
+    await settle();
+    expect(view.all("[role=dialog]")).toHaveLength(0);
+    const said = view.get(".models-page__problem[role=alert]");
+    expect(said.textContent).toBe(`${stale} The config changed since you opened this, so nothing was saved: pick the recipient again.`);
+    expect(document.activeElement).toBe(said);
+    // The list was read again, and nothing was reviewed or approved after the refusal.
+    expect(request.mock.calls.filter(([method, path]) => method === "GET" && path === "/api/egress")).toHaveLength(2);
+    expect(calls(request, "/api/egress/review")).toEqual([{ recipient: "1@r1" }]);
+    expect(calls(request, "/api/egress/approve")).toEqual([{ review: "id-1@r1" }]);
+    // Picked again, by the person, from the list as it reads now.
     click(view.get("[aria-label='Approve… remote-fill.example.org']"));
     await settle();
-    click(view.get(".approve__buttons .button--main"));
-    await settle();
-    expect(view.get(".approve__problem").textContent).toBe(stale);
-    expect(view.get(".approve__problem").getAttribute("role")).toBe("alert");
-    // The review served once: its button asks for a fresh one, of the list read again.
-    expect(view.get(".approve__buttons .button--main").textContent).toBe("Review again");
-    setList({ recipients: [FILL, { ...REMOTE, key: "1@r2" }, NAMED], runs_going: [] });
-    click(view.get(".approve__buttons .button--main"));
-    await settle();
     expect(calls(request, "/api/egress/review")).toEqual([{ recipient: "1@r1" }, { recipient: "1@r2" }]);
-    expect(view.all(".approve__problem")).toHaveLength(0);
-    click(view.get(".approve__buttons .button--main"));
-    await settle();
-    expect(calls(request, "/api/egress/approve")).toEqual([{ review: "id-1@r1" }, { review: "id-1@r2" }]);
-    expect(view.get("[role=status]").textContent).toBe("Saved.");
+    expect(view.all(".models-page__problem")).toHaveLength(0);
     view.unmount();
   });
 
   it("shows plainly a revoke of a recipient approved for nothing, classes the route does not take, and a config it cannot save", async () => {
     const words = [
-      [409, "the config approves this recipient for nothing already"],
       [400, "the request's body holds a field this route does not take"],
       [422, "the config file is a symbolic link; edit it by hand (a save here would put a file in the link's place)"],
       [422, "the config's folder cannot make a hard link (unsupported), which saving the config without ever overwriting a file needs, so nothing was saved and the config is as it was; edit the config by hand"],
@@ -179,18 +188,43 @@ describe("where pictures go on models", () => {
       await settle();
       click(view.get(".approve__buttons .button--main"));
       await settle();
+      // Said on the dialog, which offers Not now alone: the review served once.
       expect(view.get(".approve__problem").textContent).toBe(said);
+      expect(view.get(".approve__buttons .button--main").getAttribute("aria-disabled")).toBe("true");
+      click(view.get(".approve__buttons .button--main"));
+      await settle();
       expect(calls(request, "/api/egress/revoke")).toEqual([{ review: "id-0@r1" }]);
       view.unmount();
     }
-    // A review the host refuses (a key of an older list) is said too, with nothing to confirm.
-    const { client } = hosted({ "POST /api/egress/review": () => Promise.reject(new ApiError(409, "the config's list holds no recipient of that key now; fetch the list again")) });
+    // A revoke of a recipient approved for nothing, and a review of a key of an older list,
+    // are refused 409: said in the host's words, and the recipient is picked again.
+    for (const [route, said] of [
+      ["POST /api/egress/revoke", "the config approves this recipient for nothing already"],
+      ["POST /api/egress/review", "the config's list holds no recipient of that key now; fetch the list again"],
+    ] as const) {
+      const { client } = hosted({ [route]: () => Promise.reject(new ApiError(409, said)) });
+      const view = render(<Models client={client} />);
+      await settle();
+      click(view.get("[aria-label='Revoke fill']"));
+      await settle();
+      if (view.all("[role=dialog]").length > 0) click(view.get(".approve__buttons .button--main"));
+      await settle();
+      expect(view.all("[role=dialog]")).toHaveLength(0);
+      expect(view.get(".models-page__problem[role=alert]").textContent).toContain(said);
+      view.unmount();
+    }
+  });
+
+  it("never reopens a dialog the person shut while the host was asked", async () => {
+    let answer: ((value: unknown) => void) | undefined;
+    const { client } = hosted({ "POST /api/egress/review": () => new Promise((done) => (answer = done)) });
     const view = render(<Models client={client} />);
     await settle();
     click(view.get("[aria-label='Approve… remote-fill.example.org']"));
+    click(view.get(".approve__buttons .button--second"));
+    answer?.(reviewed("1@r1"));
     await settle();
-    expect(view.get(".approve__problem").textContent).toBe("the config's list holds no recipient of that key now; fetch the list again");
-    expect(view.get(".approve__buttons .button--main").textContent).toBe("Review again");
+    expect(view.all("[role=dialog]")).toHaveLength(0);
     view.unmount();
   });
 
@@ -204,16 +238,23 @@ describe("where pictures go on models", () => {
     view.unmount();
   });
 
-  it("reads the list defensively and finds a recipient again by its place", () => {
+  it("reads the list defensively, and a backend's approval only from what the list says it sends", () => {
     const listed = listedOf({ recipients: [FILL, REMOTE, { key: 3 }, { key: "9@r1", approved: ["everything", "prompts"], senders: [{ capability: "x" }] }], runs_going: [{ run: 1 }, { run: "r-1" }] });
     expect(listed.recipients.map((row) => row.key)).toEqual(["0@r1", "1@r1", "9@r1"]);
     expect(listed.recipients[2]!.approved).toEqual(["prompts"]);
     expect(listed.recipients[2]!.senders).toEqual([]);
     expect(listed.going).toEqual([{ run: "r-1", action: "" }]);
     expect(rowOfBackend(listed, "fill", "remote-fill")?.key).toBe("1@r1");
-    const moved = listedOf({ recipients: [FILL, { ...REMOTE, key: "1@r2" }] });
-    expect(sameRow(moved, "1@r1", { origin: REMOTE.origin, account: REMOTE.account, upstreams: [] })?.key).toBe("1@r2");
-    expect(sameRow(moved, "1@r1", { origin: "https://other.example.org", account: null, upstreams: [] })).toBeUndefined();
+    expect(approvalOf(listed, false, "fill", "cloud-fill")).toBe("all");
+    expect(approvalOf(listed, false, "fill", "remote-fill")).toBe("none");
+    // Approved for less than it sends (alpha-2 of the fixture: your words only, for a judge that sends pictures too).
+    const part = listedOf({ recipients: [{ ...REMOTE, approved: ["prompts"], senders: [{ capability: "judge", backend: "alpha-2", sends: ["source_images", "prompts", "evidence"] }] }] });
+    expect(approvalOf(part, false, "judge", "alpha-2")).toBe("part");
+    // Failing closed: no list yet, a list that could not be read, a backend it names nowhere, sends not known.
+    expect(approvalOf(null, false, "fill", "cloud-fill")).toBe("checking");
+    expect(approvalOf(listed, true, "fill", "cloud-fill")).toBe("unknown");
+    expect(approvalOf(listed, false, "judge", "nowhere")).toBe("unknown");
+    expect(approvalOf(listedOf({ recipients: [{ ...FILL, senders: [{ capability: "fill", backend: "cloud-fill", sends: null }] }] }), false, "fill", "cloud-fill")).toBe("unknown");
   });
 });
 
@@ -227,8 +268,11 @@ describe("the approve dialog as a modal", () => {
     const dialog = view.get("[role=dialog]");
     expect(dialog.getAttribute("aria-modal")).toBe("true");
     const buttons = view.all<HTMLButtonElement>(".approve__buttons button");
-    expect(document.activeElement).toBe(buttons[1]);
+    // It opens on Not now; everything beside it is inert.
+    expect(document.activeElement).toBe(buttons[0]);
+    expect(opener.hasAttribute("inert")).toBe(true);
     // Tab from the last goes to the first; Shift+Tab from the first to the last.
+    buttons[1]!.focus();
     key(dialog, "Tab");
     expect(document.activeElement).toBe(buttons[0]);
     key(dialog, "Tab", true);
@@ -236,6 +280,7 @@ describe("the approve dialog as a modal", () => {
     key(dialog, "Escape");
     expect(onCancel).toHaveBeenCalled();
     view.unmount();
+    expect(opener.hasAttribute("inert")).toBe(false);
     expect(document.activeElement).toBe(opener);
     opener.remove();
     // Not modal (the gallery's board): no aria-modal, and the focus is left where it is.

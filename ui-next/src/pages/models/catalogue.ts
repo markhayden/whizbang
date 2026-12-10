@@ -67,7 +67,6 @@ export type ModelState =
   | { kind: "damaged" }
   | { kind: "key-set" }
   | { kind: "no-key" }
-  | { kind: "not-approved" }
   | { kind: "not-set-up" };
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -139,14 +138,27 @@ export function lineOf(model: ModelInfo, usedBy: string[]): string {
   return parts.join(" · ");
 }
 
-/** A backend's state, its recipient's approval read beside its key. */
-export function backendState(backend: BackendInfo, approved: boolean): ModelState {
-  if (backend.access === "no_key") return { kind: "no-key" };
-  if (backend.access === "not_set_up") return { kind: "not-set-up" };
-  if (!approved) return { kind: "not-approved" };
-  if (backend.access === "key_set") return { kind: "key-set" };
-  if (backend.access === "no_key_needed" || backend.access === "local") return { kind: "ready" };
-  return { kind: "not-set-up" };
+/**
+ * How a backend's recipient is approved for what the backend declares it sends: `all`,
+ * `part` (a call that sends the rest is refused before it sends), `none`, `local` (it sends
+ * nowhere), or, failing closed, `checking` while the list is read and `unknown` when it cannot
+ * be read or names no recipient for the backend (src/api/egress.ts, `approvalOf`).
+ */
+export type Approval = "all" | "part" | "none" | "local" | "checking" | "unknown";
+
+/** A backend's key, as its row says it: KEY SET, NO KEY, NOT SET UP, or ready with none needed. */
+export function backendState(backend: BackendInfo): ModelState {
+  switch (backend.access) {
+    case "key_set":
+      return { kind: "key-set" };
+    case "no_key":
+      return { kind: "no-key" };
+    case "no_key_needed":
+    case "local":
+      return { kind: "ready" };
+    default:
+      return { kind: "not-set-up" };
+  }
 }
 
 /** What a backend's row says: its capability and its price, as the backend states it. */

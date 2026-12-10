@@ -38,6 +38,7 @@ const EGRESS = {
   recipients: [
     { key: "0@r1", origin: "https://fill.example.org", account: null, upstreams: [], approved: ["source_images", "derived_images"], table: { name: "fill", upstreams: [], classes: ["source_images", "derived_images"] }, senders: [{ capability: "fill", backend: "cloud-fill", sends: ["source_images", "derived_images"] }] },
     { key: "1@r1", origin: "https://remote-fill.example.org", account: null, upstreams: [], approved: [], table: null, senders: [{ capability: "fill", backend: "remote-fill", sends: ["source_images", "derived_images"] }] },
+    { key: "2@r1", origin: "https://judge.example.org", account: null, upstreams: [], approved: ["source_images", "prompts", "evidence"], table: { name: "judge", upstreams: [], classes: ["source_images", "prompts", "evidence"] }, senders: [{ capability: "judge", backend: "cloud-judge", sends: ["source_images", "prompts", "evidence"] }] },
   ],
   runs_going: [],
 };
@@ -53,11 +54,11 @@ const SPEND: Spend = {
   config: "whizbang.toml",
 };
 
-function hosted(models: unknown = MODELS) {
+function hosted(models: unknown = MODELS, egress: () => Promise<unknown> = () => Promise.resolve(EGRESS)) {
   const request = vi.fn((method: string, path: string, _body?: unknown) => {
     if (path === "/api/backends") return Promise.resolve(BACKENDS);
     if (path === "/api/spend") return Promise.resolve(SPEND);
-    if (path === "/api/egress") return Promise.resolve(EGRESS);
+    if (path === "/api/egress") return egress();
     if (path === "/api/spend/reset") return Promise.resolve({ allowance: 20, epoch: 3 });
     if (path === "/api/models/tiny" && method === "DELETE") return Promise.reject(new Error("tiny is in use by a run going, so it was not removed"));
     if (method === "POST" || method === "DELETE") return Promise.resolve({});
@@ -117,6 +118,34 @@ describe("the models page", () => {
     view.unmount();
   });
 
+  it("never shows a cloud backend in the pass colour unless the list says its recipient takes all it sends", async () => {
+    // Approved in part: the judge sends pictures and evidence too (the fixture's alpha-2).
+    const part = { ...EGRESS, recipients: EGRESS.recipients.map((row) => (row.key === "2@r1" ? { ...row, approved: ["prompts"] } : row)) };
+    const { client } = hosted(MODELS, () => Promise.resolve(part));
+    const view = render(<Models client={client} />);
+    await settle();
+    const judge = panels(view)[1]![3]!;
+    expect(judge).toContain("APPROVED IN PART");
+    expect(judge).toContain("isn't approved for your pictures · the judge's evidence");
+    expect(judge).toContain("Approve…");
+    expect(view.all(".models-panel .model-tag--pass").map((tag) => tag.closest(".model-row")?.getAttribute("data-name"))).toEqual(["tiny", "cloud-fill"]);
+    view.unmount();
+    // A list that cannot be read: no cloud backend is said to be ready.
+    let refuse: ((error: Error) => void) | undefined;
+    const unread = hosted(MODELS, () => new Promise((_, no) => (refuse = no)));
+    const reading = render(<Models client={unread.client} />);
+    await settle();
+    const tags = () => reading.all(".models-panel")[1]!.querySelectorAll(".model-row:not(.model-row--another)");
+    const said = () => Array.from(tags()).map((row) => Array.from(row.querySelectorAll(".model-tag")).map((tag) => tag.textContent).join(" + "));
+    expect(said()).toEqual(["KEY SET + CHECKING", "CHECKING", "NO KEY + CHECKING", "CHECKING"]);
+    refuse?.(new Error("the config file cannot be read"));
+    await settle();
+    expect(said()).toEqual(["KEY SET + NOT KNOWN", "NOT KNOWN", "NO KEY + NOT KNOWN", "NOT KNOWN"]);
+    expect(reading.all(".models-panel:nth-child(2) .model-tag--pass")).toHaveLength(0);
+    expect(reading.text()).toContain("Where pictures go could not be read: the config file cannot be read");
+    reading.unmount();
+  });
+
   it("gets, cancels and removes through the host, Remove asking first and its refusal said on the row", async () => {
     const { client, request, poll } = hosted();
     const view = render(<Models client={client} />);
@@ -162,11 +191,13 @@ describe("the models page", () => {
     expect(row.textContent).toContain("$7.52 left of $10.00");
     expect(view.get(".allowance-row__cap").textContent).toBe("Per run$1.50");
     expect(view.get(".allowance-row__cap").getAttribute("title")).toContain("whizbang.toml");
+    expect(view.text()).not.toContain("this month");
     click(button(view, "Change the allowance"));
     const dialog = view.get("[role=dialog]");
     expect(dialog.getAttribute("aria-modal")).toBe("true");
     expect(dialog.textContent).toContain("This starts a new count");
     expect(dialog.textContent).toContain("$2.48 spent so far closes");
+    expect(dialog.textContent).toContain("Runs already going keep what they hold, under the count they started in.");
     expect(document.activeElement?.id).toBe("allowance-amount");
     const start = () => view.get<HTMLButtonElement>(".allowance-dialog__start");
     expect(start().disabled).toBe(true);
@@ -251,10 +282,19 @@ describe("a model's row", () => {
     expect(keySet.text()).toBe("Geminijudges · ~$0.002 a checkKEY SET");
     const noKey = render(<ModelRow name="Claude" line="judges" state={{ kind: "no-key" }} onHowToAdd={() => undefined} />);
     expect(noKey.text()).toBe("ClaudejudgesNO KEYHow to add");
-    const notApproved = render(<ModelRow name="remote-fill" line="fill" state={{ kind: "not-approved" }} onApprove={onApprove} />);
+    const notApproved = render(<ModelRow name="remote-fill" line="fill" state={{ kind: "ready" }} approval="none" onApprove={onApprove} />);
     expect(notApproved.text()).toBe("remote-fillfillNOT APPROVEDApprove…");
     click(notApproved.get("button"));
     expect(onApprove).toHaveBeenCalled();
+    // A key set, its recipient approved in part: the key's tag is not in the pass colour.
+    const part = render(<ModelRow name="cloud-fill" line="fill" state={{ kind: "key-set" }} approval="part" onApprove={onApprove} />);
+    expect(part.text()).toBe("cloud-fillfillKEY SETAPPROVED IN PARTApprove…");
+    expect(part.all(".model-tag--pass")).toHaveLength(0);
+    const unknown = render(<ModelRow name="cloud-fill" line="fill" state={{ kind: "key-set" }} approval="unknown" onApprove={onApprove} />);
+    expect(unknown.text()).toBe("cloud-fillfillKEY SETNOT KNOWN");
+    expect(unknown.all(".model-tag--pass")).toHaveLength(0);
+    part.unmount();
+    unknown.unmount();
     const notSetUp = render(<ModelRow name="OpenAI" line="judges" state={{ kind: "not-set-up" }} />);
     expect(notSetUp.text()).toBe("OpenAIjudgesNOT SET UP");
     for (const one of [ready, get, installing, bytes, keySet, noKey, notApproved, notSetUp]) one.unmount();

@@ -154,6 +154,7 @@
 .approve__foot { display: flex; align-items: center; justify-content: space-between; padding: 14px 22px; background: var(--color-panel); border-top: 1px solid var(--color-line); }
 .approve__file { color: var(--color-muted); font: var(--text-xs)/14px var(--font-mono); }
 .approve__buttons { display: flex; gap: var(--spacing-2); }
+.approve__buttons .button[aria-disabled="true"] { cursor: default; background: var(--color-hover); color: var(--color-faint); box-shadow: none; }
 
 /* 5 · Run dock's cost (D4.05) */
 .dock-cost { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: var(--radius-md); background: var(--color-panel); box-shadow: 0 0 0 1px var(--color-edge); }

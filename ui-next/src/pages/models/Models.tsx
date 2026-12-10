@@ -8,9 +8,9 @@
 // it opens the review of a backend's recipient, a backend's row or the allowance's dialog,
 // and approves nothing by itself.
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
-import type { Client } from "../../api/client";
-import { confirmEgress, listEgress, nameOf, reviewEgress, rowOfBackend, sameRow, type Listed, type Row } from "../../api/egress";
-import { Recipients } from "../../components/Recipients";
+import { ApiError, type Client } from "../../api/client";
+import { approvalOf, confirmEgress, listEgress, nameOf, reviewEgress, rowOfBackend, type Listed, type Row } from "../../api/egress";
+import { receives, Recipients } from "../../components/Recipients";
 import { COPY } from "../../copy/glossary";
 import { bytes } from "../../format";
 import type { ModelsFocus } from "../../shell/routes";
@@ -43,16 +43,8 @@ export interface ModelsProps {
 const sentence = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const words = COPY.models;
 
-/**
- * Whether a backend's recipient is approved at all (a local backend sends nowhere). What a
- * backend declares it sends is the most any call sends, so a recipient approved for less may
- * still take every call a task makes: preparation says, per call, before Run. Where pictures
- * go says what more it asks for.
- */
-function approvedFor(listed: Listed | null, backend: BackendInfo): boolean {
-  const row = listed ? rowOfBackend(listed, backend.capability, backend.name) : undefined;
-  return !row || row.approved.length > 0;
-}
+/** A refusal that says the config is not what was reviewed: the recipient is picked again. */
+const stale = (error: unknown) => error instanceof ApiError && error.status === 409;
 
 export function Models({ client, focus }: ModelsProps) {
   const [models, setModels] = useState<ModelInfo[] | null>(null);
@@ -62,6 +54,9 @@ export function Models({ client, focus }: ModelsProps) {
   const [unlisted, setUnlisted] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
+  /** After a stale refusal: what the host said, and that the recipient is to be picked again. */
+  const [pickAgain, setPickAgain] = useState<string | null>(null);
+  const pickAgainAt = useRef<HTMLParagraphElement>(null);
   const [asked, setAsked] = useState(0);
   const [helping, setHelping] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
@@ -137,14 +132,27 @@ export function Models({ client, focus }: ModelsProps) {
         },
       );
 
+  // A refusal that says the config changed since the list was read closes the dialog: the
+  // list is read again and the person picks the recipient again. Nothing is reviewed or
+  // approved by itself, since a place in the list may name another recipient by then.
+  const choose = (error: unknown) => {
+    setDialog(null);
+    setPickAgain(words.egress.stale(sentence(error)));
+    void readEgress();
+  };
+
   // A review is asked for by the key the list gave; the dialog shows the host's answer.
   const review = useCallback(
     (change: "approve" | "revoke", row: Row) => {
       setSaid(null);
+      setPickAgain(null);
       setDialog({ change, key: row.key, row, review: null, busy: true });
       reviewEgress(client, row.key).then(
         (answer) => setDialog((open) => (open && open.key === row.key ? { ...open, review: answer, busy: false } : open)),
-        (error: unknown) => setDialog((open) => (open && open.key === row.key ? { ...open, problem: sentence(error), busy: false } : open)),
+        (error: unknown) => {
+          if (stale(error)) choose(error);
+          else setDialog((open) => (open && open.key === row.key ? { ...open, problem: sentence(error), busy: false } : open));
+        },
       );
     },
     [client],
@@ -157,7 +165,7 @@ export function Models({ client, focus }: ModelsProps) {
 
   const confirm = () => {
     const open = dialog;
-    if (!open?.review || open.busy) return;
+    if (!open?.review || open.busy || open.problem) return;
     setDialog({ ...open, busy: true });
     confirmEgress(client, open.change, open.review.id).then(
       (saved) => {
@@ -165,24 +173,18 @@ export function Models({ client, focus }: ModelsProps) {
         setSaid(saved.said);
         again();
       },
-      // The review served once: the dialog says why, and asks for a fresh one.
-      (error: unknown) => setDialog((now) => (now ? { ...now, busy: false, problem: sentence(error) } : now)),
+      (error: unknown) => {
+        if (stale(error)) choose(error);
+        // The review served once: the host's words stay on the dialog, which offers only Not now.
+        else setDialog((now) => (now ? { ...now, busy: false, problem: sentence(error) } : now));
+      },
     );
   };
 
-  const reviewAgain = () => {
-    const open = dialog;
-    if (!open) return;
-    setDialog({ ...open, busy: true });
-    void readEgress().then((answer) => {
-      const row = answer ? sameRow(answer, open.key, open.review?.recipient ?? open.row) : undefined;
-      if (row) review(open.change, row);
-      else {
-        setDialog(null);
-        setSaid(words.egress.gone);
-      }
-    });
-  };
+  // The focus goes to the sentence that says to pick again, once the dialog has shut.
+  useEffect(() => {
+    if (pickAgain && !dialog) pickAgainAt.current?.focus();
+  }, [pickAgain, dialog]);
 
   // Where the address says to look, once what it names is read.
   useEffect(() => {
@@ -307,16 +309,30 @@ export function Models({ client, focus }: ModelsProps) {
           </header>
           {cloud.length === 0 ? <p class="models-panel__empty">{words.noCloud}</p> : null}
           {cloud.map((backend) => {
-            const approved = approvedFor(listed, backend);
             const row = listed ? rowOfBackend(listed, backend.capability, backend.name) : undefined;
-            const state = backendState(backend, approved);
-            const line = [backendLine(backend), state.kind === "no-key" ? words.keyless : state.kind === "not-approved" && row ? words.notApprovedLine(nameOf(row)) : null].filter(Boolean).join(" · ");
+            const state = backendState(backend);
+            const approval = backend.local ? "local" : approvalOf(listed, unlisted !== null, backend.capability, backend.name);
+            const shownApproval = approval === "all" || approval === "local" ? undefined : approval;
+            const sends = row?.senders.find((sender) => sender.capability === backend.capability && sender.backend === backend.name)?.sends ?? [];
+            const missing = row ? sends.filter((one) => !row.approved.includes(one)) : [];
+            const why =
+              state.kind === "no-key"
+                ? words.keyless
+                : approval === "none" && row
+                  ? words.notApprovedLine(nameOf(row))
+                  : approval === "part" && row
+                    ? words.inPartLine(nameOf(row), receives(missing))
+                    : approval === "unknown"
+                      ? words.unknownLine
+                      : null;
+            const line = [backendLine(backend), why].filter(Boolean).join(" · ");
             return (
               <ModelRow
                 key={`${backend.capability}/${backend.name}`}
                 name={backend.name}
                 line={line}
                 state={state}
+                approval={shownApproval}
                 focused={target === backend}
                 onApprove={row ? () => review("approve", row) : undefined}
                 onHowToAdd={() => setHelping(true)}
@@ -358,6 +374,11 @@ export function Models({ client, focus }: ModelsProps) {
       ) : (
         <Recipients recipients={recipientsOf(listed?.recipients ?? [])} onApprove={(key) => openOn("approve", key)} onRevoke={(key) => openOn("revoke", key)} />
       )}
+      {pickAgain ? (
+        <p class="models-page__problem" role="alert" tabIndex={-1} ref={pickAgainAt}>
+          {pickAgain}
+        </p>
+      ) : null}
       {said ? (
         <p class="models-page__said" role="status">
           {said}
@@ -370,7 +391,7 @@ export function Models({ client, focus }: ModelsProps) {
           setChanging(true);
         }}
       />
-      {dialog ? <EgressDialog asked={dialog} file={file} onCancel={() => setDialog(null)} onConfirm={confirm} onAgain={reviewAgain} /> : null}
+      {dialog ? <EgressDialog asked={dialog} file={file} onCancel={() => setDialog(null)} onConfirm={confirm} /> : null}
       {changing ? (
         <AllowanceDialog
           client={client}

@@ -4,9 +4,10 @@
 // config file the approval is saved to, and Not now or Approve. A box is one to tick only
 // when the page takes a toggle; without one the classes are what the approval sets, shown
 // ticked and fixed. Modal (the page's use), it is aria-modal, keeps the focus inside, shuts
-// on Escape and gives the focus back to its opener (src/components/modal.ts). A refusal is
-// said in the host's own words; given `onAgain`, its button asks for a fresh review.
-import { useEffect, useRef, useState } from "preact/hooks";
+// on Escape, opens on Not now and gives the focus back to its opener (src/components/modal.ts),
+// with the page behind it inert. A refusal is said in the host's own words. While `busy` its
+// main button is off (aria-disabled), keeping the focus where it is.
+import { useRef, useState } from "preact/hooks";
 import { COPY } from "../copy/glossary";
 import { useModal } from "./modal";
 import type { DataClass } from "./Recipients";
@@ -39,36 +40,17 @@ export interface ApproveDialogProps {
   onToggle?: (name: DataClass) => void;
   onCancel?: () => void;
   onApprove?: () => void;
-  /** After a refusal: ask for a fresh review. */
-  onAgain?: () => void;
 }
 
 let made = 0;
 
 export function ApproveDialog(props: ApproveDialogProps) {
-  const { recipient, said, address, usedBy, facts = [], classes, note, going, file, modal = false, problem, busy = false, onToggle, onCancel, onApprove, onAgain } = props;
+  const { recipient, said, address, usedBy, facts = [], classes, note, going, file, modal = false, problem, busy = false, onToggle, onCancel, onApprove } = props;
   const [id] = useState(() => `approve-${(made += 1)}`);
   const root = useRef<HTMLElement>(null);
-  useModal(root, onCancel, modal, ".approve__buttons .button--main");
-  // While the host is asked, the main button is off and the focus waits on Not now (or falls
-  // out, from a button that turned off); once the main button can be pressed, the focus goes
-  // to it, unless the reader has moved it to something else of the dialog's.
-  const waited = useRef(busy);
-  useEffect(() => {
-    if (!modal) return;
-    if (busy) {
-      waited.current = true;
-      return;
-    }
-    if (!waited.current) return;
-    waited.current = false;
-    const dialog = root.current;
-    const main = dialog?.querySelector<HTMLElement>(".approve__buttons .button--main");
-    const at = document.activeElement;
-    if (main && dialog && (!dialog.contains(at) || at === dialog || at?.classList.contains("button--second"))) main.focus();
-  }, [modal, busy]);
+  // It opens on Not now, so a stray Enter approves nothing.
+  useModal(root, onCancel, modal, ".approve__buttons .button--second");
   const lines = [{ label: COPY.approve.address, value: address, mono: true }, { label: COPY.approve.usedBy, value: usedBy, mono: false }, ...facts.map((fact) => ({ ...fact, mono: true }))];
-  const again = Boolean(problem && onAgain);
   return (
     <section
       ref={root}
@@ -116,8 +98,9 @@ export function ApproveDialog(props: ApproveDialogProps) {
           <button type="button" class="button button--second" onClick={onCancel}>
             {COPY.approve.notNow}
           </button>
-          <button type="button" class="button button--main" disabled={busy} onClick={again ? onAgain : onApprove}>
-            {again ? COPY.approve.again : (props.confirm ?? COPY.approve.approve(recipient))}
+          {/* Off while the host is asked, but never disabled: a button that turns disabled drops the focus out of the dialog. */}
+          <button type="button" class="button button--main" aria-disabled={busy ? "true" : undefined} onClick={busy ? undefined : onApprove}>
+            {props.confirm ?? COPY.approve.approve(recipient)}
           </button>
         </span>
       </footer>

@@ -4,7 +4,8 @@
 // recipient whole as the host shows it (its origin, its account cut as the engine prints it,
 // where it forwards), the classes the approval sets, the runs going, which a change never
 // cancels; its confirmation sends the review's id alone. A refusal is said in the host's own
-// words, and the dialog then asks for a fresh review.
+// words; one that says the config changed shuts the dialog, and the recipient is picked
+// again from the list read again (src/pages/models/Models.tsx).
 import { ApproveDialog } from "../../components/ApproveDialog";
 import type { Recipient } from "../../components/Recipients";
 import { COPY } from "../../copy/glossary";
@@ -44,7 +45,7 @@ export interface Asked {
   busy: boolean;
 }
 
-export function EgressDialog({ asked, file, onCancel, onConfirm, onAgain }: { asked: Asked; file: string; onCancel: () => void; onConfirm: () => void; onAgain: () => void }) {
+export function EgressDialog({ asked, file, onCancel, onConfirm }: { asked: Asked; file: string; onCancel: () => void; onConfirm: () => void }) {
   const { change, row, review } = asked;
   const shown = review?.recipient ?? row;
   const name = nameOf({ table: review?.table ?? row.table, origin: shown.origin });
@@ -76,10 +77,9 @@ export function EgressDialog({ asked, file, onCancel, onConfirm, onAgain }: { as
         going={going.length > 0 ? (revoke ? words.revokeGoing(goingWords(going)) : words.going(goingWords(going))) : revoke ? words.revokeNone : words.none}
         file={file}
         problem={asked.problem}
-        busy={asked.busy || (!review && !asked.problem)}
+        busy={asked.busy || !review || Boolean(asked.problem)}
         onCancel={onCancel}
         onApprove={onConfirm}
-        onAgain={onAgain}
       />
     </div>
   );

@@ -143,12 +143,22 @@ export function rowOfBackend(listed: Listed, capability: string, backend: string
   return listed.recipients.find((row) => row.senders.some((sender) => sender.capability === capability && sender.backend === backend));
 }
 
-/** The row a review's key names, or the same place in a list read again (its key's revision moves with the config). */
-export function sameRow(listed: Listed, key: string, was?: Shown): Row | undefined {
-  const exact = listed.recipients.find((row) => row.key === key);
-  if (exact) return exact;
-  const place = key.split("@")[0];
-  return listed.recipients.find((row) => row.key.split("@")[0] === place && (!was || (row.origin === was.origin && row.account === was.account)));
+/**
+ * How the recipient a backend sends to is approved for what that backend declares it sends:
+ * every class (`all`), some (`part`: a call that sends another is refused before it sends,
+ * as preparation and admission say), none, or not known: no list yet (`checking`), a list
+ * that could not be read, a backend it names no recipient for, or one whose classes it does
+ * not know (`unknown`). Never `all` without the list saying so.
+ */
+export function approvalOf(listed: Listed | null, unread: boolean, capability: string, backend: string): "all" | "part" | "none" | "checking" | "unknown" {
+  if (unread) return "unknown";
+  if (!listed) return "checking";
+  const row = rowOfBackend(listed, capability, backend);
+  const sends = row?.senders.find((sender) => sender.capability === capability && sender.backend === backend)?.sends;
+  if (!row || !sends) return "unknown";
+  const approved = sends.filter((one) => row.approved.includes(one));
+  if (approved.length === sends.length) return "all";
+  return approved.length === 0 ? "none" : "part";
 }
 
 export const listEgress = (client: Client) => client.request<unknown>("GET", "/api/egress").then(listedOf);
