@@ -36,6 +36,10 @@
 # tier, so two shards together stay within it. Unset, as `just e2e` runs locally, every
 # case runs and all of them are held to the 240.
 #
+# WHIZBANG_E2E_TREES=ui runs the old tree's cases alone, as CI's macOS jobs do until milestone
+# U's switch-over (plan mU, task C1: the new tree's cases run on Linux alone, where its
+# screenshot baselines are made; task S decides it again); unset or `both`, both trees run.
+#
 # The packages are installed as scripts/ui.sh installs them. The reports are kept in
 # target/e2e/ (and html/ for a person), where CI keeps them when a case fails.
 # The whole script is one function, read before any of it runs, so a change to this file
@@ -65,6 +69,11 @@ if [ -n "$shard" ]; then
   limit=120
   why="the Chrome tier's limit for one shard (plan m5), shard $shard"
 fi
+trees=${WHIZBANG_E2E_TREES:-both}
+case "$trees" in
+  both | ui) ;;
+  *) die "WHIZBANG_E2E_TREES must be both or ui: $trees" ;;
+esac
 if [ -n "${WHIZBANG_E2E_LIMIT:-}" ]; then
   limit=$WHIZBANG_E2E_LIMIT
   why="from WHIZBANG_E2E_LIMIT${shard:+, shard $shard}"
@@ -90,7 +99,8 @@ if [ ${#reports[@]} -eq 0 ]; then
   # The packages and Node. The old tree's page is the committed ui/dist/, which the fixture
   # host embeds as the binary does; whether it is what the sources build is `just ui-check`'s.
   scripts/ui.sh install ui
-  [ "$old_all" = 1 ] || scripts/ui.sh install next
+  [ "$old_all" = 1 ] || [ "$trees" = ui ] || scripts/ui.sh install next
+  [ "$trees" = both ] || echo "e2e: the old tree's cases alone (WHIZBANG_E2E_TREES=ui); the new tree's run on Linux"
   # The Chrome the cases run in, said in the log: Playwright drives the one installed here.
   case "$(uname -s)" in
     Darwin) chrome="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ;;
@@ -122,7 +132,7 @@ if [ ${#reports[@]} -eq 0 ]; then
   [ ! -e target/e2e/report.json ] || mv target/e2e/report.json target/e2e/ui/report.json
   reports=(target/e2e/ui/report.json)
 
-  if [ "$old_all" = 0 ]; then
+  if [ "$old_all" = 0 ] && [ "$trees" = both ]; then
     scripts/ui.sh build next
     scripts/ui.sh build next --gallery
     (cd ui-next && WHIZBANG_PLAY_FIXTURE="$fixture" "$OLDPWD/scripts/thread-guard.sh" node_modules/.bin/playwright test ${sharded[@]+"${sharded[@]}"}) || status=$?

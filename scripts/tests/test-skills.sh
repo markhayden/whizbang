@@ -134,9 +134,12 @@ check_kickoff() {
     'cat "$text/title.txt" "$text/body.md"          # read first' \
     'gh pr edit <number> --title "$(cat "$text/title.txt")" --body-file "$text/body.md"' \
     'until run=$(gh run list --commit "$head" --json databaseId' \
-    '.jobs | length'"'"')" -ge 15 ]; do' '[ "$tries" -le 60 ] ||' \
+    '[.jobs[] | select(.name == "changes" and .status == "completed")] | length'"'"')" -ge 1 ]; do' '[ "$tries" -le 60 ] ||' \
+    'scripts/heavy.sh check just check              # once before every push, on that tree' \
+    'scripts/heavy.sh e2e just e2e                  # too, when ui/, ui-next/ or the host changed' \
     'git merge --no-ff --no-edit origin/main' 'git status --short' 'git merge --abort' \
-    'gh pr checks <number> --watch                  # check, scripts (two shards), release, e2e (two shards) and sweeps on macos-15 and ubuntu-22.04, secrets, ci'; do
+    'gh pr checks <number> --watch                  # changes, then the jobs it planned, secrets, ci' \
+    'until [ "$(gh pr checks <number> --json name,bucket --jq '"'"'[.[] | select(.name == "ci" and .bucket != "pending")] | length'"'"')" -ge 1 ]; do'; do
     says "$1" Commands "$text" || return 1
   done
   pr_scan_alone "$1" || return 1
@@ -172,22 +175,27 @@ check_kickoff() {
     'After any edit to either file, read and scan again.' \
     "or a model's name that it knows (but for the folder \`.claude\` and the file" \
     '`CLAUDE.md` of this repo, named as paths)' \
-    '`check (macos-15)`, `scripts (macos-15, shard 1)`, `scripts (macos-15, shard 2)`,' \
-    '`release (macos-15)`, `check (ubuntu-22.04)`, `scripts (ubuntu-22.04, shard 1)`, `scripts (ubuntu-22.04, shard 2)`,' \
-    '`release (ubuntu-22.04)`, `e2e (macos-15, shard 1)`, `e2e (macos-15, shard 2)`, `e2e (ubuntu-22.04, shard 1)`,' \
-    '`e2e (ubuntu-22.04, shard 2)`, `sweeps (macos-15)`, `sweeps (ubuntu-22.04)`, `secrets` and the aggregate `ci`' \
-    '`ci` is listed only once the other fifteen have finished' 'says "no checks reported"' \
-    'a run whose commit is the head lists all sixteen' \
+    '`check (macos-15)`, `check (ubuntu-22.04)`, `sweeps (macos-15)`, `sweeps (ubuntu-22.04)`,' \
+    '`scripts (ubuntu-22.04, shard 1)`, `scripts (ubuntu-22.04, shard 2)`, `release (ubuntu-22.04)`,' \
+    '`e2e (macos-15, shard 1)`, `e2e (macos-15, shard 2)`, `e2e (ubuntu-22.04, shard 1)` and' \
+    'the macOS script tests and' 'release archive run on a push to `main` alone.' \
+    'aggregate `ci` passes when each job the plan gave runners passed and each it gave' \
+    'says "no checks reported"' \
+    'the run whose commit is the head has finished `changes`' \
+    'wait until the check named `ci` has finished too' \
+    'a commit needs no full check' 'never the full `just check`' \
+    'one full `just check` has passed on exactly the tree being pushed' \
+    'run the test that failed, and go back to step 8: one full `just check`' \
     'go back to step 4' 'hand back again with the new commit'; do
     says "$1" Checklist "$text" || return 1
   done
   for text in 'Pull request:' 'Head:' 'Acceptance' 'Decisions' 'Doubts' 'Deferred' 'Refused push:' \
-    'CI: check (macos-15) <result>, scripts (macos-15, shard 1) <result>,' \
-    '    scripts (macos-15, shard 2) <result>, release (macos-15) <result>, check (ubuntu-22.04) <result>,' \
+    'CI: changes <result>, check (macos-15) <result>, check (ubuntu-22.04) <result>,' \
     '    scripts (ubuntu-22.04, shard 1) <result>, scripts (ubuntu-22.04, shard 2) <result>,' \
     '    release (ubuntu-22.04) <result>, e2e (macos-15, shard 1) <result>, e2e (macos-15, shard 2) <result>,' \
     '    e2e (ubuntu-22.04, shard 1) <result>, e2e (ubuntu-22.04, shard 2) <result>, sweeps (macos-15) <result>,' \
-    '    sweeps (ubuntu-22.04) <result>, secrets <result>, ci <result>'; do
+    '    sweeps (ubuntu-22.04) <result>, ui-next <result>, secrets <result>, ci <result>' \
+    '<each job the plan left out: "not run"'; do
     says "$1" "Hand-back format" "$text" || return 1
   done
 }
@@ -452,10 +460,11 @@ changed check_kickoff "$f" 's/Never open, print, quote or copy the word list, an
 changed check_kickoff "$f" 's/The path may be given to another agent working in this repo\.//' "must say: The path may be given"
 changed check_kickoff "$f" 's/, which stays untracked/, which is committed/' "must say: \`.claude/settings.local.json\`, which stays untracked"
 changed check_kickoff "$f" 's/check (macos-15)/check (macOS)/g' "must say:"
-changed check_kickoff "$f" 's/^CI: check (macos-15) <result>, scripts (macos-15, shard 1) <result>/CI: check <result>/' "must say: CI: check (macos-15)"
-changed check_kickoff "$f" 's/scripts (macos-15, shard 2)/scripts (macos-15)/g' "must say:"
+changed check_kickoff "$f" 's/^CI: changes <result>, check (macos-15) <result>/CI: check <result>/' "must say: CI: changes"
+changed check_kickoff "$f" 's/scripts (ubuntu-22.04, shard 2)/scripts (ubuntu-22.04)/g' "must say:"
 changed check_kickoff "$f" 's/e2e (ubuntu-22.04, shard 1)/e2e (ubuntu-22.04)/g' "must say:"
-changed check_kickoff "$f" 's/release (macos-15)/release/g' "must say:"
+changed check_kickoff "$f" 's/release archive run on a push to `main` alone\./release archive run everywhere./' "must say:"
+changed check_kickoff "$f" 's/a commit needs no full check/each commit needs a full check/' "must say: a commit needs no full check"
 changed check_kickoff "$f" 's/release (ubuntu-22.04)/release/g' "must say:"
 changed check_kickoff "$f" '/^scripts\/scan.sh --pr-text /d' "must say: scripts/scan.sh --pr-text"
 changed check_kickoff "$f" 's/^scripts\/scan.sh --pr-text /scripts\/scan.sh --secrets-only --pr-text /' "must say: scripts/scan.sh --pr-text"
@@ -476,7 +485,7 @@ changed check_kickoff "$f" 's/and is not refused: go through those\. Then$/and i
 changed check_kickoff "$f" 's/^gh pr edit <number> /gh pr comment <number> /' "must say: gh pr edit <number>"
 changed check_kickoff "$f" 's/Never retry around the hook, and never use `--no-verify`\.//' "must say: Never retry around the hook"
 changed check_kickoff "$f" '/^until run=/d' "must say: until run="
-changed check_kickoff "$f" 's/ -ge 15 \]; do$/ -ge 11 ]; do/' "must say: .jobs | length"
+changed check_kickoff "$f" 's/ -ge 1 \]; do$/ -ge 0 ]; do/' "must say: [.jobs[]"
 changed check_kickoff "$f" '/"$tries" -le 60/d' 'must say: [ "$tries" -le 60 ]'
 changed check_kickoff "$f" 's/has passed on exactly the tree being pushed/has passed/' "must say: has passed on exactly the tree being pushed"
 changed check_kickoff "$f" 's/owner at once and is rotated/owner/' "must say: owner at once and is rotated"
@@ -643,7 +652,7 @@ AGENTS.md: 1. Run `just setup`. It installs the git hooks and checks the pinned 
 AGENTS.md: 2. Set `WHIZBANG_WORDLIST` to the path of a private word list the owner provides. Set it
 AGENTS.md: The path is never written into a hand-back, a pull request, a commit or a tracked file.
 AGENTS.md: The list itself is never committed, opened, quoted, printed or copied,
-AGENTS.md: | Push | `just check` passed on exactly the tree being pushed (it runs on the working tree, so `git status --short` prints nothing after the commit), then `just scan`: the secrets scan and the clean-room scan. The pre-push hook runs both scans again over every commit the push would publish. Never push with `--no-verify` | Whoever pushes |
+AGENTS.md: | Push | One full `just check` on exactly the tree being pushed (it runs on the working tree, so `git status --short` prints nothing after the commit), and one `just e2e` before it only when `ui/`, `ui-next/` or the playground's host changed; then `just scan`: the secrets scan and the clean-room scan. The pre-push hook runs both scans again over every commit the push would publish. After a CI failure: fix it, run the test that failed, one full `just check`, and push again. Never push with `--no-verify` | Whoever pushes |
 AGENTS.md: `main` is never rewritten or force-pushed. A pushed tag is never moved: a correction is a new
 AGENTS.md: `main`, the pre-push hook and CI. Anyone who can edit the justfile or a script changes what
 AGENTS.md: flag in a bundle of short flags, such as `-cR`, is not caught. The list is repeated in
