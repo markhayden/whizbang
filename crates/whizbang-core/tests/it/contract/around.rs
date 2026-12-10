@@ -8,20 +8,23 @@ use std::sync::{Arc, Mutex};
 use whizbang_core::capability::{
     Bounds, Controls, Declaration, Fault, FaultKind, FillRequest, Filler, JudgeRequest, Message,
     Painted, Part, Picture, Price, Query, Role, SegmentRequest, Stage, StopReason, Support, Turn,
+    feature,
 };
 use whizbang_core::contract::Secrets;
 use whizbang_core::contract::record::{Handed, RunRecord, Status};
 use whizbang_core::contract::{
     Action, ActionDescriptor, Answer, Call, CallError, Capabilities, Capability, Clock, Context,
-    Engine, Executor, Failure, Kind, Place, PreparedCall, Produced, Refusal, RefusalKind, Registry,
-    Request, RequestId, Requirement, RunId, RunState,
+    Engine, Executor, Failure, Kind, Missing, MissingKind, Place, PreparedCall, Produced, Refusal,
+    RefusalKind, Registry, Request, RequestId, Requirement, RunId, RunState,
 };
-use whizbang_core::egress::{Classes, DataClass, Origin, Recipient};
+use whizbang_core::egress::{Classes, DataClass, DispatchPolicy, Origin, Recipient, Ways};
 use whizbang_core::identity::{CanonicalPixels, Digest};
 use whizbang_core::store::Store;
 use whizbang_testkit::around::{FakeWrapper, Saw};
 use whizbang_testkit::barrier::Barriers;
-use whizbang_testkit::capabilities::{FakeFiller, FakeJudge, FakeSegmenter, Paint, roster};
+use whizbang_testkit::capabilities::{
+    FakeFiller, FakeJudge, FakeSegmenter, Paint, roster, sends_nothing,
+};
 use whizbang_testkit::fs_shim::ShimFs;
 use whizbang_testkit::ledger::FakeLedger;
 use whizbang_testkit::scratch::Scratch;
@@ -537,17 +540,54 @@ fn with_the_default_policy_a_backend_that_names_a_recipient_is_refused_at_the_ga
  {
     let origin = Origin::of("https://api.example.com", &Secrets::none()).unwrap();
     let recipient = Recipient::new(origin);
-    // An executor that was given no policy holds the one that approves nothing, and
-    // puts its gate in the gate's place.
+    // An executor that was given no policy holds the one that approves nothing.
+    // Admission asks it as preparation does (plan mU, task B0g): the call is refused
+    // before a run is made, in preparation's words, and nothing sees a request.
     let world = World::new();
-    let remote = Arc::new(FakeFiller::new(Paint::Inverse).sending_to(recipient));
+    let remote = Arc::new(FakeFiller::new(Paint::Inverse).sending_to(recipient.clone()));
     let meter = FakeWrapper::new("meter");
     let answered: Answered = Arc::default();
     let engine = world
         .engine(remote.clone(), vec![asks(&answered)])
         .with_wrapper(Place::Meter, Arc::new(meter.clone()));
+    let missing = refused_at_admission(engine.request(&Request::new(Call::new("asks"))));
+    let whys: Vec<&str> = missing.iter().map(Missing::why).collect();
+    assert_eq!(
+        whys,
+        [
+            "Recipient(https://api.example.com) is not approved to receive source_images, \
+          derived_images"
+        ]
+    );
+    assert_eq!(missing[0].kind(), MissingKind::NotApproved);
+    assert_eq!((remote.requests(), meter.saw()), (0, vec![]));
+    assert_eq!(*answered.lock().unwrap(), []);
+    assert_eq!(world.runs(), []);
+
+    // The executor puts its gate in the gate's place, which refuses what admission
+    // could not know of: a filler that states no class, whose recipient is approved
+    // for source images alone, asked a fill with a prompt. Refused before the backend
+    // was called, and before the meter's place saw it.
+    let world = World::new();
+    let remote = FakeFiller::new(Paint::Inverse).declaring(&[feature::PROMPT]);
+    let remote = remote.sending_to(recipient.clone()).stating(sends_nothing);
+    let remote = Arc::new(remote);
+    let meter = FakeWrapper::new("meter");
+    let answered: Answered = Arc::default();
+    let prompted = {
+        let answered = answered.clone();
+        action("asks", &[Capability::Fill], move |_, context| {
+            let fill = context.capabilities().fill().unwrap();
+            let answer = fill.fill(&request(Some("a red door"))).map(drop);
+            answered.lock().unwrap().push(answer);
+            Ok(Produced::nothing())
+        })
+    };
+    let engine = world
+        .engine(remote.clone(), vec![prompted])
+        .with_ways(approving_source_images(&recipient))
+        .with_wrapper(Place::Meter, Arc::new(meter.clone()));
     let run = ran(engine.request(&Request::new(Call::new("asks"))));
-    // Refused before the backend was called, and before the meter's place saw it.
     let fault = the_fault(&answered);
     assert_eq!(of_kind(&fault), (FaultKind::Rejected, Stage::NotSent));
     assert_eq!(
@@ -564,8 +604,7 @@ fn with_the_default_policy_a_backend_that_names_a_recipient_is_refused_at_the_ga
     assert_eq!(
         refusals[0].why(),
         "nothing was sent to https://api.example.com: the recipient is not approved for the \
-         classes of data the request holds (the classes of data the request holds: none \
-         known before a piece of it is made)"
+         classes of data the request holds (the classes of data the request holds: prompts)"
     );
     let went = record.egress();
     assert_eq!(went.len(), 1);
@@ -656,6 +695,27 @@ fn a_turn() -> Turn {
     Turn::new(parts, StopReason::EndTurn, None, None).unwrap()
 }
 
+/// The ways out of an executor whose policy approves this recipient for source images
+/// alone: admission lets a backend that names it and states no class by (plan mU, task
+/// B0g), and a request known to hold a prompt is the gate's place's to refuse.
+fn approving_source_images(recipient: &Recipient) -> Ways {
+    let images = Classes::of(&[DataClass::SourceImages]);
+    let policy = DispatchPolicy::none().approving(recipient.clone(), images);
+    Ways::none().under(policy.unwrap())
+}
+
+/// What admission refuses a request with (plan mU, task B0g): what is missing, each
+/// as preparation says it. No run is made.
+fn refused_at_admission(answer: Result<Answer, CallError>) -> Vec<Missing> {
+    match answer {
+        Err(CallError::Refused(Refusal::NotReady { action, missing })) => {
+            assert_eq!(action, "asks");
+            missing
+        }
+        other => panic!("admission did not refuse the request as not ready: {other:?}"),
+    }
+}
+
 /// `asks`: an action that asks its segmenter once and then its judge once, and keeps
 /// what each was answered with.
 fn asks_both(answered: &Answered) -> Arc<dyn Action> {
@@ -728,18 +788,60 @@ fn a_segmentation_and_a_judge_request_each_pass_the_three_places_in_order() {
 
 #[test]
 fn a_gate_that_refuses_stops_a_segmentation_and_a_judge_request_before_its_backend() {
-    // Under the policy that approves nothing, the gate of the executor stands in the
-    // gate's place: each backend names a recipient, and neither is called.
+    // Under the policy that approves nothing, admission refuses a call whose backends
+    // name a recipient (plan mU, task B0g), and neither is called.
     let origin = Origin::of("https://api.example.com", &Secrets::none()).unwrap();
     let recipient = Recipient::new(origin);
     let world = World::new();
     let segmenter = Arc::new(FakeSegmenter::new().sending_to(recipient.clone()));
-    let judge = Arc::new(FakeJudge::scripted(vec![Ok(a_turn())]).sending_to(recipient));
+    let judge = FakeJudge::scripted(vec![Ok(a_turn())]).sending_to(recipient.clone());
+    let judge = Arc::new(judge);
+    let answered: Answered = Arc::default();
+    let engine = world.engine_of_two(segmenter.clone(), judge.clone(), vec![asks_both(&answered)]);
+    let missing = refused_at_admission(engine.request(&Request::new(Call::new("asks"))));
+    let kinds: Vec<(Capability, MissingKind)> = (missing.iter())
+        .map(|missing| (missing.capability(), missing.kind()))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            (Capability::Segment, MissingKind::NotApproved),
+            (Capability::Judge, MissingKind::NotApproved)
+        ]
+    );
+    assert_eq!((segmenter.requests(), judge.requests()), (0, 0));
+    assert_eq!(world.runs(), []);
+
+    // The gate of the executor stands in the gate's place, and refuses what admission
+    // could not know of: each backend states no class, its recipient is approved for
+    // source images alone, and each request is known to hold a prompt, a phrase and a
+    // conversation.
+    let world = World::new();
+    let segmenter = FakeSegmenter::new().sending_to(recipient.clone());
+    let segmenter = Arc::new(segmenter.stating(sends_nothing));
+    let judge = FakeJudge::scripted(vec![Ok(a_turn())]).sending_to(recipient.clone());
+    let judge = Arc::new(judge.stating(sends_nothing));
     let meter = FakeWrapper::new("meter");
     let lease = meter.beside("lease");
     let answered: Answered = Arc::default();
+    let asks_a_phrase = {
+        let answered = answered.clone();
+        let needs = [Capability::Segment, Capability::Judge];
+        action("asks", &needs, move |_, context| {
+            let handles = context.capabilities();
+            let picture = request(None).image().clone();
+            let phrase = vec![Query::phrase("a red door").unwrap()];
+            let phrase = SegmentRequest::new(picture, phrase, 1).unwrap();
+            let segmented = handles.segment().unwrap().segment(&phrase).map(drop);
+            answered.lock().unwrap().push(segmented);
+            let judged = handles.judge().unwrap().send(&a_question()).map(drop);
+            answered.lock().unwrap().push(judged);
+            Ok(Produced::nothing())
+        })
+    };
     let engine = world
-        .engine_of_two(segmenter.clone(), judge.clone(), vec![asks_both(&answered)])
+        .engine_of_two(segmenter.clone(), judge.clone(), vec![asks_a_phrase])
+        .with_ways(approving_source_images(&recipient))
         .with_wrapper(Place::Lease, Arc::new(lease.clone()))
         .with_wrapper(Place::Meter, Arc::new(meter.clone()));
     let run = ran(engine.request(&Request::new(Call::new("asks"))));
@@ -955,7 +1057,12 @@ fn a_repeat_of_the_request_of_an_abandoned_run_is_answered_with_that_run_and_nev
 #[test]
 fn the_gates_refusal_says_so_when_it_could_not_be_listed_in_where_the_runs_data_went() {
     let origin = Origin::of("https://api.example.com", &Secrets::none()).unwrap();
-    let remote = Arc::new(FakeFiller::new(Paint::Inverse).sending_to(Recipient::new(origin)));
+    let recipient = Recipient::new(origin);
+    // A filler that states no class, whose recipient is approved for source images
+    // alone, asked a fill with a prompt: admission lets it by (plan mU, task B0g), and
+    // the gate's place refuses it.
+    let remote = FakeFiller::new(Paint::Inverse).declaring(&[feature::PROMPT]);
+    let remote = Arc::new(remote.sending_to(recipient.clone()).stating(sends_nothing));
     // The list of where a run's data went keeps half its room for what was sent:
     // once 64 refused sends are listed, one to a new origin has no entry.
     let run_with = |refused_before: usize| {
@@ -968,10 +1075,11 @@ fn the_gates_refusal_says_so_when_it_could_not_be_listed_in_where_the_runs_data_
                 assert!(context.facts().went(&to, None, none, Handed::Refused));
             }
             let fill = context.capabilities().fill().unwrap();
-            fill.fill(&request(None)).unwrap_err();
+            fill.fill(&request(Some("a red door"))).unwrap_err();
             Ok(Produced::nothing())
         });
         let engine = world.engine(remote.clone(), vec![asks]);
+        let engine = engine.with_ways(approving_source_images(&recipient));
         let run = ran(engine.request(&Request::new(Call::new("asks"))));
         world.record(&run).unwrap()
     };

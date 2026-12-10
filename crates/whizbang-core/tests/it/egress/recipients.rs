@@ -14,12 +14,13 @@ use whizbang_core::egress::{
     Classes, Credential, DataClass, DispatchPolicy, NotApproved, Outgoing, Piece, Recipient,
     SendCheck, Ways,
 };
-use whizbang_testkit::capabilities::{FakeFiller, Paint};
+use whizbang_testkit::capabilities::{FakeFiller, Paint, sends_nothing};
 use whizbang_testkit::sending::FakeSender;
 
 use super::support::{
     ACCOUNT, ACCOUNT_CUT, API, ELSEWHERE, UPSTREAM, a_prompt, account, address, approving, entry,
-    holds, made_up_key, moved, ok, origin, policy, prompts, recipient, run_one,
+    holds, made_up_key, moved, ok, origin, policy, prompts, recipient, refused_at_admission,
+    run_one,
 };
 
 const CLASSES: &str = "the recipient is not approved for the classes of data the request holds";
@@ -35,9 +36,12 @@ fn ways(sender: &Arc<FakeSender>, policy: DispatchPolicy) -> Ways {
 }
 
 /// A filler that names this recipient and sends a prompt to this address for every
-/// request, going on to each address an answer points to.
+/// request, going on to each address an answer points to. It states no class, so
+/// admission asks only whether the recipient may receive something (plan mU, task
+/// B0g), and what its pieces hold is listed, or refused, at the send.
 fn remote(to_whom: Recipient, to: &str) -> Arc<FakeFiller> {
     let filler = FakeFiller::new(Paint::Inverse).sending_to(to_whom);
+    let filler = filler.stating(sends_nothing);
     Arc::new(filler.posting(address(to), a_prompt()))
 }
 
@@ -46,7 +50,7 @@ fn a_derived_image() -> Vec<Piece> {
 }
 
 /// A filler that names the recipient, sends each of these in turn through what its
-/// bounds hand it, and then paints.
+/// bounds hand it, and then paints. It states no class, as [`remote`].
 struct Sends {
     declaration: Declaration,
     each: Vec<(String, Vec<Piece>)>,
@@ -74,7 +78,7 @@ fn sends(each: &[(&str, Vec<Piece>)]) -> Arc<Sends> {
         declaration: Declaration::new(model, &[])
             .unwrap()
             .sending_to(recipient())
-            .declaring_sends(whizbang_testkit::capabilities::sends),
+            .declaring_sends(sends_nothing),
         each: each
             .iter()
             .map(|(to, pieces)| ((*to).to_owned(), pieces.clone()))
@@ -355,41 +359,37 @@ fn a_recipient_that_is_not_the_one_approved_is_refused_in_words_that_say_which_p
         ),
     ];
     for (declared, why, cut) in cases {
+        // Refused at admission, which asks the policy as preparation does (plan mU,
+        // task B0g), before a run is made or its backend makes the prompt it would
+        // send, in preparation's words: the recipient as the engine prints it, its
+        // account cut, and which part of it differs.
         let sender = Arc::new(FakeSender::scripted(vec![ok()]));
-        let ran = run_one(
-            remote(declared.clone(), &format!("{API}/v1/fill")),
+        let filler = remote(declared.clone(), &format!("{API}/v1/fill"));
+        let missing = refused_at_admission(
+            filler.clone(),
             ways(&sender, approved.clone()),
             Secrets::none(),
         );
-        let fault = ran.fault.clone().unwrap();
+        assert_eq!(missing.len(), 1, "{declared:?}");
         assert_eq!(
-            (fault.kind(), fault.stage(), fault.sentence()),
-            (FaultKind::Rejected, Stage::NotSent, why),
+            missing[0].why(),
+            format!("{declared:?} is not approved to receive any data: {why}"),
             "{declared:?}"
         );
-        assert_eq!(sender.requests(), 0);
-        // It is refused at the gate's place, before its backend makes the prompt it
-        // would send: the request itself holds none (ADR 0015).
-        assert_eq!(
-            ran.went(),
-            [entry(API, cut, Classes::none(), Handed::Refused)],
-            "{declared:?}"
-        );
-        assert_eq!(
-            ran.refused(),
-            [(
-                RefusalKind::RequestNotApproved,
-                format!(
-                    "nothing was sent to {API}: {why} (the classes of data the request \
-                     holds: none known before a piece of it is made)"
-                )
-            )]
-        );
-        // No value is in it: not an account, whole or cut, and not an upstream.
+        assert_eq!(missing[0].recipient(), Some(&declared));
+        assert_eq!((filler.requests(), sender.requests()), (0, 0));
+        // What is shown of the account is its cut, or nothing.
+        match cut {
+            Some(cut) => assert!(missing[0].why().contains(&format!(" as {cut}"))),
+            None => assert!(!missing[0].why().contains(" as ")),
+        }
+        // No value is in the reason: not an account, whole or cut, and not an
+        // upstream; and the account is nowhere whole.
         for value in ["acct", "uploads.example.net", "elsewhere"] {
             assert!(!why.contains(value), "{why}");
         }
-        assert!(!holds(&ran.store, "acct_other_0001") && !holds(&ran.store, ACCOUNT));
+        assert!(!missing[0].why().contains("acct_other_0001"));
+        assert!(!missing[0].why().contains(ACCOUNT));
     }
 }
 

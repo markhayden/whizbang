@@ -18,6 +18,7 @@ use whizbang_core::egress::{
 use super::support::{
     ACCOUNT_CUT, API, ELSEWHERE, address, approving, entry, policy, recipient, run_one,
 };
+use whizbang_testkit::capabilities::sends_prompts;
 
 /// A sender of frames of the test's: each request of frames reached the address it
 /// names, at a peer of loopback, and is answered with nothing; each control send is
@@ -155,7 +156,7 @@ fn the_control_send_is_refused_for_a_request_not_dispatched_or_another_origin() 
         declaration: Declaration::new(ModelIdentity::new("remote", "sam3", "1"), &[])
             .unwrap()
             .sending_to(recipient())
-            .declaring_sends(whizbang_testkit::capabilities::sends),
+            .declaring_sends(sends_prompts),
         ends: ends.clone(),
     });
     let ways = Ways::through(behind.clone())

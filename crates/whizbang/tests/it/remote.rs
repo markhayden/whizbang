@@ -178,14 +178,25 @@ fn holds(dir: &Path, needle: &[u8]) -> bool {
 #[test]
 fn a_call_is_sent_through_the_gate_with_its_token_bound_to_its_origin() {
     let remoted = Remoted::new("remote-gate", &["fake-ok"]);
-    // Not approved: the gate refuses the call, and the host sees nothing.
+    // Not approved: admission refuses the call, as preparation would say it (plan mU,
+    // task B0g), and the host sees nothing.
     let table = remoted.table(
         "fake-ok",
         &remoted.host.base(),
         "price_microusd_per_second = 300\nhost_limit_s = 600",
     );
-    let refused = remoted.segment(&remoted.runner(&remoted.over(&table, false)));
-    assert_eq!(refused.outcome().name(), "error", "{:?}", refused.outcome());
+    let executor = remoted.runner(&remoted.over(&table, false));
+    let call = Call::new("segment")
+        .input("image", remoted.image)
+        .argument("query", Value::text("a red thing"));
+    let refused = executor.submit(&call).unwrap_err();
+    assert!(
+        refused
+            .to_string()
+            .ends_with("is not approved to receive source_images, prompts"),
+        "{refused}"
+    );
+    drop(executor);
     assert!(remoted.host.seen().is_empty());
     // Approved: sent, its token carried to the host's origin alone (the front answers
     // nothing without it), and listed where the run's data went with the classes a
