@@ -121,7 +121,7 @@ function MaskLayers({ images, on, faint, dim = true }: { images: LayerImages; on
   if (faint) return <span class="viewer__layer viewer__faint" style={masked(images.edge)} />;
   return (
     <>
-      {dim ? <span class="viewer__layer viewer__dim" style={{ maskImage: `linear-gradient(#000, #000), ${cssUrl(images.mask)}`, WebkitMaskImage: `linear-gradient(#000, #000), ${cssUrl(images.mask)}` }} /> : null}
+      {dim ? <span class="viewer__layer viewer__dim" style={{ maskImage: `linear-gradient(var(--color-canvas), var(--color-canvas)), ${cssUrl(images.mask)}`, WebkitMaskImage: `linear-gradient(var(--color-canvas), var(--color-canvas)), ${cssUrl(images.mask)}` }} /> : null}
       <span class="viewer__layer viewer__veil" style={masked(images.mask)} />
       {(["kept-out", "added", "taken", "edge-before"] as const).map((kind) => {
         const src = images.layers[kind];

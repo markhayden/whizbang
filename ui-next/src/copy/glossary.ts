@@ -567,7 +567,7 @@ export const COPY = {
       found: "Found",
       notFound: "Not found",
       notKnown: "Not known",
-      stroke: "Stroke",
+      drawn: "Stroke",
       tightened: "Tightened",
       setting: { grow: "Grew by", shrink: "Shrank by", close: "Gaps up to", plug: "Holes up to", feather: "Softened by" },
       changed: "Changed",
@@ -589,7 +589,7 @@ export const COPY = {
     masks: {
       made: (share: string) => `Made a mask covering ${share} of the picture.`,
       select: (kept: number, given: number, share: string) => `Kept ${kept} of the ${given} found, as one mask covering ${share} of the picture.`,
-      tighten: (mask: string, stroke: string, tightened: number, samples: number) => `Tightened the stroke to the mark: ${mask} of mask, from a stroke of ${stroke}. ${tightened} of ${samples} samples tightened.`,
+      tighten: (mask: string, drawn: string, tightened: number, samples: number) => `Tightened the stroke to the mark: ${mask} of mask, from a stroke of ${drawn}. ${tightened} of ${samples} samples tightened.`,
       changed: (tool: string, before: string, after: string) => `The mask went from ${before} to ${after} of the picture with ${tool}.`,
       grew: (before: string, after: string, setting: string) => `The mask grew from ${before} to ${after} of the picture: ${setting}.`,
       shrank: (before: string, after: string, setting: string) => `The mask shrank from ${before} to ${after} of the picture: ${setting}.`,

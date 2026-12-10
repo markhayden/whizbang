@@ -83,13 +83,13 @@ export function masksAnswer(record: RunRecordView, family: "making" | "shaping")
     faint.push(...given.map((one) => one.id).filter((id) => id !== made?.id));
     key.push("kept", "found");
   } else if (tool === "tighten") {
-    const stroke = measured(record, "stroke_area_px");
+    const drawn = measured(record, "stroke_area_px");
     const mask = measured(record, "mask_area_px");
     const samples = measured(record, "samples");
     const tightened = measured(record, "samples_tightened");
-    if (stroke !== null && mask !== null && samples !== null && tightened !== null) {
-      said = words.tighten(COPY.result.px(mask), COPY.result.px(stroke), tightened, samples);
-      facts.push({ label: COPY.result.facts.stroke, value: COPY.result.px(stroke) }, { label: COPY.result.facts.tightened, value: `${tightened} of ${samples}` });
+    if (drawn !== null && mask !== null && samples !== null && tightened !== null) {
+      said = words.tighten(COPY.result.px(mask), COPY.result.px(drawn), tightened, samples);
+      facts.push({ label: COPY.result.facts.drawn, value: COPY.result.px(drawn) }, { label: COPY.result.facts.tightened, value: `${tightened} of ${samples}` });
     }
     key.push("mask");
   } else key.push("mask");
