@@ -450,8 +450,7 @@ fn the_cli_form_makes_the_same_call_in_a_shell() {
             None => format!("{line}\n"),
         })
         .collect();
-    let mut shell = whizbang_testkit::binary::command(env!("CARGO_BIN_EXE_whizbang"))
-        .under_shell(&format!("set -e\n{script}"));
+    let mut shell = crate::models::binary().under_shell(&format!("set -e\n{script}"));
     shell.env("WHIZBANG_STORE", &root);
     let out = shell.output().unwrap();
     let printed = String::from_utf8(out.stdout).unwrap();
