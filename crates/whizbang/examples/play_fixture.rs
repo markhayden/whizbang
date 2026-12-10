@@ -40,7 +40,8 @@
 //! the default, takes a free port), `--stdin-quit` (quit when the standard input ends, so
 //! a test that dies leaves no host behind), `--third-kit` (a kit of fake actions,
 //! `tinker`, beside the build's: `SPEC.md` section 1's rule that a kit needs no change
-//! to a door), and, built with the feature `page-dir` (as `scripts/e2e.sh` builds it),
+//! to a door), `--two-accounts` (two judges that send to the two accounts, plan mU, task
+//! B8), and, built with the feature `page-dir` (as `scripts/e2e.sh` builds it),
 //! `--page-dir <absolute folder>`: the page from that folder instead of the embedded one,
 //! as `whizbang play --page-dir` serves it in a debug build (plan mU, task B1a).
 
@@ -118,6 +119,21 @@ fn config_text() -> String {
          [egress.recipients.alpha-2]\norigin = \"https://accounts.example.org\"\n\
          account = \"acct-alpha-2\"\nclasses = [\"prompts\"]\n"
     )
+}
+
+/// With `--two-accounts`: two judges at the one origin of the config's two accounts whose
+/// first four characters are alike, each under its own (plan mU, task B8), so each recipient
+/// is asked for and Models can approve and revoke them apart.
+fn two_accounts_text() -> String {
+    (1..=2)
+        .map(|n| {
+            format!(
+                "\n[backends.judge.alpha-{n}]\nkind = \"{KIND}\"\nmodel = \"alpha-{n}\"\n\
+                 url = \"https://accounts.example.org/v1\"\n\n[backends.judge.alpha-{n}.settings]\n\
+                 account = \"acct-alpha-{n}\"\n"
+            )
+        })
+        .collect()
 }
 
 /// The third kit's one task: it takes a picture and hands back nothing.
@@ -454,6 +470,7 @@ fn host() {
     let mut port: u16 = 0;
     let mut stdin_quit = false;
     let mut third_kit = false;
+    let mut two_accounts = false;
     #[cfg(all(debug_assertions, feature = "page-dir"))]
     let mut page_dir: Option<PathBuf> = None;
     let mut args = std::env::args().skip(1);
@@ -463,6 +480,7 @@ fn host() {
             "--port" => port = args.next().and_then(|p| p.parse().ok()).unwrap_or(0),
             "--stdin-quit" => stdin_quit = true,
             "--third-kit" => third_kit = true,
+            "--two-accounts" => two_accounts = true,
             #[cfg(all(debug_assertions, feature = "page-dir"))]
             "--page-dir" => page_dir = args.next().map(PathBuf::from),
             other => fail(&format!("unknown argument {other}")),
@@ -485,7 +503,11 @@ fn host() {
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(&env, std::fs::Permissions::from_mode(0o600));
     }
-    std::fs::write(&config, config_text()).unwrap_or_else(|error| fail(&error.to_string()));
+    let mut text = config_text();
+    if two_accounts {
+        text.push_str(&two_accounts_text());
+    }
+    std::fs::write(&config, text).unwrap_or_else(|error| fail(&error.to_string()));
     let kit = PlayKit::new();
     let mut kinds = wiring::kinds(&OneWorker::installed());
     kinds
