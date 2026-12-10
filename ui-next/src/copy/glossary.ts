@@ -4,6 +4,8 @@
 // not edited; from now on this file is the only source of tooltip and label copy. A tooltip
 // shows the title and the text; the same words are used wherever the term appears.
 
+import { bytes } from "../format";
+
 /** The groups of terms, in the order the glossary gives them. */
 export const SECTIONS = [
   "Words for the app itself",
@@ -416,4 +418,79 @@ export const COPY = {
     back: "‹ Back to the run",
   },
   sendToNone: "No task takes this result.",
+
+  // The words of the task form (plan mU, task B2a): frame 01's form and run dock, D1.9's
+  // checking forms, D4.05's cost review and D4.06's not ready.
+  form: {
+    readiness: {
+      ready: "READY",
+      noKey: "NO KEY",
+      notApproved: "NOT APPROVED",
+      get: (size?: number) => (size === undefined ? "GET" : `GET · ${bytes(size)}`),
+      update: (size?: number) => (size === undefined ? "UPDATE" : `UPDATE · ${bytes(size)}`),
+      damaged: "DAMAGED",
+      checking: "CHECKING",
+      notReady: "NOT READY",
+    },
+    error: {
+      needed: "Give a value.",
+      number: "A number.",
+      whole: "A whole number.",
+      least: (min: number) => `At least ${min}.`,
+      most: (max: number) => `At most ${max}.`,
+    },
+    give: (labels: string) => `Give ${labels}.`,
+    checking: "Checking…",
+    uploading: "Uploading…",
+    notPrepared: "The call could not be prepared.",
+    refused: "The host refused this call.",
+    cannot: "This call cannot run now.",
+    prepareAgain: "Try again",
+    stale: (said: string) => `${said} Nothing ran. The call is being prepared again with the values shown: look at the plan and press Run once more.`,
+    bought: (capability: string, requests: number) => (capability === "fill" ? `${requests} ${requests === 1 ? "fill" : "fills"}` : `${requests} ${capability} ${requests === 1 ? "call" : "calls"}`),
+    kind: { edit: "edit", check: "check", tool: "tool" },
+    run: "Run",
+    runKey: "⌘↵",
+    optional: "optional",
+    keepOutHere: (count: number) => (count === 0 ? "▾" : `${count} here ▾`),
+    stop: { label: "Stop before filling", said: "Just make the mask, free, to check it first." },
+    picture: {
+      choose: "Choose a picture…",
+      drop: "or drop one here. PNG or JPEG.",
+      remove: "Remove",
+      add: "Add a picture…",
+      size: (width: number, height: number) => `${width} × ${height}`,
+    },
+    artifact: { empty: "Given from the library or an earlier run", clear: "Clear" },
+    canvas: { title: "Drop a picture to start", said: "or choose one in the form. PNG or JPEG." },
+    plan: {
+      title: "Plan",
+      free: "free",
+      local: (requests: number) => `${requests} req · free`,
+      paid: (requests: number, each: string) => `${requests} × ${requests > 1 ? "≤ " : ""}${each}`,
+      notReady: "not ready",
+      attempts: "Attempts",
+      attemptWords: (asked: number, allowed: number, ready: boolean) => (!ready ? `${asked} asked` : allowed >= asked ? `${asked}` : `${allowed} of the ${asked} asked`),
+      upTo: "Up to",
+    },
+    notReady: {
+      place: (task: string) => `FORM · ${task}`,
+      title: (choice: string) => `${choice} isn't ready`,
+      approve: "Approve…",
+      models: "Models",
+    },
+    draft: { kept: (when: string) => `Kept ${when}`, startOver: "Start over" },
+    checkingForm: {
+      useCase: "Use case",
+      general: "general · any pictures",
+      candidate: "Edited picture",
+      source: "Source picture",
+      references: "References",
+      brief: "What should be true",
+      pictures: "Pictures",
+      first: "Measure first",
+      details: { align: "Align the pair", change_map: "Change map", edge_similarity: "Edges", tiles: "Tiles of the picture" } as Record<string, string>,
+    },
+    unknownTask: (task: string) => `This build has no task named ${task}.`,
+  },
 } as const;
