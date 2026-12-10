@@ -2,17 +2,23 @@
 // Finding things and Painting each make their own; an edit task's viewer shows the picture
 // it made over the one it was given, with its box and its painted area, and its answer is
 // the run page's (task B3); any other family's viewer shows what the run gave and made, and
-// its answer is task B4b's.
+// its answer is task B4b's: Measuring, Seam bands, Geometry and views, Checking, and the loop.
 import type { RunRecordView } from "../api/resume";
 import { COPY } from "../copy/glossary";
 import { familyOf, inputsOf, outputsOf, pictureOfRecord, type Answer } from "./family";
+import { bandsAnswer, type BandRead } from "./bands/answer";
+import { checkingAnswer } from "./checking/answer";
+import { loopAnswer } from "./edit/attempts";
+import { seamAnswer } from "./edit/seam";
 import { findingAnswer } from "./finding/answer";
+import { geometryAnswer, type GeometryRead } from "./geometry/answer";
+import { measuringAnswer, type MeasureRead } from "./measuring/answer";
 import { masksAnswer } from "./masks/answer";
 import { paintingAnswer } from "./painting/answer";
 import { placesAnswer, type Place } from "./places/answer";
 
 /** What the page has read beside the record: a place's location. */
-export interface Read {
+export interface Read extends MeasureRead, BandRead, GeometryRead {
   place?: Place | null;
 }
 
@@ -28,6 +34,16 @@ export function answerOf(record: RunRecordView, read: Read = {}): Answer | null 
       return findingAnswer(record);
     case "painting":
       return paintingAnswer(record);
+    case "measuring":
+      return measuringAnswer(record, read);
+    case "bands":
+      return bandsAnswer(record, read);
+    case "geometry":
+      return geometryAnswer(record, read);
+    case "checking":
+      return checkingAnswer(record);
+    case "edit":
+      return loopAnswer(record) ?? (record.action === "seam" ? seamAnswer(record) : null);
     default:
       return null;
   }

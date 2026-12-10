@@ -20,7 +20,7 @@ const mask = (port: string, at: string, share: number | null, on: string | null 
 
 describe("the families", () => {
   it("names each action's family as the spec's list does", () => {
-    expect(["rect", "tighten", "feather", "labels", "render", "remove_checked", "measure"].map(familyOf)).toEqual(["places", "making", "shaping", "finding", "painting", "edit", "other"]);
+    expect(["rect", "tighten", "feather", "labels", "render", "remove_checked", "measure", "fan", "cut", "source-fidelity", "echo"].map(familyOf)).toEqual(["places", "making", "shaping", "finding", "painting", "edit", "measuring", "bands", "geometry", "checking", "other"]);
   });
 });
 

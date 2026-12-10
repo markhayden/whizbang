@@ -148,6 +148,7 @@ done
 [ "$(rows scripts/e2e-retired/b8.tsv | cut -f 1 | grep -c '^ui/e2e/')" = 5 ] || fail "b8.tsv retires five cases: models ×5; status · ProgressBar, SpendMeter, AllowanceBar, CostTable waits for B3"
 [ "$(rows scripts/e2e-retired/b3.tsv | grep '^ui/e2e/' | cut -f 1,2 | sort -u | wc -l | tr -d ' ')" = 20 ] || fail "b3.tsv retires twenty cases: reconnect ×2, run ×9, send ×5, readiness · a paid run, inputs · box and stroke, changed on disk and picked in search"
 [ "$(rows scripts/e2e-retired/b4a.tsv | grep '^ui/e2e/' | cut -f 1,2 | sort -u | wc -l | tr -d ' ')" = 4 ] || fail "b4a.tsv retires four cases: canvas, compare ×2 and connections; compare · a pinned baseline is B9b's"
+[ "$(rows scripts/e2e-retired/b4b.tsv | grep -c '^ui/e2e/')" = 0 ] && [ "$(rows scripts/e2e-retired/b4b.tsv | grep '^ui/src/' | cut -f 1,2 | sort -u | wc -l | tr -d ' ')" = 2 ] || fail "b4b.tsv retires no case and two unit groups: the result screen's two, which span B4a and B4b"
 # A line that is wrong in each way is found.
 mkdir -p "$tmp/retired"
 bad() { printf '%s\n' "$2" >"$tmp/retired/$1.tsv"; out=$(held "$tmp/retired/$1.tsv") && fail "a bad line passed: $2"; printf '%s\n' "$out"; }
