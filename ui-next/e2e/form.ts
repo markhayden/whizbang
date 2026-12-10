@@ -12,10 +12,12 @@ export async function openForm(page: Page, host: Host, route: string): Promise<v
   await page.goto(`${host.address}${route}`);
 }
 
-/** A picture of this seed for a field's file input, and its upload answered. */
+/** A picture of this seed for a field's file input, kept flat when asked, and its upload answered. */
 export async function give(page: Page, field: string, name: string, seed: number, size?: [number, number]): Promise<void> {
   const answered = page.waitForResponse((response) => response.url().includes("/api/pictures") && response.request().method() === "POST");
   await page.locator(`input[type=file]#field-${field}`).setInputFiles({ name, mimeType: "image/png", buffer: size ? picture(seed, size[0], size[1]) : picture(seed) });
+  // A picture twice as wide as tall is asked about before it is sent (task B2b): kept flat.
+  if (size && size[0] === size[1] * 2) await page.getByRole("button", { name: "A flat picture" }).click();
   expect((await answered).status(), field).toBe(201);
 }
 
