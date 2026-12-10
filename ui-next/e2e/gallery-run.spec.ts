@@ -31,18 +31,18 @@ test("the run page at 1440: making the mask, painting it out, stopped before sen
     await page.locator("#field-prompt").fill("the hose");
     await runWhenReady(page);
     await expect(step(page, "running", "segment")).toBeVisible();
-    await expect(page.locator(".run-picture__img")).toBeVisible();
+    await expect(page.locator(".viewer__img").first()).toBeVisible();
     await expect.soft(page).toHaveScreenshot("run-02-1440.png", await still(page));
     // 03: held at the fill, which holds its cost.
     await script(request, host, "release,hold-fill");
     await expect(step(page, "running", "fill")).toBeVisible();
     await expect(page.locator(".run-side")).toContainText("$0.04");
-    await expect(page.locator(".run-picture__img")).toBeVisible();
+    await expect(page.locator(".viewer__img").first()).toBeVisible();
     await expect.soft(page).toHaveScreenshot("run-03-1440.png", await still(page));
     await script(request, host, "release");
     // 04: done.
     await expect(badge(page)).toHaveText("DONE");
-    await expect(page.locator(".run-picture__img")).toBeVisible();
+    await expect(page.locator(".viewer__img").first()).toBeVisible();
     await expect.soft(page).toHaveScreenshot("run-04-1440.png", await still(page));
     // 03b: stopped before a fill whose recipient is not approved.
     await openForm(page, host, "#/k/rascal/remove_prompt");
@@ -53,7 +53,7 @@ test("the run page at 1440: making the mask, painting it out, stopped before sen
     await page.locator("#field-stop").check();
     await runWhenReady(page);
     await expect(page.locator(".run-main .callout .badge")).toHaveText("STOPPED BEFORE SENDING");
-    await expect(page.locator(".run-picture__img")).toBeVisible();
+    await expect(page.locator(".viewer__img").first()).toBeVisible();
     await expect.soft(page).toHaveScreenshot("run-03b-1440.png", await still(page));
   });
 });

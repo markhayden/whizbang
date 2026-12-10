@@ -8,7 +8,7 @@
 // gave is put in as text. The result viewer itself (Swipe, layers, zoom) is task B4a's.
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { artifactPath, IDENTITY, overlayPath, type Client } from "../../api/client";
+import { artifactPath, IDENTITY, type Client } from "../../api/client";
 import { draftOf, localStore, saveDraft, type Draft } from "../../api/drafts";
 import { fetchCard } from "../../api/library";
 import { draftFrom, sameDraft, type OpenDraft, type RunRecordView } from "../../api/resume";
@@ -22,7 +22,6 @@ import { kitTone, type Tone } from "../../components/kitTone";
 import { OfflineBand } from "../../components/OfflineBand";
 import { onMac } from "../../components/TopBar";
 import { StepFailed } from "../../components/StepChain";
-import { Tabs } from "../../components/Tabs";
 import { UseIt } from "../../components/UseIt";
 import { COPY } from "../../copy/glossary";
 import { ago, elapsed, middle, percent } from "../../format";
@@ -32,6 +31,9 @@ import { hrefOf } from "../../shell/routes";
 import { followers, going as goingOf, START, type Followed, type Follower } from "./follow";
 import { endBadge, failedStep, lastStep, nothingFound, progressOf, stepsOf, type StepEntry, type StepRow } from "./steps";
 import { destinationsOf } from "./useit";
+import { selectDraft } from "../../families/finding/answer";
+import { mainOf, ResultFacts, ResultViewer, SaveButton, useResult } from "../result/Result";
+import { Viewer } from "../result/Viewer";
 
 export interface RunProps {
   id: string;
@@ -265,7 +267,6 @@ function Picture({ client, id }: { client: Client; id: string }) {
 export function RunMain(props: RunProps) {
   const [seen, follower] = useSeen(props);
   const { state, going, entries, record } = seen;
-  const [view, setView] = useState<string | null>(null);
   if (!state.last && state.problem) {
     return (
       <div class="run-main">
@@ -275,16 +276,8 @@ export function RunMain(props: RunProps) {
   }
   const args = state.arguments ?? {};
   const input = pictureOf(seen.task, args, record);
-  const outputs = record?.outputs ?? state.last?.outputs ?? [];
-  const result = outputs.find((one) => one.type === "image")?.id ?? null;
+  // While it runs: the picture it was given, and the mask once a step has made one.
   const stepMask = [...entries].reverse().flatMap((entry) => (entry.kind === "step" ? (entry.outputs ?? []) : [])).find((one) => one.type === "mask")?.id ?? null;
-  const mask = outputs.find((one) => one.type === "mask")?.id ?? (going ? stepMask : null);
-  const views = going
-    ? [{ id: "live", label: COPY.run.views.live }, ...(input ? [{ id: "before", label: COPY.run.views.before }] : []), ...(mask ? [{ id: "mask", label: COPY.run.views.mask }] : [])]
-    : [...(input ? [{ id: "before", label: COPY.run.views.before }] : []), ...(result ? [{ id: "after", label: COPY.run.views.after }] : []), ...(mask ? [{ id: "mask", label: COPY.run.views.mask }] : [])];
-  const chosen = views.find((one) => one.id === view)?.id ?? (going ? "live" : result ? "after" : mask ? "mask" : "before");
-  // A mask is shown over its picture, as the host draws it.
-  const shownPath = chosen === "after" && result ? artifactPath(result) : chosen === "mask" && mask ? overlayPath(mask, input) : chosen === "live" && stepMask ? overlayPath(stepMask, input) : input ? artifactPath(input) : null;
   return (
     <div class="run-main">
       {state.lost ? <OfflineBand seconds={null} onTry={() => follower?.retry()} /> : null}
@@ -302,8 +295,11 @@ export function RunMain(props: RunProps) {
         </p>
       ) : null}
       <div class="run-main__stage">
-        <div class="run-main__views">{views.length > 0 ? <Tabs label={COPY.run.views.label} tabs={views} current={chosen} onPick={setView} /> : null}</div>
-        <Shown client={props.client} path={shownPath} name={views.find((one) => one.id === chosen)?.label ?? ""} />
+        {!going && record ? (
+          <ResultViewer client={props.client} record={record} />
+        ) : (
+          <Viewer key={`${props.id}-live`} client={props.client} shows={{ before: input, after: null, mask: going ? stepMask : null, maskBefore: null, kind: "picture" }} />
+        )}
       </div>
     </div>
   );
@@ -402,6 +398,9 @@ function Ended(props: RunProps & { seen: Seen; follower: Follower | null }) {
   const record = seen.record!;
   const open = opener(props, record, props.follower);
   const [using, setUsing] = useState(false);
+  const { answer: found } = useResult(props.client, record);
+  const answer = record.outcome === "completed" ? found : null;
+  const main = record.outcome === "completed" && !record.continue ? mainOf(record, answer) : null;
   const took = record.start_ms && record.end_ms ? elapsed(record.end_ms - record.start_ms) : "";
   const facts = COPY.run.facts(took, costWords(record), ago(record.end_ms ?? seen.time, seen.time));
   const from = continueStep(record);
@@ -434,7 +433,9 @@ function Ended(props: RunProps & { seen: Seen; follower: Follower | null }) {
   const badge = endBadge(record.outcome, record.verdict?.word);
   const stopped = record.continue?.case === "stopped";
   const said =
-    badge === "held"
+    answer && badge === "done" && !stopped
+      ? answer.said
+      : badge === "held"
       ? COPY.run.said.held
       : badge === "failed"
         ? COPY.run.said.failed
@@ -446,6 +447,9 @@ function Ended(props: RunProps & { seen: Seen; follower: Follower | null }) {
               ? COPY.run.said.stoppedAt(record.continue.kept_steps.at(-1) ?? "", record.continue.runs.join(", "))
               : COPY.run.said.done(madeWords(record));
   const destinations = record.send_to ?? [];
+  // Pick what to keep opens select on every mask found (frame D1.4), through the same opener
+  // as Use it, so an unrun draft of select is asked about before it is replaced.
+  const pickDraft = main?.kind === "pick" ? selectDraft(record, tasksOf(props.hello)) : null;
   return (
     <div class="run-ended">
       <AnswerBar
@@ -456,8 +460,14 @@ function Ended(props: RunProps & { seen: Seen; follower: Follower | null }) {
         actions={
           <>
             {proceed ?? (badge === "cancelled" ? again : null)}
+            {main && (main.kind === "save-picture" || main.kind === "save-cutout" || main.kind === "save-mask") ? <SaveButton client={props.client} record={record} main={main} /> : null}
+            {main?.kind === "pick" && pickDraft ? (
+              <Button kind="main" onClick={() => open(pickDraft, "send")}>
+                {main.label}
+              </Button>
+            ) : null}
             {destinations.length > 0 ? (
-              <Button kind="second" pressed={using} onClick={() => setUsing(!using)}>
+              <Button kind={main?.kind === "use-it" ? "main" : "second"} pressed={using} onClick={() => setUsing(!using)}>
                 {`${COPY.useIt.label} ▾`}
               </Button>
             ) : null}
@@ -493,26 +503,6 @@ function UseItPopover(props: RunProps & { record: RunRecordView; onPick: (draft:
   );
 }
 
-/** The picture of the view chosen. */
-function Shown({ client, path, name }: { client: Client; path: string | null; name: string }) {
-  const [src, setSrc] = useState<string | null>(null);
-  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
-  useEffect(() => {
-    setSrc(null);
-    if (!path) return;
-    const controller = new AbortController();
-    client.blobUrl(path, controller.signal).then(setSrc, () => setSrc(null));
-    return () => controller.abort();
-  }, [client, path]);
-  if (!path) return <p class="run-main__nothing">{COPY.run.nothingToShow}</p>;
-  return (
-    <div class="run-picture">
-      {size ? <span class="task-canvas__size">{COPY.form.picture.size(size.width, size.height)}</span> : null}
-      {src ? <img class="run-picture__img" src={src} alt={name} onLoad={(event) => setSize({ width: (event.currentTarget as HTMLImageElement).naturalWidth, height: (event.currentTarget as HTMLImageElement).naturalHeight })} /> : <p class="run-main__nothing">{COPY.run.loading}</p>}
-    </div>
-  );
-}
-
 // ---- The right panel: what it spent or made, and its steps. ----
 
 export function RunSide(props: RunProps) {
@@ -542,6 +532,7 @@ export function RunSide(props: RunProps) {
           </>
         ) : (
           <>
+            {record.outcome === "completed" ? <ResultFacts client={props.client} record={record} /> : null}
             {line(COPY.run.made, madeWords(record))}
             {(record.cost?.lines ?? []).map((one) => line(COPY.run.costLine(one.capability, one.requests, one.backend), one.free ? COPY.run.free : amount(one.cost)))}
             {line(COPY.run.total, costWords(record))}

@@ -1226,8 +1226,8 @@ D1.2, D1.3 (a location drawn), D1.4 and D1.4b (found; labels with unknown names)
    Painting, each from the settled table.
 4. **Export**: Save picture and mask export.
 
-- [ ] Done when: `maskview.test.ts` (each state's layers; the outline at 0.5),
-  `answers.test.ts` (each family's bar from a fixture record), `viewer.test.ts` (fit, zoom
+- [x] Done when: `maskview.test.ts` (each state's layers; the outline at 0.5),
+  `answers.test.ts` (each family's bar from a fixture record), `viewer.test.tsx` (fit, zoom
   stated, compare modes), screenshots of each family's result (Ubuntu, 1440), and the
   Chrome cases `canvas.spec.ts: tall and wide pictures keep their shape at fit`,
   `compare.spec.ts: side by side, swipe and difference at one zoom`,
@@ -1238,8 +1238,10 @@ D1.2, D1.3 (a location drawn), D1.4 and D1.4b (found; labels with unknown names)
   each on artifacts the fixture host made.
 
 Rows retired (`b4a.tsv`): canvas, compare ×2, connections. Unit groups:
-components/pictures (Canvas, Compare), result (masks over their picture, every output
-labelled, send, run again, copy). O1-30, 31, 34, 36, 44, 45, 46, 49, 50a, 51, 54, 66, 72,
+components/pictures (Canvas, Compare). The result screen's two groups span B4a and B4b and
+retire in B4b, the later to land: B4a carries their masks over their picture (`viewer.test.tsx`,
+`results.spec.ts`), and B3 their send, run again and copy; every output labelled (O1-30) is
+not carried by B4a, and B4b carries it before it retires them. O1-30 (to B4b), 31, 34, 36, 44, 45, 46, 49, 50a, 51, 54, 66, 72,
 85, 87 (layer key), 89; P-A (these families), P-G.
 Files likely touched: `ui-next/src/families/{places,masks,finding,painting}/**`,
 `ui-next/src/pages/result/**`, `ui-next/e2e/{canvas,compare,connections,results}.spec.ts`,
