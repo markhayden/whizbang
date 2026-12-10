@@ -15,6 +15,8 @@ async function still(page: Page) {
     await document.fonts.ready;
     await Promise.all([...document.images].map((image) => (image.complete ? undefined : new Promise((done) => image.addEventListener("load", done, { once: true })))));
   });
+  // What moves is masked at one width, so a longer time does not move the mask's edge.
+  await page.addStyleTag({ content: ".run-head__facts, .answer__facts, .callout__facts { display: inline-block; width: 220px; overflow: hidden; white-space: nowrap; }" });
   const moving = [".run-head__facts", ".answer__facts", ".callout__facts", ".run-side__caption--row > span:last-child", ".run-steps__figures", ".run-side__line:has(dt:text-is('Took')) dd"];
   return { animations: "disabled" as const, caret: "hide" as const, scale: "css" as const, mask: moving.map((selector) => page.locator(selector)) };
 }
