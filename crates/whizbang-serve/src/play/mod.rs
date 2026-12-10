@@ -142,13 +142,29 @@ pub trait Play: Send + Sync {
     fn choosers(&self, _action: &str) -> Vec<(String, Vec<Json>)> {
         Vec::new()
     }
-    /// A picture the page sent, and the name it came with: decoded within the core's
-    /// limits and kept in the store with its name beside it; what was made of it, or why
-    /// not.
-    fn picture(&self, _bytes: &[u8], _name: &str) -> Result<Json, Refused> {
+    /// A picture the page sent, the name it came with and the projection the page said
+    /// (plan mU, task H2), none when it said none: decoded within the core's limits and
+    /// kept in the store with its name beside it; what was made of it, its projection
+    /// among it, or why not.
+    fn picture(
+        &self,
+        _bytes: &[u8],
+        _name: &str,
+        _projection: Option<whizbang_core::identity::Projection>,
+    ) -> Result<Json, Refused> {
         Err(Refused::new(
             501,
             "this build takes no picture from the page yet",
+        ))
+    }
+    /// A grey picture the page dropped as a mask on the stored picture `onto` names, and
+    /// the name it came with (plan mU, task H2): held as `whizbang store import --mask
+    /// --onto` holds one, and kept as a mask bound to that picture; what was made of it,
+    /// or why not.
+    fn mask(&self, _bytes: &[u8], _onto: &str, _name: &str) -> Result<Json, Refused> {
+        Err(Refused::new(
+            501,
+            "this build takes no mask from the page yet",
         ))
     }
     /// The pictures the playground kept, newest first: at most `limit`, after the one

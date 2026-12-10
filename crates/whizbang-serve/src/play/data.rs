@@ -10,9 +10,11 @@
 //! Each passes the guard as every route does, takes one of the places of what is shown
 //! whole (a plane asked with `edge`, one of the thumbnails'), as the thumbnail route does,
 //! and answers what the [`super::Play`] says, its texts escaped there. A JSON answer is at
-//! most [`DATA_MOST_BYTES`], else 413 naming that bound. Every answer, a refusal too, is
-//! served under [`DATA_POLICY`] beside the `X-Content-Type-Options: nosniff` every answer
-//! carries: it is data, never a page.
+//! most [`DATA_MOST_BYTES`], else 413 naming that bound. Every answer of these handlers, a
+//! refusal of theirs too, is served under [`DATA_POLICY`] beside the
+//! `X-Content-Type-Options: nosniff` every answer carries: it is data, never a page. The
+//! guard's own refusals (401 and 403, a field or a body the route does not take, and 404 or
+//! 405 for no route) come before a handler and carry the `nosniff` alone.
 
 use super::Shared;
 use super::guard::Guarded;

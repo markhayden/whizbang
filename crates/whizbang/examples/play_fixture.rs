@@ -267,8 +267,17 @@ impl Play for Fixture {
     fn choosers(&self, action: &str) -> Vec<(String, Vec<Json>)> {
         self.door.choosers(action)
     }
-    fn picture(&self, bytes: &[u8], name: &str) -> Result<Json, Refused> {
-        self.door.picture(bytes, name)
+    fn picture(
+        &self,
+        bytes: &[u8],
+        name: &str,
+        projection: Option<whizbang_core::identity::Projection>,
+    ) -> Result<Json, Refused> {
+        self.door.picture(bytes, name, projection)
+    }
+    // A mask dropped onto a picture (plan mU, task H2), kept as the real host keeps one.
+    fn mask(&self, bytes: &[u8], onto: &str, name: &str) -> Result<Json, Refused> {
+        self.door.mask(bytes, onto, name)
     }
     fn pictures(&self, after: Option<&str>, limit: usize) -> Result<Json, Refused> {
         self.door.pictures(after, limit)

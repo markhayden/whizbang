@@ -632,7 +632,7 @@ fn crc32(bytes: &[u8]) -> u32 {
 }
 
 /// A PNG chunk, whole: its length, its name, its data and its checksum.
-fn chunk(name: &[u8; 4], data: &[u8]) -> Vec<u8> {
+pub(crate) fn chunk(name: &[u8; 4], data: &[u8]) -> Vec<u8> {
     let mut covered = name.to_vec();
     covered.extend_from_slice(data);
     let mut whole = u32::try_from(data.len())
@@ -668,6 +668,18 @@ fn a_png() -> Vec<u8> {
     let mut file = Vec::new();
     image::codecs::png::PngEncoder::new(&mut file)
         .write_image(&rgba(), 6, 4, image::ExtendedColorType::Rgba8)
+        .expect("a PNG");
+    file
+}
+
+/// A picture of 8 by 4, two to one: one that may be imported as a panorama.
+fn a_wide_png() -> Vec<u8> {
+    let rgba: Vec<u8> = (0..32u8)
+        .flat_map(|n| [n * 7, 255 - n * 5, n, 255])
+        .collect();
+    let mut file = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut file)
+        .write_image(&rgba, 8, 4, image::ExtendedColorType::Rgba8)
         .expect("a PNG");
     file
 }
@@ -1006,6 +1018,25 @@ fn a_picture_is_a_panorama_when_its_caller_or_its_file_says_so_and_flat_otherwis
     assert!(!printed.contains("two to one"), "{printed}");
     assert!(whizbang::import::says_equirectangular(&tagged));
     assert!(!whizbang::import::says_equirectangular(&wide));
+    // A picture said to be a panorama that is not two to one is refused, naming its size
+    // (plan mU, task H2), and nothing is imported.
+    let narrow = dir.path().join("narrow.png");
+    std::fs::write(&narrow, a_png()).expect("the fixture is written");
+    let (code, _, complaint) = whizbang(&[
+        "store",
+        "import",
+        "--picture",
+        narrow.to_str().expect("a path of UTF-8"),
+        "--projection",
+        "equirectangular",
+        "--store",
+        store.to_str().expect("a path of UTF-8"),
+    ]);
+    assert_eq!(code, 1, "{complaint}");
+    assert!(
+        complaint.contains("is 6 by 4, and an equirectangular panorama is two to one"),
+        "{complaint}"
+    );
 }
 
 #[test]
@@ -1017,7 +1048,7 @@ fn one_file_imported_flat_and_as_a_panorama_is_two_pictures_named_apart() {
     let dir = Scratch::new("import-picture-twice");
     let store = dir.path().join("store");
     let file = dir.path().join("photo.png");
-    std::fs::write(&file, a_png()).expect("the fixture is written");
+    std::fs::write(&file, a_wide_png()).expect("the fixture is written");
     let as_given = |projection: &str| {
         let (code, printed, complaint) = whizbang(&[
             "store",
@@ -1038,7 +1069,7 @@ fn one_file_imported_flat_and_as_a_panorama_is_two_pictures_named_apart() {
     assert_ne!(flat, panorama);
     let reader = Reader::open(&store, Arc::new(RealFs)).expect("a reader");
     let generation = reader.snapshot().expect("a generation");
-    let hex = Digest::of_bytes(&a_png()).hex();
+    let hex = Digest::of_bytes(&a_wide_png()).hex();
     for (prefix, id) in [
         ("imports/picture/", &flat),
         ("imports/panorama/", &panorama),

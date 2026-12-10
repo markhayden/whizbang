@@ -1,7 +1,9 @@
 //! What the playground keeps in its store beside runs, and reads back for the page (plan
 //! m5, task W1, item 3): a picture the page sent, imported as `whizbang store import
 //! --picture` imports one, through the host's own writer, with the name it came with in
-//! the same publication; a shape drawn on a picture, committed as a location bound to it;
+//! the same publication, flat or as a panorama (plan mU, task H2); a grey picture dropped
+//! onto a stored picture, kept as `whizbang store import --mask --onto` keeps one, as a
+//! mask bound to it; a shape drawn on a picture, committed as a location bound to it;
 //! an artifact as the page shows it; and what the ledger says a run spent.
 //!
 //! A picture is kept as the import keeps every picture: its canonical pixels as a PNG,
@@ -75,8 +77,16 @@ fn now_ms() -> u64 {
 
 /// Keeps a picture the page sent: decoded within the core's limits, refused whole when it
 /// is over them (413, naming the limit) or is no picture (400), and otherwise committed
-/// with its name beside it in one publication.
-pub fn picture(store: &Store, bytes: &[u8], name: &str) -> Result<Json, Refused> {
+/// with its name beside it in one publication. Its projection is the page's word, else
+/// decided as `whizbang store import --picture` decides it: the file's own word, else
+/// flat, with a note when it is two to one (plan mU, task H2). A picture kept as a
+/// panorama that is not two to one is refused 422 with the import's words.
+pub fn picture(
+    store: &Store,
+    bytes: &[u8],
+    name: &str,
+    projection: Option<Projection>,
+) -> Result<Json, Refused> {
     if name.chars().count() > NAME_LIMIT {
         return Err(Refused::new(
             400,
@@ -93,7 +103,27 @@ pub fn picture(store: &Store, bytes: &[u8], name: &str) -> Result<Json, Refused>
             ),
             _ => Refused::new(400, "the body is not a picture this build reads"),
         })?;
-    let image = import::image_of_identified(&identified, &limits, Projection::Flat)
+    let (width, height) = (identified.pixels.width(), identified.pixels.height());
+    let mut note = None;
+    let projection = match projection {
+        Some(projection) => projection,
+        None if import::says_equirectangular(bytes) => Projection::Equirectangular,
+        None => {
+            if import::not_a_panorama(width, height).is_none() {
+                note = Some(
+                    "the picture is two to one and says no projection: it is kept as flat; \
+                     send it again as 360° if it is a panorama",
+                );
+            }
+            Projection::Flat
+        }
+    };
+    if projection == Projection::Equirectangular
+        && let Some(why) = import::not_a_panorama(width, height)
+    {
+        return Err(Refused::new(422, &escaped(&why)));
+    }
+    let image = import::image_of_identified(&identified, &limits, projection)
         .map_err(|_| Refused::new(400, "the body is not a picture this build reads"))?;
     let space = image.space();
     let id = image.id();
@@ -111,12 +141,105 @@ pub fn picture(store: &Store, bytes: &[u8], name: &str) -> Result<Json, Refused>
     import::commit_to(
         store,
         &Artifact::Image(image),
-        Some((import::IMPORTED, file)),
+        Some((import::imported_as(projection), file)),
         &beside,
     )
     .map_err(|_| Refused::new(500, "the store could not keep the picture"))?;
     Ok(json!({"id": named.id, "name": escaped(&named.name),
-              "width": named.width, "height": named.height}))
+              "width": named.width, "height": named.height,
+              "projection": projection_word(projection), "note": note}))
+}
+
+/// A projection as the page reads it.
+pub fn projection_word(projection: Projection) -> &'static str {
+    match projection {
+        Projection::Flat => "flat",
+        Projection::Equirectangular => "equirectangular",
+    }
+}
+
+/// What the name of each mask the page dropped onto a picture starts with; the mask's
+/// digest's hex follows (plan mU, task H2).
+pub const MASKS: &str = "play/masks/";
+
+/// What is kept beside a mask the page dropped: its name, and the picture it lies on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MaskNamed {
+    pub id: String,
+    pub name: String,
+    pub onto: String,
+    pub at_ms: u64,
+}
+
+/// Keeps a grey picture the page dropped onto a stored picture as a mask bound to it (plan
+/// mU, task H2), held as `whizbang store import --mask --onto` holds one
+/// ([`import::mask_of`]): `onto` must be a picture the store holds (404), the file that
+/// picture's size exactly (422, naming both sizes) and every pixel grey and opaque (422,
+/// naming where); a body this build does not read is 400. It is decoded within the core's
+/// limits, its pixels lowered to the picture's, and committed through the host's writer
+/// with its name beside it in one publication: the mask's identity, bound to that picture.
+pub fn mask(store: &Store, bytes: &[u8], onto: &str, name: &str) -> Result<Json, Refused> {
+    if name.chars().count() > NAME_LIMIT {
+        return Err(Refused::new(400, "a mask's name is at most 200 characters"));
+    }
+    let digest = onto
+        .parse::<Digest>()
+        .map_err(|_| Refused::new(400, "onto is a picture's identity"))?;
+    let no_picture = || Refused::new(404, "the store holds no picture of that identity");
+    let image = match read_any(store, onto) {
+        Ok(Artifact::Image(image)) => image,
+        Ok(_) => return Err(no_picture()),
+        Err(refused) if refused.status == 404 => return Err(no_picture()),
+        Err(refused) => return Err(refused),
+    };
+    let space = image.binding().source_space();
+    let (width, height) = (space.width(), space.height());
+    // The size its header states, against the picture's, before a pixel is decoded.
+    let Some((sent_width, sent_height)) = whizbang_serve::play::guard::dimensions(bytes) else {
+        return Err(Refused::new(
+            400,
+            "the body is not a picture this build reads",
+        ));
+    };
+    let other_size = |(w, h): (u32, u32)| {
+        Refused::new(
+            422,
+            &format!(
+                "the mask is {w} by {h}, and the picture is {width} by {height}: a mask is \
+                 its picture's size exactly"
+            ),
+        )
+    };
+    if (sent_width, sent_height) != (width, height) {
+        return Err(other_size((sent_width, sent_height)));
+    }
+    let limits = DecodeLimits {
+        max_pixels: u64::from(width) * u64::from(height),
+        ..DecodeLimits::default()
+    };
+    let identified = whizbang_core::identity::identify(bytes, &limits)
+        .map_err(|_| Refused::new(400, "the body is not a picture this build reads"))?;
+    let decoded = (identified.pixels.width(), identified.pixels.height());
+    if decoded != (width, height) {
+        return Err(other_size(decoded));
+    }
+    let file = Digest::of_bytes(bytes);
+    let mask = import::mask_of(&identified.pixels, (width, height), &image, digest, file)
+        .map_err(|why| Refused::new(422, &escaped(&why)))?;
+    let id = mask.id();
+    let named = MaskNamed {
+        id: id.to_string(),
+        name: name.to_owned(),
+        onto: onto.to_owned(),
+        at_ms: now_ms(),
+    };
+    let text = serde_json::to_vec(&named).map_err(|_| Refused::new(500, "cannot keep the name"))?;
+    let beside = vec![(format!("{MASKS}{}", id.0.hex()), text)];
+    import::commit_to(store, &Artifact::from(mask), None, &beside)
+        .map_err(|_| Refused::new(500, "the store could not keep the mask"))?;
+    Ok(json!({"id": named.id, "type": "mask", "onto": named.onto,
+              "name": escaped(&named.name), "width": width, "height": height}))
 }
 
 /// The pictures the playground kept, newest first: at most `limit`, after the picture

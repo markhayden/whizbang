@@ -480,8 +480,17 @@ impl Play for Playground {
             .collect()
     }
 
-    fn picture(&self, bytes: &[u8], name: &str) -> Result<Json, Refused> {
-        crate::play_kept::picture(self.store()?.as_ref(), bytes, name)
+    fn picture(
+        &self,
+        bytes: &[u8],
+        name: &str,
+        projection: Option<whizbang_core::identity::Projection>,
+    ) -> Result<Json, Refused> {
+        crate::play_kept::picture(self.store()?.as_ref(), bytes, name, projection)
+    }
+
+    fn mask(&self, bytes: &[u8], onto: &str, name: &str) -> Result<Json, Refused> {
+        crate::play_kept::mask(self.store()?.as_ref(), bytes, onto, name)
     }
 
     fn pictures(&self, after: Option<&str>, limit: usize) -> Result<Json, Refused> {
