@@ -10,10 +10,17 @@ release notes of each version say the same.
   playground, now asks the config's `egress` table the question preparation asks: when a
   backend the call would use names a recipient that is not approved, or not for every
   class of data that backend states it sends, the call is refused at once, as not ready,
-  in the words preparation uses ("… is not approved to receive source_images,
-  derived_images"), before any step runs and before anything is reserved or charged.
-  Before, such a run was admitted, could run and pay for its earlier steps, and was
-  refused only when a later step tried to send. Each send is still checked as it leaves.
+  in the words preparation uses, before any step runs and before anything is reserved or
+  charged. Before, such a run was admitted, could run and pay for its earlier steps, and
+  was refused only when a later step tried to send. Each send is still checked as it
+  leaves.
+- **That refusal now reads as plain words.** Preparation (the playground's readiness)
+  and admission say "https://fill.example.org isn't approved to receive your pictures
+  and pictures whizbang made" where they said "Recipient(https://fill.example.org) is
+  not approved to receive source_images, derived_images": the recipient by its origin,
+  its account as it is shown in brackets, and the classes in the playground glossary's
+  words. The machine-readable fields (`kind: "not_approved"`, `classes` as a config
+  spells them, `recipient`) are unchanged.
 - `store import --projection equirectangular` (or a file that declares itself
   equirectangular) now refuses a picture that isn't 2:1, naming its size; panoramas
   already stored still read.
