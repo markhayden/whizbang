@@ -147,6 +147,7 @@ done
 [ "$(rows scripts/e2e-retired/b2b.tsv | grep '^ui/e2e/' | cut -f 1,2 | sort -u | wc -l | tr -d ' ')" = 4 ] || fail "b2b.tsv retires four cases: inputs · variadic, inputs · artifact port, security · upload over the limit, and home · lists pictures with B6's case; inputs · box and stroke, changed on disk and picked in search go on to run, and B3 retires them"
 [ "$(rows scripts/e2e-retired/b8.tsv | cut -f 1 | grep -c '^ui/e2e/')" = 5 ] || fail "b8.tsv retires five cases: models ×5; status · ProgressBar, SpendMeter, AllowanceBar, CostTable waits for B3"
 [ "$(rows scripts/e2e-retired/b3.tsv | grep '^ui/e2e/' | cut -f 1,2 | sort -u | wc -l | tr -d ' ')" = 20 ] || fail "b3.tsv retires twenty cases: reconnect ×2, run ×9, send ×5, readiness · a paid run, inputs · box and stroke, changed on disk and picked in search"
+[ "$(rows scripts/e2e-retired/b4a.tsv | grep '^ui/e2e/' | cut -f 1,2 | sort -u | wc -l | tr -d ' ')" = 4 ] || fail "b4a.tsv retires four cases: canvas, compare ×2 and connections; compare · a pinned baseline is B9b's"
 [ "$(rows scripts/e2e-retired/b5b.tsv | grep '^ui/e2e/' | cut -f 1,2 | sort -u | wc -l | tr -d ' ')" = 1 ] || fail "b5b.tsv retires one case: command · a check sent from a removal; command · copy command is B7's"
 # A line that is wrong in each way is found.
 mkdir -p "$tmp/retired"

@@ -18,6 +18,9 @@ export interface Artifact {
   id: string;
   /** For a mask, the picture it lies on, when the host found it. */
   on?: string | null;
+  /** For a mask, its core's pixels and their share of its pixels (task B0f). */
+  core_px?: number | null;
+  share?: number | null;
 }
 
 /** A draft a result opens: in another task (Send to), its own (Run again), or from a step (Continue). */
@@ -66,6 +69,12 @@ export interface RunRecordView {
   again?: OpenDraft | null;
   continue?: ContinueDraft | null;
   continued?: { run: string; step: string; case: string; gone: boolean } | null;
+  /** What the run's tool measured, by name (task B0f's counts among them). */
+  measurements?: Array<{ name: string; value: number; unit: string }>;
+  /** A labels run's classes: those it found, and those it does not know with the closest (B0f). */
+  labels?: { known: Array<{ name: string; pixels: number; score?: number | null }>; unknown: Array<{ name: string; closest: string[] }>; unknown_left_out: number } | null;
+  /** The share of the picture a fill repainted (D-04). */
+  painted_share?: number | null;
 }
 
 /** The record of a run that ended. */

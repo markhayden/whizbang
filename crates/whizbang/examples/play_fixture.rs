@@ -41,7 +41,8 @@
 //! a test that dies leaves no host behind), `--third-kit` (a kit of fake actions,
 //! `tinker`, beside the build's: `SPEC.md` section 1's rule that a kit needs no change
 //! to a door), `--two-accounts` (two judges that send to the two accounts, plan mU, task
-//! B8), and, built with the feature `page-dir` (as `scripts/e2e.sh` builds it),
+//! B8), `--fixed-class` (the segmenter `local-seg` as a fixed-class one, which `labels`
+//! can be run over, plan mU, task B4a), and, built with the feature `page-dir` (as `scripts/e2e.sh` builds it),
 //! `--page-dir <absolute folder>`: the page from that folder instead of the embedded one,
 //! as `whizbang play --page-dir` serves it in a debug build (plan mU, task B1a).
 
@@ -487,6 +488,7 @@ fn host() {
     let mut stdin_quit = false;
     let mut third_kit = false;
     let mut two_accounts = false;
+    let mut fixed_class = false;
     #[cfg(all(debug_assertions, feature = "page-dir"))]
     let mut page_dir: Option<PathBuf> = None;
     let mut args = std::env::args().skip(1);
@@ -497,6 +499,7 @@ fn host() {
             "--stdin-quit" => stdin_quit = true,
             "--third-kit" => third_kit = true,
             "--two-accounts" => two_accounts = true,
+            "--fixed-class" => fixed_class = true,
             #[cfg(all(debug_assertions, feature = "page-dir"))]
             "--page-dir" => page_dir = args.next().map(PathBuf::from),
             other => fail(&format!("unknown argument {other}")),
@@ -522,6 +525,14 @@ fn host() {
     let mut text = config_text();
     if two_accounts {
         text.push_str(&two_accounts_text());
+    }
+    if fixed_class {
+        // The default segmenter as a fixed-class one, which declares `labels` (plan mU, B4a).
+        text = text.replacen(
+            "model = \"local-seg\"",
+            &format!("model = \"{}\"", whizbang_testkit::playkit::FIXED_CLASS),
+            1,
+        );
     }
     std::fs::write(&config, text).unwrap_or_else(|error| fail(&error.to_string()));
     let kit = PlayKit::new();

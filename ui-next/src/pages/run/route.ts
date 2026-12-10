@@ -8,6 +8,7 @@ import type { PageEntry } from "../route-registry";
 import { RunInputs, RunMain, RunSide } from "./Run";
 import "../task/task.css";
 import "./run.css";
+import "../result/result.css";
 
 export const page: PageEntry = {
   name: "run",

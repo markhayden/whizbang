@@ -56,7 +56,8 @@ export function Zoom({ width, height, zoom, fit, onOut, onFit, onActual, onIn }:
   );
 }
 
-export type LayerLook = "painted" | "feathered" | "kept-out" | "your-box";
+/** The looks a layer can have: the board's four, and the mask view's (D1.1b) and places' (D1.3). */
+export type LayerLook = "painted" | "feathered" | "kept-out" | "your-box" | "edge-before" | "added" | "taken" | "kept" | "found" | "place" | "mask";
 
 export interface Layer {
   look: LayerLook;
@@ -67,16 +68,28 @@ export interface Layer {
 }
 
 export function LayerKey({ layers, onToggle }: { layers: Layer[]; onToggle?: (look: LayerLook) => void }) {
+  // A layer's words after a " · " are said quieter (05a: "The place · the picture is unchanged").
   return (
     <div class="layer-key" role="group" aria-label={COPY.canvas.layers}>
       {layers.map((layer) => (
         <button type="button" class={`layer-key__item${layer.empty ? " layer-key__item--empty" : ""}`} aria-pressed={layer.on} key={layer.look} onClick={() => onToggle?.(layer.look)}>
           <span class={`layer-key__swatch layer-key__swatch--${layer.look}`} />
-          <span class="layer-key__label">{layer.empty ? <s>{layer.label}</s> : layer.label}</span>
+          <span class="layer-key__label">{layer.empty ? <s>{layer.label}</s> : <Said label={layer.label} />}</span>
           {layer.empty ? <span class="visually-hidden">{COPY.canvas.empty}</span> : null}
         </button>
       ))}
     </div>
+  );
+}
+
+function Said({ label }: { label: string }) {
+  const at = label.indexOf(" · ");
+  if (at < 0) return <>{label}</>;
+  return (
+    <>
+      {label.slice(0, at)}
+      <span class="layer-key__quiet">{label.slice(at)}</span>
+    </>
   );
 }
 

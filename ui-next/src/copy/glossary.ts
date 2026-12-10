@@ -116,6 +116,13 @@ export const MEASURE_NAMES: Readonly<Record<string, string>> = {
  */
 export const PRODUCT_NAME = "whizbang";
 
+/** A share of a picture as a result says it: one decimal, and "under 0.1%" for a sliver. */
+export function shareText(fraction: number): string {
+  if (!Number.isFinite(fraction) || fraction <= 0) return "0%";
+  if (fraction < 0.0005) return "under 0.1%";
+  return `${(Math.min(1, fraction) * 100).toFixed(1)}%`;
+}
+
 /**
  * The words of the shell and of the states every page has (plan mU, task B1c), as the
  * frames draw them: the top bar of every frame, the panels (v0.3 board, G), and D4's
@@ -539,6 +546,111 @@ export const COPY = {
   },
   sendToNone: "No task takes this result.",
 
+  // The words of a result (plan mU, task B4a): the viewer of frame 05a, the mask view of
+  // D1.1b, and the answers of Places (D1.3), Making and Shaping masks (D1.2, D1.1), Finding
+  // things (D1.4, D1.4b) and Painting (D1.5), each from the settled table of the plan.
+  result: {
+    views: { before: "Before", after: "After", mask: "Mask", changes: "Changes", only: "Mask only", picture: "Picture", masks: "Masks", painted: "Painted area", place: "The place" },
+    compare: { swipe: "Swipe", side: "Side by side", difference: "Difference" },
+    compareMenu: "How to compare",
+    swipe: "Before and after: drag the line",
+    badge: { before: "BEFORE", after: "AFTER" },
+    loading: "Loading the picture…",
+    lost: (said: string) => `This picture couldn't be shown: ${said}`,
+    lostMask: (said: string) => `The mask couldn't be drawn: ${said}`,
+    keys: {
+      box: "Your box",
+      painted: "Painted area",
+      before: "Mask before",
+      added: (tool: string) => `Added by ${tool}`,
+      taken: (tool: string) => `Taken by ${tool}`,
+      soft: "Soft edge",
+      keptOut: "Kept out",
+      kept: "Kept",
+      found: "Found, not kept",
+      place: "The place",
+      unchanged: "the picture is unchanged",
+      numbered: "Found · numbered best first",
+      showing: (name: string) => `${name}, showing · the others faint`,
+      mask: "The mask",
+    },
+    save: { picture: "Save picture", mask: "Save mask", cutout: "Save cut-out", classMask: (name: string) => `Save ${name} mask`, saving: "Saving…", failed: (said: string) => `Not saved: ${said}` },
+    pick: "Pick what to keep",
+    weak: "too little to trust",
+    facts: {
+      covers: "Covers",
+      was: "Was",
+      box: "Box",
+      size: "Size",
+      length: "Length",
+      width: "Width",
+      kept: "Kept",
+      found: "Found",
+      notFound: "Not found",
+      notKnown: "Not known",
+      drawn: "Stroke",
+      tightened: "Tightened",
+      setting: { grow: "Grew by", shrink: "Shrank by", close: "Gaps up to", plug: "Holes up to", feather: "Softened by" },
+      changed: "Changed",
+      outside: "Outside the mask",
+      untouched: "untouched",
+    },
+    share: (fraction: number) => `${shareText(fraction)} of the picture`,
+    px: (count: number) => `${count.toLocaleString("en-US")} px`,
+    places: {
+      box: (width: number, height: number) => `A box ${width} × ${height} px. Use it with any tool that takes a place.`,
+      polygon: (points: number, width: number, height: number) => `A shape of ${points} points, ${width} × ${height} px across. Use it with any tool that takes a place.`,
+      stroke: (length: number, radius: number) => `A stroke ${length} px long, ${radius} px either side. Use it with any tool that takes a place.`,
+      line: (length: number, width: number) => `A line ${length} px long, ${width} px wide. Use it with any tool that takes a place.`,
+      column: (column: number, width: number) => `Column ${column}, ${width} px wide. Use it with any tool that takes a place.`,
+      other: "A place on the picture. Use it with any tool that takes a place.",
+      edges: (left: number, top: number, right: number, bottom: number) => `${left}, ${top} → ${right}, ${bottom}`,
+      size: (width: number, height: number) => `${width} × ${height} px`,
+    },
+    masks: {
+      made: (share: string) => `Made a mask covering ${share} of the picture.`,
+      select: (kept: number, given: number, share: string) => `Kept ${kept} of the ${given} found, as one mask covering ${share} of the picture.`,
+      tighten: (mask: string, drawn: string, tightened: number, samples: number) => `Tightened the stroke to the mark: ${mask} of mask, from a stroke of ${drawn}. ${tightened} of ${samples} samples tightened.`,
+      changed: (tool: string, before: string, after: string) => `The mask went from ${before} to ${after} of the picture with ${tool}.`,
+      grew: (before: string, after: string, setting: string) => `The mask grew from ${before} to ${after} of the picture: ${setting}.`,
+      shrank: (before: string, after: string, setting: string) => `The mask shrank from ${before} to ${after} of the picture: ${setting}.`,
+      closed: (before: string, after: string, setting: string) => `Closed gaps up to ${setting}: the mask went from ${before} to ${after} of the picture.`,
+      plugged: (before: string, after: string, setting: string) => `Filled holes up to ${setting} of the shape: the mask went from ${before} to ${after} of the picture.`,
+      softened: (setting: string, after: string) => `The edge now fades out over about ${setting}; the mask covers ${after} of the picture.`,
+      growSetting: (px: number, down: number) => (down > 0 ? `${px} px all round, and ${down} px more below` : `${px} px all round`),
+      px: (px: number) => `${px} px`,
+      times: (times: string) => `now ${times}×`,
+      unknownShare: "an unknown share",
+      unknownSetting: "a setting the record does not hold",
+    },
+    finding: {
+      found: (count: number, asked: string) => (count === 0 ? `Found nothing for "${asked}".` : `Found ${count} ${count === 1 ? "thing" : "things"} for "${asked}". Each is its own mask, best first.`),
+      foundPoint: (count: number) => (count === 0 ? "Found nothing at that place." : `Found ${count} ${count === 1 ? "thing" : "things"} at that place. Each is its own mask, best first.`),
+      labels: (found: number, asked: number) => `Found ${found} of the ${asked} ${asked === 1 ? "class" : "classes"}.`,
+      missing: (names: string) => `Not found: ${names}.`,
+      unknown: (names: string) => `Not known to this labeller: ${names}.`,
+      closest: (name: string, closest: string) => `${name}: the closest it knows are ${closest}`,
+      more: (count: number) => `and ${count} more not shown`,
+      row: (number: number) => `${number}`,
+      sure: (score: number) => `${Math.round(score * 100)}% sure`,
+      list: "FOUND, BEST FIRST",
+      classes: "CLASSES · CLICK ONE TO SHOW IT",
+      notFoundRow: "not found",
+      notKnownRow: "not known",
+      show: (name: string) => `Show ${name}`,
+      all: "Show all",
+      thing: "thing",
+      pickLine: (count: number) => `the ${count} ${count === 1 ? "mask" : "masks"} found, to pick from`,
+    },
+    painting: {
+      fill: (share: string) => `Painted where the mask was: ${share} of the picture changed. Nothing outside the mask did.`,
+      paste: "Pasted the fill under the mask. Nothing outside the mask changed.",
+      apply: "Applied the mask's steps under the mask.",
+      render: "The mask made visible: a cut-out of the picture, clear outside the mask.",
+      painted: (tool: string) => `Painted under the mask with ${tool}.`,
+    },
+  },
+
   // The words of the run page (plan mU, task B3): frames 02, 03, 03b, 04, 05a's Use it, D2.4's
   // attempts while running, D4.03's errors with their action and D4.04's lost connection.
   run: {
@@ -584,7 +696,6 @@ export const COPY = {
     skipped: (count: number) => `${count} ${count === 1 ? "message" : "messages"} not kept`,
     stepNote: (outcome: string, run: string) => `${outcome} · run ${run}`,
     state: { done: "done", failed: "failed", running: "running", waiting: "next" },
-    views: { label: "View", live: "Live", before: "Before", mask: "Mask", after: "After", afterLater: "After · when done" },
     nothingToShow: "This run made no picture to show.",
     loading: "Loading the picture…",
     facts: (took: string, cost: string, when: string) => `${took} · ${cost} · ${when}`,

@@ -40,6 +40,7 @@ export function ratio(a: Rgba, b: Rgba): number {
 /** The pairs the design draws text with: text, its ground, and where. */
 const PAIRS: Array<[string, string, string]> = [
   ["ink", "canvas", "body text on the page"],
+  ["canvas", "ink", "the swipe handle's arrows (task B4a)"],
   ["ink", "panel", "panels, rows, the top bar"],
   ["ink", "raised", "fields, wells, menus"],
   ["ink", "hover", "a hovered row, a quiet selection"],

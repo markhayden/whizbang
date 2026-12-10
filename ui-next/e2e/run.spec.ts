@@ -50,8 +50,9 @@ test("a rascal task from a picture and words to a result", async ({ page, host }
   await removal(page, host, "porch.png", 1);
   await runWhenReady(page);
   await expect(badge(page)).toHaveText("DONE");
-  await expect(page.getByRole("tab", { name: "After" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator(".run-picture__img")).toBeVisible();
+  // The result opens on Swipe, what it made under the picture it was given (frame 05a, O1-45).
+  await expect(page.getByRole("group", { name: "View" }).getByRole("button", { name: "Swipe ▾" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".viewer__img").first()).toBeVisible();
 });
 
 test("a squint task from two pictures and a brief to a verdict", async ({ page, host }) => {
@@ -171,7 +172,7 @@ test("stop ends cancelled and commits nothing", async ({ page, request, host }) 
   const ended = await api<{ outcome: string; outputs?: unknown[] }>(request, host, `/api/runs/${id}`);
   expect(ended.outcome).toBe("cancelled");
   expect(ended.outputs ?? []).toEqual([]);
-  await expect(page.getByRole("tab", { name: "After" })).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "View" }).getByRole("button", { name: "After" })).toHaveCount(0);
 });
 
 test("a prompt that matches nothing says so plainly", async ({ page, request, host }) => {
@@ -184,7 +185,7 @@ test("a prompt that matches nothing says so plainly", async ({ page, request, ho
   await expect(callout.locator(".badge")).toHaveText("ERROR");
   await expect(callout.locator(".callout__facts")).toContainText("nothing found");
   // The original is shown, and the engine's words are under Details, not the headline.
-  await expect(page.locator(".run-picture__img")).toBeVisible();
+  await expect(page.locator(".viewer__img").first()).toBeVisible();
   await callout.getByRole("button", { name: "Details" }).click();
   await expect(callout.locator(".callout__engine")).toContainText("found nothing");
   // Presentation only: the record says what it said.
@@ -296,7 +297,7 @@ test("a picture changed on disk after sending leaves the run's input and result,
     rmSync(path);
     await page.reload();
     await expect(badge(page)).toHaveText("DONE");
-    await expect(page.locator(".run-picture__img")).toBeVisible();
+    await expect(page.locator(".viewer__img").first()).toBeVisible();
     expect((await bytesOf(request, host, ended.arguments.image)).equals(input)).toBe(true);
     expect((await bytesOf(request, host, result.id)).equals(made)).toBe(true);
   } finally {
@@ -336,8 +337,8 @@ test("a picture picked in search runs, and the task then lists the run and its m
     await page.getByRole("region", { name: "Start a task with picked.png" }).locator(".picked__run", { hasText: removed.slice(0, 6) }).click();
     await expect(page).toHaveURL(new RegExp(`#/run/${removed}$`));
     await expect(badge(page)).toHaveText("DONE");
-    await expect(page.getByRole("tab", { name: "Mask" })).toBeVisible();
-    await page.getByRole("tab", { name: "After" }).click();
-    await expect(page.locator(".run-picture__img")).toBeVisible();
+    await expect(page.getByRole("group", { name: "View" }).getByRole("button", { name: "Mask" })).toBeVisible();
+    await page.getByRole("group", { name: "View" }).getByRole("button", { name: "After" }).click();
+    await expect(page.locator(".viewer__img").first()).toBeVisible();
   });
 });

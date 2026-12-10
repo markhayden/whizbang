@@ -24,11 +24,6 @@
 .run-main > .callout { margin: 0; border-radius: 0; }
 .run-use-it { position: absolute; z-index: 5; top: calc(100% - 12px); right: 20px; }
 .run-main__stage { position: relative; display: flex; flex-direction: column; flex-grow: 1; gap: 12px; min-height: 0; padding: 16px 20px 20px; }
-.run-main__views { display: flex; min-height: 32px; }
-.run-main__nothing { margin: auto; color: var(--color-muted); }
-.run-picture { position: relative; display: flex; flex-grow: 1; align-items: center; justify-content: center; min-height: 0; }
-.run-picture .task-canvas__size { top: 0; right: 0; }
-.run-picture__img { max-width: 100%; max-height: 100%; object-fit: contain; }
 
 .run-side { display: flex; flex-direction: column; gap: 20px; height: 100%; box-sizing: border-box; padding: 24px 24px 20px; font-size: var(--text-sm); }
 .run-side__facts { display: flex; flex-direction: column; gap: 10px; margin: 0; padding-bottom: 20px; border-bottom: 1px solid var(--color-line); }
