@@ -2801,8 +2801,8 @@ fn prepare_shows_a_choice_not_approved_and_nothing_passes_the_dispatch_guard() {
     assert_eq!(missing["kind"], "not_approved", "{prepared}");
     assert_eq!(
         missing["why"],
-        "Recipient(https://fill.example.org) is not approved to receive source_images, \
-         derived_images"
+        "https://fill.example.org isn't approved to receive your pictures and pictures \
+         whizbang made"
     );
     assert_eq!(
         missing["classes"],

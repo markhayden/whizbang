@@ -23,7 +23,7 @@ use whizbang_core::egress::{
 };
 use whizbang_core::identity::Digest;
 use whizbang_core::store::Reader;
-use whizbang_testkit::capabilities::{FakeFiller, FakeJudge, Paint, roster};
+use whizbang_testkit::capabilities::{FakeFiller, FakeJudge, Paint, roster, sends_prompts};
 use whizbang_testkit::kinds::{FAKE_KEY_HEADER, FakeKind, MadeFake};
 use whizbang_testkit::part::FakePart;
 use whizbang_testkit::sending::{FakeCheck, FakeSender};
@@ -374,7 +374,7 @@ impl Kind for Posts {
         let declaration = Declaration::new(ModelIdentity::new("posts", model, "1"), &[])
             .map_err(|_| KindRefused::Table("a posting backend cannot declare that model"))?
             .sending_to(self.recipient(address.origin()))
-            .declaring_sends(whizbang_testkit::capabilities::sends);
+            .declaring_sends(sends_prompts);
         let prompt = vec![Piece::of(DataClass::Prompts, b"a red door".to_vec())];
         let filler = FakeFiller::new(Paint::Inverse)
             .declared_as(declaration)
@@ -471,18 +471,26 @@ fn a_run_goes_on_under_the_snapshot_it_was_admitted_with_though_the_source_was_s
     let (record, _) = stored(&world, finished.run());
     assert_eq!(record.asked().config, Some(one));
 
-    // The next run is admitted under the second: its backend, its cap, its policy.
-    let finished = executor.submit(&Call::new("asks")).unwrap();
-    assert_eq!(finished.outcome().name(), "error");
-    // Its policy approves nothing, so its request is refused at the gate's place and
-    // its backend is not called (ADR 0015, "A wrapper around each request").
+    // The next run is asked under the second: its backend, its cap, its policy. Its
+    // policy approves nothing, so admission refuses it (plan mU, task B0g), and its
+    // backend is not called: no run is made, so no part is shown it.
+    let refused = executor.submit(&Call::new("asks"));
+    let Err(CallError::Refused(Refusal::NotReady { missing, .. })) = refused else {
+        panic!("the second policy approves nothing: {refused:?}");
+    };
+    assert_eq!(
+        missing[0].why(),
+        format!("{API} isn't approved to receive your words")
+    );
     assert_eq!((made[0].requests(), made[1].requests()), (1, 0));
     assert_eq!(sender.requests(), 1, "the second policy approves nothing");
-    let seen = sees.0.lock().unwrap();
-    let cap = Some(Estimate::of_micros(1_000_000));
-    assert_eq!(seen[2], ("asks".to_owned(), two, cap, two, true));
-    assert_eq!(seen[3], ("inner".to_owned(), two, cap, two, true));
+    assert_eq!(sees.0.lock().unwrap().len(), 2);
     assert_eq!(source.asked(), 2);
+    // A preparation of the call is of the second snapshot, and says why it is not
+    // ready in the same words.
+    let prepared = executor.prepare(&Call::new("asks")).unwrap();
+    assert_eq!(prepared.config(), two);
+    assert_eq!(prepared.readiness(), &Readiness::NotReady(missing));
 }
 
 #[test]
@@ -525,15 +533,26 @@ fn a_run_and_the_run_it_calls_are_refused_what_their_snapshot_refuses_though_the
     let source = Arc::new(FakeSource::of(first));
     let sender = Arc::new(FakeSender::scripted(vec![ok(), ok()]));
     let faults = Arc::new(Mutex::new(Vec::new()));
+    let called = Arc::new(Mutex::new(Vec::new()));
     let swapped = Arc::new(Mutex::new(Some(second)));
     let needs = || vec![Requirement::new(Capability::Fill)];
-    let asks = {
-        let (source, swapped, faults) = (source.clone(), swapped.clone(), faults.clone());
-        action("asks", needs(), move |_, context| {
+    // A run that sends nothing itself is admitted under the first snapshot whatever
+    // its policy; the run it calls is held to that snapshot.
+    let calls = {
+        let (source, swapped, called) = (source.clone(), swapped.clone(), called.clone());
+        action("calls", Vec::new(), move |_, context| {
             // The config changes while the run executes: it now approves the send.
             if let Some(second) = swapped.lock().unwrap().take() {
                 source.swap(second);
             }
+            let answer = context.executor().submit(&Call::new("inner"));
+            called.lock().unwrap().push(answer.map(|_| ()));
+            Ok(Produced::nothing())
+        })
+    };
+    let asks = {
+        let faults = faults.clone();
+        action("asks", needs(), move |_, context| {
             let fill = context.capabilities().fill().unwrap();
             let fault = fill.fill(&fill_request()).err();
             faults.lock().unwrap().push(("asks", fault));
@@ -551,32 +570,47 @@ fn a_run_and_the_run_it_calls_are_refused_what_their_snapshot_refuses_though_the
         })
     };
     let ways = Ways::through(sender.clone()).checked_by(Arc::new(FakeCheck::approving()));
-    let executor = under(&world, &source, vec![asks, inner]).with_ways(ways);
+    let executor = under(&world, &source, vec![calls, asks, inner]).with_ways(ways);
 
-    let finished = executor.submit(&Call::new("asks")).unwrap();
+    // A run that would send is refused at admission under the first snapshot, whose
+    // policy approves nobody (plan mU, task B0g): no run is made, and the source was
+    // asked once.
+    let refused = executor.submit(&Call::new("asks"));
+    let Err(CallError::Refused(Refusal::NotReady { missing, .. })) = refused else {
+        panic!("the first policy approves nobody: {refused:?}");
+    };
+    assert_eq!(
+        missing[0].why(),
+        format!("{API} isn't approved to receive your words")
+    );
+    assert_eq!(runs(&world), 0);
+    let finished = executor.submit(&Call::new("calls")).unwrap();
     assert_eq!(finished.outcome().name(), "completed");
-    // Neither the run nor the run it called was let through: both were admitted
-    // under the first snapshot, whose policy approves nobody, and the request of
-    // each was refused at the gate's place, before any backend was called.
+    // The run it called was not let through: it was asked under the first snapshot,
+    // whose policy approves nobody, though the source now approves it, and was
+    // refused at its admission, before any backend was called.
     assert_eq!(sender.requests(), 0, "nothing was handed over");
     let made = posts.made.lock().unwrap().clone();
     assert_eq!(made.len(), 2);
     assert_eq!((made[0].requests(), made[1].requests()), (0, 0));
-    let refused: Vec<_> = faults.lock().unwrap().drain(..).collect();
-    assert_eq!(refused.len(), 2);
-    for (who, fault) in &refused {
-        let fault = fault
-            .as_ref()
-            .unwrap_or_else(|| panic!("{who} was answered"));
-        assert_eq!(
-            (fault.kind(), fault.stage()),
-            (FaultKind::Rejected, Stage::NotSent)
-        );
-    }
+    let refused: Vec<_> = called.lock().unwrap().drain(..).collect();
+    assert_eq!(refused.len(), 1);
+    let Err(CallError::Refused(Refusal::NotReady {
+        missing: inner_missing,
+        ..
+    })) = &refused[0]
+    else {
+        panic!("the run it called was not refused at its admission: {refused:?}");
+    };
+    assert_eq!(*inner_missing, missing);
+    assert_eq!(
+        faults.lock().unwrap().len(),
+        0,
+        "neither action asked its filler"
+    );
     let (record, _) = stored(&world, finished.run());
-    assert_eq!(record.egress().len(), 1);
-    assert_eq!(record.egress()[0].outcome(), Handed::Refused);
-    assert_eq!(source.asked(), 1);
+    assert_eq!(record.egress().len(), 0);
+    assert_eq!(source.asked(), 2);
 
     // The next run and the run it calls are admitted under the second, and send.
     let finished = executor.submit(&Call::new("asks")).unwrap();
@@ -764,7 +798,7 @@ fn an_origin_that_holds_a_secret_of_an_earlier_snapshot_is_not_sent_to_and_is_in
     let to = Address::of(&format!("https://{host}/v1"), &Secrets::none()).unwrap();
     let prompt = vec![Piece::of(DataClass::Prompts, b"a red door".to_vec())];
     let filler = FakeFiller::new(Paint::Inverse).sending_to(Recipient::new(at.clone()));
-    let filler = Arc::new(filler.posting(to, prompt));
+    let filler = Arc::new(filler.stating(sends_prompts).posting(to, prompt));
     let early = Snapshot::of(digest("early")).with_secrets(Secrets::new([host.clone()]).unwrap());
     let source = Arc::new(FakeSource::of(early));
     let sender = Arc::new(FakeSender::scripted(vec![ok()]));
@@ -1064,7 +1098,7 @@ fn a_snapshots_policy_and_credentials_stand_in_place_of_the_executors_and_never_
     };
     let prompt = vec![Piece::of(DataClass::Prompts, b"a red door".to_vec())];
     let filler = FakeFiller::new(Paint::Inverse).sending_to(there());
-    let filler = Arc::new(filler.posting(to, prompt));
+    let filler = Arc::new(filler.stating(sends_prompts).posting(to, prompt));
     let sender = Arc::new(FakeSender::scripted(vec![ok(), ok()]));
     let ways = Ways::through(sender.clone())
         .checked_by(Arc::new(FakeCheck::approving()))
@@ -1096,14 +1130,19 @@ fn a_snapshots_policy_and_credentials_stand_in_place_of_the_executors_and_never_
         sender.hops()[0].headers(),
         [("x-own".to_owned(), own.clone())]
     );
-    // A snapshot with a credential alone sends under the policy that approves
-    // nothing: the executor's policy does not stand in for the one it lacks.
+    // A snapshot with a credential alone is held to the policy that approves
+    // nothing: the executor's policy does not stand in for the one it lacks, and
+    // admission refuses the call (plan mU, task B0g).
     let theirs = made_up_key("T");
     let alone = Snapshot::of(digest("credential"))
         .with_credential(&there(), credential("x-theirs", &theirs).unwrap())
         .unwrap();
     source.swap(alone);
-    executor.submit(&Call::new("asks")).unwrap();
+    let refused = executor.submit(&Call::new("asks"));
+    assert!(
+        matches!(refused, Err(CallError::Refused(Refusal::NotReady { .. }))),
+        "{refused:?}"
+    );
     assert_eq!(sender.requests(), 1, "nothing was handed over");
     // A snapshot with a policy alone sends with no credential: the executor's
     // credential does not stand in for the one it lacks.
@@ -1228,12 +1267,12 @@ fn known_a_key_rotated_in_the_env_file_gives_a_new_backend_under_the_same_digest
         format!("[backends.fill]\nkind = \"fake\"\nkey_env = \"FILL_KEY\"\nurl = \"{API}/v1\"\n");
     let (old, new) = (made_up_key("O"), made_up_key("N"));
     // The backend names the origin of its address as its recipient, so each reading
-    // sends under a policy that approves it: a request to a recipient that no
-    // approval names is refused before its backend is called (ADR 0015).
+    // sends under a policy that approves it for what the backend states it sends: a
+    // call to a recipient that no approval names is refused at its admission (plan mU,
+    // task B0g).
     let read = |key: &str| {
-        let approved = DispatchPolicy::none()
-            .approving(there(), Classes::of(&[DataClass::Prompts]))
-            .unwrap();
+        let fills = Classes::of(&[DataClass::SourceImages, DataClass::DerivedImages]);
+        let approved = DispatchPolicy::none().approving(there(), fills).unwrap();
         snapshot_of(&config, &format!("FILL_KEY={key}\n"), &kinds).sending_under(approved)
     };
     let (first, second) = (read(&old), read(&new));

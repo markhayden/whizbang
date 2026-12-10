@@ -698,7 +698,9 @@ fn a_note_of_a_send_that_is_taken_back_leaves_an_entry_noted_before_it_with_its_
     let at = origin("https://api.example.com");
     let who = account("acct_4f8a1c9e77");
     let recipient = Recipient::new(at.clone()).with_account(who.clone());
-    let images = Classes::of(&[DataClass::SourceImages]);
+    // What a filler states it sends: its picture, and its mask. Admission asks the
+    // policy for both (plan mU, task B0g); this one sends its picture alone.
+    let images = Classes::of(&[DataClass::SourceImages, DataClass::DerivedImages]);
     let to = Address::of("https://api.example.com/v1", &Secrets::none()).unwrap();
     let piece = vec![Piece::of(DataClass::SourceImages, b"pixels".to_vec())];
     let filler = FakeFiller::new(Paint::Inverse).sending_to(recipient.clone());

@@ -857,8 +857,8 @@ fn a_recipient_the_config_does_not_approve_is_refused_at_the_gate_and_one_its_eg
  {
     // A backend with an address names that origin as its recipient. The policy is
     // the config's `egress` table and nothing else: with no table nothing is
-    // approved, and the request is refused at the gate's place, before its backend
-    // is called.
+    // approved, and the call is refused at its admission (plan mU, task B0g), in
+    // preparation's words, before any run is made or anything is reserved.
     // A backend that names a recipient is paid for, or it has no bound and its
     // call is not admitted: this one states a price, and the store an allowance.
     let world = World::new("wired-egress");
@@ -866,34 +866,40 @@ fn a_recipient_the_config_does_not_approve_is_refused_at_the_gate_and_one_its_eg
                    [backends.fill.settings]\nat_most_micros = 250000\n";
     reset(&world.root, "20");
     let executor = world.runner(&world.config(backend));
-    let refused = executor.submit(&Call::new("paints")).unwrap();
-    assert_eq!(refused.outcome().name(), "error");
-    assert_eq!((world.ran(), world.fakes.requests()), (1, 0));
+    let refused = executor.submit(&Call::new("paints")).unwrap_err();
+    assert_eq!(
+        refused.to_string(),
+        "paints cannot run now: it needs fill, and https://api.example.com isn't approved to \
+         receive your pictures and pictures whizbang made"
+    );
+    assert_eq!((world.ran(), world.fakes.requests()), (0, 0));
     drop(executor);
-    let text = shown(&world.root, refused.run().as_str());
-    has_line(&text, "egress: 1");
-    assert!(
-        text.contains("  https://api.example.com\tnone\t") && text.contains("\trefused\n"),
-        "{text}"
-    );
-    assert!(text.contains("\trequest_not_approved\t"), "{text}");
-    // The gate stands before the meter: nothing was held for the request, and the
-    // run cost nothing.
-    has_line(
-        &text,
-        "spend: $0.25 reserved; paid requests: none; cost: $0.00",
-    );
-    // Approved for the class a fill with no prompt is said to hold, which is none
-    // known: a recipient that may receive some class is let through, and its
-    // backend is called.
-    let approved = format!(
+    // Approved for one class of the two its backend states it sends: refused the
+    // same way, naming the class it lacks.
+    let images = format!(
         "{backend}\n[egress.recipients.api]\norigin = \"https://api.example.com\"\n\
          classes = [\"source_images\"]\n"
+    );
+    let executor = world.runner(&world.config(&images));
+    let refused = executor.submit(&Call::new("paints")).unwrap_err();
+    assert!(
+        refused
+            .to_string()
+            .ends_with("isn't approved to receive pictures whizbang made"),
+        "{refused}"
+    );
+    assert_eq!((world.ran(), world.fakes.requests()), (0, 0));
+    drop(executor);
+    // Approved for what its backend states it sends: let through, and its backend
+    // is called.
+    let approved = format!(
+        "{backend}\n[egress.recipients.api]\norigin = \"https://api.example.com\"\n\
+         classes = [\"source_images\", \"derived_images\"]\n"
     );
     let executor = world.runner(&world.config(&approved));
     let let_through = executor.submit(&Call::new("paints")).unwrap();
     assert_eq!(let_through.outcome().name(), "completed");
-    assert_eq!((world.ran(), world.fakes.requests()), (2, 1));
+    assert_eq!((world.ran(), world.fakes.requests()), (1, 1));
     drop(executor);
     let text = shown(&world.root, let_through.run().as_str());
     assert!(!text.contains("request_not_approved"), "{text}");
@@ -914,7 +920,8 @@ fn the_binarys_sender_refuses_a_file_from_inside_the_store_root() {
     let config = format!(
         "[backends.fill]\nkind = \"fake\"\nurl = \"{origin}/v1\"\n\n\
          [backends.fill.settings]\nat_most_micros = 250000\n\n\
-         [egress.recipients.loopback]\norigin = \"{origin}\"\nclasses = [\"prompts\"]\n"
+         [egress.recipients.loopback]\norigin = \"{origin}\"\n\
+         classes = [\"prompts\", \"source_images\", \"derived_images\"]\n"
     );
     reset(&world.root, "20");
     let canonical = std::fs::canonicalize(&world.root).unwrap();
@@ -948,22 +955,35 @@ fn the_binarys_sender_refuses_a_file_from_inside_the_store_root() {
     assert_eq!(listener.finish(), 1);
 }
 
+/// Whether the store under this root holds no run, or is not there yet.
+fn holds_no_run(root: &Path) -> bool {
+    let Ok(reader) = Reader::open(root, Arc::new(RealFs)) else {
+        return true;
+    };
+    reader.snapshot().unwrap().runs().is_empty()
+}
+
 #[test]
 fn a_judge_call_to_a_recipient_the_config_does_not_name_is_refused_before_a_byte_leaves() {
     // A judge of the kind `service` whose config approves no recipient, and then one
-    // that approves another origin: the gate refuses each request before anything is
-    // handed to the sender, and the server sees no connection.
+    // that approves another origin: admission refuses each call (plan mU, task B0g)
+    // before a run is made or anything is handed to the sender, and the server sees
+    // no connection.
     use crate::anthropic::Judged;
     let judged = Judged::new("wired-unnamed");
     let listener = whizbang_testkit::loopback::Listener::serve(1, |_, _| {});
     let address = format!("https://127.0.0.1:{}/v1/messages", listener.port());
     for approved in [None, Some("https://api.example.com")] {
         let executor = judged.runner(&judged.over(&address, approved));
-        let refused = executor.submit(&Call::new("judges")).unwrap();
-        assert_eq!(refused.outcome().name(), "error");
+        let refused = executor.submit(&Call::new("judges")).unwrap_err();
+        assert!(
+            refused
+                .to_string()
+                .ends_with("isn't approved to receive your words"),
+            "{refused}"
+        );
         drop(executor);
-        let text = shown(&judged.world.root, refused.run().as_str());
-        assert!(text.contains("\trequest_not_approved\t"), "{text}");
+        assert!(holds_no_run(&judged.world.root));
     }
     assert_eq!(listener.finish(), 0);
     assert!(!judged.store_holds_the_key());
@@ -982,11 +1002,15 @@ fn a_google_or_openai_call_to_a_recipient_the_config_does_not_name_is_refused_be
         let address = judged.address(listener.port());
         for approved in [None, Some("https://api.example.com")] {
             let executor = judged.runner(&judged.over(&address, approved));
-            let refused = executor.submit(&Call::new("judges")).unwrap();
-            assert_eq!(refused.outcome().name(), "error");
+            let refused = executor.submit(&Call::new("judges")).unwrap_err();
+            assert!(
+                refused
+                    .to_string()
+                    .ends_with("isn't approved to receive your words"),
+                "{refused}"
+            );
             drop(executor);
-            let text = shown(&judged.world.root, refused.run().as_str());
-            assert!(text.contains("\trequest_not_approved\t"), "{text}");
+            assert!(holds_no_run(&judged.world.root));
         }
         assert_eq!(listener.finish(), 0, "{}", provider.name);
         assert!(!judged.store_holds_the_key());
@@ -2465,8 +2489,8 @@ fn the_binary_opens_a_models_directory_only_for_a_config_that_has_a_local_backen
 fn a_fill_to_a_recipient_the_config_does_not_name_is_refused_before_a_byte_leaves() {
     // fal's filler, as a judge is above: a config that approves no recipient, then one
     // that approves another origin, then fal's origin for prompts alone, which are not
-    // what a fill sends. The gate refuses each request before anything is handed to the
-    // sender, and the server sees no connection.
+    // what a fill sends. Admission refuses each call (plan mU, task B0g) before a run is
+    // made or anything is handed to the sender, and the server sees no connection.
     use crate::fal::Filled;
     let filled = Filled::new("wired-fill-unnamed");
     let listener = whizbang_testkit::loopback::Listener::serve(1, |_, _| {});
@@ -2485,11 +2509,17 @@ fn a_fill_to_a_recipient_the_config_does_not_name_is_refused_before_a_byte_leave
             over = filled.over_written(&address);
         }
         let executor = filled.runner(&over);
-        let refused = filled.fill(&executor);
-        assert_eq!(refused.outcome().name(), "error", "{:?}", refused.outcome());
+        let call = Call::new("fill")
+            .input("image", filled.image)
+            .input("mask", filled.mask);
+        let refused = executor.submit(&call).unwrap_err();
+        assert!(
+            refused
+                .to_string()
+                .ends_with("isn't approved to receive your pictures and pictures whizbang made"),
+            "{refused}"
+        );
         drop(executor);
-        let text = shown(&filled.world.root, refused.run().as_str());
-        assert!(text.contains("\trequest_not_approved\t"), "{text}");
     }
     assert_eq!(listener.finish(), 0);
     assert!(!filled.store_holds_the_key());
@@ -2500,8 +2530,8 @@ fn a_recipient_with_upstreams_is_sent_to_and_one_without_is_refused_naming_upstr
     // Plan m3, task O5 (the row on a recipient approved with `upstreams`): the config
     // approves the origin with one upstream. A backend whose recipient forwards to that
     // upstream is the recipient approved and is called; one that declares the origin
-    // alone is another recipient, refused before its backend is called, in the words
-    // for upstreams.
+    // alone is another recipient, refused at its admission (plan mU, task B0g), in the
+    // words for upstreams, before a run is made or its backend is called.
     let world = World::new("wired-upstreams");
     reset(&world.root, "20");
     let config = |declared: &str| {
@@ -2509,7 +2539,8 @@ fn a_recipient_with_upstreams_is_sent_to_and_one_without_is_refused_naming_upstr
             "[backends.fill]\nkind = \"fake\"\nurl = \"https://api.example.com/v1\"\n\n\
              [backends.fill.settings]\nat_most_micros = 250000\n{declared}\n\
              [egress.recipients.api]\norigin = \"https://api.example.com\"\n\
-             upstreams = [\"https://up.example.com\"]\nclasses = [\"source_images\"]\n"
+             upstreams = [\"https://up.example.com\"]\n\
+             classes = [\"source_images\", \"derived_images\"]\n"
         )
     };
     let executor = world.runner(&world.config(&config("upstream = \"https://up.example.com\"\n")));
@@ -2520,15 +2551,15 @@ fn a_recipient_with_upstreams_is_sent_to_and_one_without_is_refused_naming_upstr
     let text = shown(&world.root, sent.run().as_str());
     assert!(!text.contains("request_not_approved"), "{text}");
     let executor = world.runner(&world.config(&config("")));
-    let refused = executor.submit(&Call::new("paints")).unwrap();
-    assert_eq!(refused.outcome().name(), "error");
-    assert_eq!((world.ran(), world.fakes.requests()), (2, 1));
+    let refused = executor
+        .submit(&Call::new("paints"))
+        .unwrap_err()
+        .to_string();
+    assert_eq!((world.ran(), world.fakes.requests()), (1, 1));
     drop(executor);
-    let text = shown(&world.root, refused.run().as_str());
-    assert!(text.contains("\trequest_not_approved\t"), "{text}");
     assert!(
-        text.contains("but not with the upstreams the backend declares"),
-        "{text}"
+        refused.ends_with("but not with the upstreams the backend declares"),
+        "{refused}"
     );
 }
 

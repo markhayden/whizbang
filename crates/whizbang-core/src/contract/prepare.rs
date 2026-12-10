@@ -343,8 +343,10 @@ impl Missing {
     }
 
     /// A capability whose backend's recipient is not approved to receive these
-    /// classes, of those the call would send it: the sentence says "not approved to
-    /// receive" and the classes, and names the recipient as a recipient is printed.
+    /// classes, of those the call would send it: the sentence names the recipient by
+    /// its origin, and its account as it is shown, says "isn't approved to receive"
+    /// and the classes in the glossary's words ([`sends::named`]), and, where the
+    /// recipient differs from an approval of its origin, which part differs.
     pub(super) fn not_approved(
         capability: Capability,
         features: &[String],
@@ -352,10 +354,11 @@ impl Missing {
         classes: Classes,
         why: NotApproved,
     ) -> Missing {
-        let mut sentence = format!(
-            "{recipient:?} is not approved to receive {}",
-            sends::named(classes)
-        );
+        let who = match recipient.account() {
+            Some(account) => format!("{} (account {})", recipient.origin(), account.shown()),
+            None => recipient.origin().to_string(),
+        };
+        let mut sentence = format!("{who} isn't approved to receive {}", sends::named(classes));
         if why != NotApproved::Classes {
             sentence = format!("{sentence}: {}", why.why());
         }

@@ -269,6 +269,7 @@ old case plus 20 %. A task over its line reviews coverage before it merges.
 | B0c | 2.5 | — | — | — |
 | B0e | 1.5 | — | — | — |
 | B0f | 1.5 | — | — | — |
+| B0g | 0 (reworked tests, no new runs) | — | — | — |
 | H1 | 1 | — | — | — |
 | H2 | 1 | — | — | — |
 | B5a | 1 | — | — | — |
@@ -338,6 +339,7 @@ seam its section names, and the owner is told the count.
 | B1b | `ui-next/` skeleton: Vite, tokens, glossary, carried modules, wrappers, CI, the security cases | L | B1a |
 | B0b | The egress approve and revoke route, with a serialized config writer | L | B0a |
 | B0b-fix | The fixes of B0b's review findings (pull request #351) to the config writer and the egress routes; lands before B8 | S | B0b |
+| B0g | Engine admission asks the dispatch policy as preparation does: a run that would be refused at a send is refused before a step runs or anything is reserved, in preparation's words, which become plain (the origin, the account cut, the classes in the glossary's words); the guard at the send stays (added by the owner, 2026-12-08) | S | B0b |
 | B1c-1 | The shell, its D4 states, and the gallery with their components and its build test | L | B1b |
 | B1c-2 | The gallery: the v1.0 board's sections 2–5 and 7 | L | B1c-1 |
 | B1c-3 | The gallery: section 8's components kept by reference (the v0.3 board, D1.1b, D1.2, D1.3, D2.1, 05a/05b) | L | B1c-1 |
@@ -931,7 +933,7 @@ only by the command line, onto a named image (`whizbang/src/import.rs`, lines 39
    pictures anywhere" (section 8). They pass the guard as `POST /api/pictures` does today:
    the token, the Origin, `Sec-Fetch-Site`, the body limits; the guard is unchanged.
 
-- [ ] Done when: `play_pictures::a_picture_uploaded_as_equirectangular_is_stored_with_its_projection_and_wrapping_edges_after_a_reopen`,
+- [x] Done when: `play_pictures::a_picture_uploaded_as_equirectangular_is_stored_with_its_projection_and_wrapping_edges_after_a_reopen`,
   `play_pictures::without_a_projection_the_upload_decides_as_the_command_line_does`,
   `play_pictures::a_picture_not_two_to_one_is_refused_as_a_panorama_naming_why`,
   `play_masks::a_mask_dropped_onto_a_stored_picture_is_a_mask_bound_to_it_and_binds_in_a_draft`,

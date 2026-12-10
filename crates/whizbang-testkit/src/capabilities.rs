@@ -58,6 +58,23 @@ pub fn sends(capability: Capability, shape: Shape) -> Classes {
     classes
 }
 
+/// What a fake states it sends when a test says it states nothing (plan mU, task B0g):
+/// no class at all. Admission then asks only whether its recipient may receive
+/// something, and what the pieces the fake posts hold is judged at the send alone, by
+/// the gate and the checked sender: a backend whose declaration says less than it
+/// sends, which is what the checks behind admission are there for.
+pub fn sends_nothing(capability: Capability, shape: Shape) -> Classes {
+    let _ = (capability, shape);
+    Classes::none()
+}
+
+/// What a fake states it sends when a test has it post a prompt and nothing else
+/// (plan mU, task B0g): prompts, whatever the capability and the shape.
+pub fn sends_prompts(capability: Capability, shape: Shape) -> Classes {
+    let _ = (capability, shape);
+    Classes::of(&[DataClass::Prompts])
+}
+
 /// The roster a build makes of these backends: each is offered under the name `fake`
 /// and is its capability's default, so a call that needs the capability resolves the
 /// model the backend declares, and an executor that holds the backend hands the call's
@@ -316,6 +333,14 @@ impl FakeFiller {
         self
     }
 
+    /// The same filler, stating these classes for what it sends in place of
+    /// [`sends`], as a test chooses ([`sends_nothing`]). Named before
+    /// [`FakeFiller::sending_to`] it is replaced by that.
+    pub fn stating(mut self, sends: fn(Capability, Shape) -> Classes) -> FakeFiller {
+        self.declaration = self.declaration.declaring_sends(sends);
+        self
+    }
+
     /// The same filler, reporting this charge, in millionths of a US dollar, with every
     /// answer: under its bound, over it, as the test chooses. A fake that was not
     /// told reports none.
@@ -504,6 +529,14 @@ impl FakeSegmenter {
             .declaration
             .sending_to(recipient)
             .declaring_sends(sends);
+        self
+    }
+
+    /// The same segmenter, stating these classes for what it sends in place of
+    /// [`sends`], as a test chooses ([`sends_nothing`]). Named before
+    /// [`FakeSegmenter::sending_to`] it is replaced by that.
+    pub fn stating(mut self, sends: fn(Capability, Shape) -> Classes) -> FakeSegmenter {
+        self.declaration = self.declaration.declaring_sends(sends);
         self
     }
 
@@ -737,6 +770,14 @@ impl FakeJudge {
             .declaration
             .sending_to(recipient)
             .declaring_sends(sends);
+        self
+    }
+
+    /// The same judge, stating these classes for what it sends in place of
+    /// [`sends`], as a test chooses ([`sends_nothing`]). Named before
+    /// [`FakeJudge::sending_to`] it is replaced by that.
+    pub fn stating(mut self, sends: fn(Capability, Shape) -> Classes) -> FakeJudge {
+        self.declaration = self.declaration.declaring_sends(sends);
         self
     }
 

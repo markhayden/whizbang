@@ -20,7 +20,7 @@ fn a_turn_cut_off_at_the_output_ceiling_is_not_retried_with_the_same_limit() {
     let over = judged.over_with(
         &format!("{origin}/v1/messages"),
         Some(&origin),
-        &["prompts", "source_images"],
+        &["prompts", "source_images", "evidence"],
         "[backends.judge.settings]\nmax_output_tokens = 1024\n",
     );
     let scratch = judged.world.beside("pictures");

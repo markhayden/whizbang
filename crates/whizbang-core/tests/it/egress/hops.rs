@@ -20,7 +20,7 @@ use whizbang_core::contract::{
     Secrets,
 };
 use whizbang_core::egress::{Credential, MOVES_LIMIT, Outgoing, Reply, SendCheck, Ways};
-use whizbang_testkit::capabilities::{FAKE_MOVES_LIMIT, FakeFiller, Paint, roster};
+use whizbang_testkit::capabilities::{FAKE_MOVES_LIMIT, FakeFiller, Paint, roster, sends_prompts};
 use whizbang_testkit::sending::FakeSender;
 use whizbang_testkit::threads;
 
@@ -44,9 +44,11 @@ fn ways(sender: &Arc<FakeSender>) -> Ways {
 }
 
 /// A filler that names the recipient, sends a prompt to this address for every
-/// request, and goes on to each address an answer points to.
+/// request, and goes on to each address an answer points to. It states that it sends
+/// a prompt, which the config approves.
 fn remote(to: &str) -> Arc<FakeFiller> {
     let filler = FakeFiller::new(Paint::Inverse).sending_to(recipient());
+    let filler = filler.stating(sends_prompts);
     Arc::new(filler.posting(address(to), a_prompt()))
 }
 
@@ -71,7 +73,7 @@ fn custom(with: impl Fn(&Bounds) + Send + Sync + 'static) -> Arc<Custom> {
         declaration: Declaration::new(model, &[])
             .unwrap()
             .sending_to(recipient())
-            .declaring_sends(whizbang_testkit::capabilities::sends),
+            .declaring_sends(sends_prompts),
         with: Box::new(with),
     })
 }
@@ -529,7 +531,7 @@ fn each_request_of_each_capability_is_handed_a_count_of_its_own() {
             declaration: Declaration::new(model, &[feature::POINT])
                 .unwrap()
                 .sending_to(recipient())
-                .declaring_sends(whizbang_testkit::capabilities::sends),
+                .declaring_sends(sends_prompts),
             refused: AtomicU32::new(0),
         })
     };

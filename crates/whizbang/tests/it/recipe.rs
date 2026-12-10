@@ -29,13 +29,13 @@ pub(crate) const COLLAR: [[u32; 4]; 2] = [[10, 10, 20, 18], [40, 30, 50, 36]];
 
 /// The config whose one segmenter is of the kind [`Small`].
 pub(crate) const CONFIG: &str = "[backends.segment]\nkind = \"small\"\nurl = \"https://segment.example.org/v1\"\n\n\
-     [egress.recipients.segment]\norigin = \"https://segment.example.org\"\nclasses = [\"prompts\"]\n";
+     [egress.recipients.segment]\norigin = \"https://segment.example.org\"\nclasses = [\"prompts\", \"source_images\"]\n";
 
 /// [`CONFIG`] with a filler of the kind [`Small`] too, its recipient approved for the
 /// classes a fill sends.
 pub(crate) const FILLED: &str = "[backends.segment]\nkind = \"small\"\nurl = \"https://segment.example.org/v1\"\n\n\
      [backends.fill]\nkind = \"small\"\nurl = \"https://fill.example.org/v1\"\n\n\
-     [egress.recipients.segment]\norigin = \"https://segment.example.org\"\nclasses = [\"prompts\"]\n\n\
+     [egress.recipients.segment]\norigin = \"https://segment.example.org\"\nclasses = [\"prompts\", \"source_images\"]\n\n\
      [egress.recipients.fill]\norigin = \"https://fill.example.org\"\nclasses = [\"source_images\", \"derived_images\"]\n";
 
 /// The colour the filler of the kind [`Small`] paints where the support is.

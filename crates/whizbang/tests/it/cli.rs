@@ -35,7 +35,7 @@ const FOUND: [[u32; 4]; 3] = [
 ];
 
 pub(crate) const CONFIG: &str = "[backends.segment]\nkind = \"finding\"\nurl = \"https://segment.example.org/v1\"\n\n\
-     [egress.recipients.segment]\norigin = \"https://segment.example.org\"\nclasses = [\"prompts\"]\n";
+     [egress.recipients.segment]\norigin = \"https://segment.example.org\"\nclasses = [\"prompts\", \"source_images\"]\n";
 
 /// A kind whose one segmenter is the test kit's fake, declaring the features `phrase`,
 /// `point` and `box`, and finding [`FOUND`] for `circle` and for every point and box. It is a remote backend's kind, at an address of

@@ -672,8 +672,8 @@ const ROUTED: &str = "[backends.segment]\ndefault = \"finding\"\n\n\
      [backends.segment.finding]\nkind = \"finding\"\nurl = \"https://segment.example.org/v1\"\n\n\
      [backends.segment.eomt]\nkind = \"labelling\"\nurl = \"https://labels.example.org/v1\"\nmodel = \"eomt-ade20k\"\n\n\
      [backends.segment.sam]\nkind = \"finding\"\nurl = \"https://segment.example.org/v1\"\nmodel = \"sam3\"\n\n\
-     [egress.recipients.segment]\norigin = \"https://segment.example.org\"\nclasses = [\"prompts\"]\n\n\
-     [egress.recipients.labels]\norigin = \"https://labels.example.org\"\nclasses = [\"prompts\"]\n";
+     [egress.recipients.segment]\norigin = \"https://segment.example.org\"\nclasses = [\"prompts\", \"source_images\"]\n\n\
+     [egress.recipients.labels]\norigin = \"https://labels.example.org\"\nclasses = [\"prompts\", \"source_images\"]\n";
 
 /// A tool that asks, of each model its argument `phrase` names (separated by `;`), the
 /// labels of its source and a segment of `sky`, and reports what it was answered, or why it

@@ -1767,8 +1767,8 @@ mod approved {
         assert_eq!(missing.recipient(), Some(&recipient));
         assert_eq!(
             missing.why(),
-            "Recipient(https://fill.example.org) is not approved to receive source_images, \
-             derived_images"
+            "https://fill.example.org isn't approved to receive your pictures and pictures \
+             whizbang made"
         );
         // Approved for both, the same call is ready.
         let approved = keyed(&fill_approved("\"source_images\", \"derived_images\""));
@@ -1789,7 +1789,7 @@ mod approved {
         assert!(
             missing
                 .why()
-                .ends_with("not approved to receive derived_images")
+                .ends_with("approved to receive pictures whizbang made")
         );
         // The preparation is otherwise what it was: the model that answers and the
         // estimate. Its config is another, by its egress table, so its fingerprint is.

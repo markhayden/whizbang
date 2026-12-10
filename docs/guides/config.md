@@ -252,9 +252,15 @@ point or a box; a judge its conversation (`prompts`), its opening pictures
 (`source_images`) and what its tools returned (`evidence`). When a call's backend is
 installed and keyed but its recipient is not named here, or not for every class the call
 would send it, preparing the call says it is not ready, of the kind `not_approved`, with
-the classes it is not approved for ("… is not approved to receive derived_images"), and
-the playground offers to approve the recipient. A local backend sends nothing and is not
-asked. A recipient is its origin, its account and its upstreams together: the same origin
+the classes it is not approved for, in plain words ("https://fill.example.org isn't
+approved to receive pictures whizbang made"; your pictures, pictures whizbang made, your
+words and the judge's evidence are `source_images`, `derived_images`, `prompts` and
+`evidence`), and
+the playground offers to approve the recipient. Starting the call asks the same question,
+from the command line and from any other caller as from the playground: a call that would
+be refused is refused before it starts, in the same words, before any step runs and before
+anything is reserved or charged. Each send is still checked again as it leaves. A local
+backend sends nothing and is not asked. A recipient is its origin, its account and its upstreams together: the same origin
 under another account, or with one more upstream, is another recipient.
 
 ### Approving from the playground

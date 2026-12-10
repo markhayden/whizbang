@@ -10,9 +10,9 @@ use whizbang_core::capability::{Fault, FillRequest, Filler, Picture, Support};
 use whizbang_core::config::Config;
 use whizbang_core::contract::record::{Handed, RunRecord, Status, Went};
 use whizbang_core::contract::{
-    Action, ActionDescriptor, Answer, Backends, Call, Capabilities, Capability, Clock, Context,
-    Engine, Executor, Failure, Kind, PreparedCall, Produced, RefusalKind, Registry, Request,
-    Requirement, RunId, Secrets,
+    Action, ActionDescriptor, Answer, Backends, Call, CallError, Capabilities, Capability, Clock,
+    Context, Engine, Executor, Failure, Kind, Missing, PreparedCall, Produced, Refusal,
+    RefusalKind, Registry, Request, Requirement, RunId, Secrets,
 };
 use whizbang_core::egress::{
     Account, Address, Classes, DataClass, DispatchPolicy, Origin, Piece, Recipient, Reply, Ways,
@@ -209,11 +209,21 @@ pub(super) fn stored(world: &World, run: &RunId) -> (RunRecord, Vec<u8>) {
 }
 
 pub(super) fn fill_request() -> FillRequest {
+    fill_request_with(None)
+}
+
+fn fill_request_with(prompt: Option<&str>) -> FillRequest {
     let rgba = (0..24u8).flat_map(|at| [at, at, at, 255]).collect();
     let picture = Picture::new(CanonicalPixels::from_rgba(6, 4, rgba).unwrap()).unwrap();
     let mut plane = vec![0; 24];
     plane[..6].fill(255);
-    FillRequest::new(picture, Support::from_plane(6, 4, plane).unwrap(), None).unwrap()
+    FillRequest::new(picture, Support::from_plane(6, 4, plane).unwrap(), prompt).unwrap()
+}
+
+/// The same request, with a prompt: a request known to hold one before any piece of it
+/// is made.
+pub(super) fn prompted_fill_request() -> FillRequest {
+    fill_request_with(Some("a red door"))
 }
 
 /// Every byte of every file under a folder, one file after another.
@@ -293,26 +303,22 @@ pub(super) fn run_one(filler: Arc<dyn Filler>, ways: Ways, secrets: Secrets) -> 
 
 /// The same, over this world's store.
 pub(super) fn run_in(world: &World, filler: Arc<dyn Filler>, ways: Ways, secrets: Secrets) -> Ran {
+    run_asking(world, filler, ways, secrets, fill_request())
+}
+
+/// The same, asking the filler this request.
+pub(super) fn run_asking(
+    world: &World,
+    filler: Arc<dyn Filler>,
+    ways: Ways,
+    secrets: Secrets,
+    request: FillRequest,
+) -> Ran {
     let answered = Arc::new(Mutex::new(None));
-    let asks = {
-        let answered = answered.clone();
-        let needs = vec![Requirement::new(Capability::Fill)];
-        action("asks", needs, move |_, context| {
-            let fill = context.capabilities().fill().unwrap();
-            *answered.lock().unwrap() = fill.fill(&fill_request()).err();
-            Ok(Produced::nothing())
-        })
-    };
-    let executor = engine(
-        world,
-        roster(None, Some(filler.as_ref()), None),
-        Capabilities::none().with_fill(filler.clone()),
-        vec![asks],
-    )
-    .with_secrets(secrets)
-    .with_ways(ways);
-    let Ok(Answer::Ran(finished)) = executor.request(&Request::new(Call::new("asks"))) else {
-        panic!("the request did not run");
+    let executor = asking(world, filler, ways, secrets, request, answered.clone());
+    let answer = executor.request(&Request::new(Call::new("asks")));
+    let Ok(Answer::Ran(finished)) = answer else {
+        panic!("the request did not run: {answer:?}");
     };
     let (record, bytes) = stored(world, finished.run());
     assert_eq!(record.outcome().status, Status::Completed);
@@ -325,4 +331,65 @@ pub(super) fn run_in(world: &World, filler: Arc<dyn Filler>, ways: Ways, secrets
         fault,
         store,
     }
+}
+
+/// An executor over the world's store that holds this filler alone and runs one
+/// action, `asks`, which asks it this request once and keeps what it is answered.
+fn asking(
+    world: &World,
+    filler: Arc<dyn Filler>,
+    ways: Ways,
+    secrets: Secrets,
+    request: FillRequest,
+    answered: Arc<Mutex<Option<Fault>>>,
+) -> Engine {
+    let asks = {
+        let needs = vec![Requirement::new(Capability::Fill)];
+        action("asks", needs, move |_, context| {
+            let fill = context.capabilities().fill().unwrap();
+            *answered.lock().unwrap() = fill.fill(&request).err();
+            Ok(Produced::nothing())
+        })
+    };
+    engine(
+        world,
+        roster(None, Some(filler.as_ref()), None),
+        Capabilities::none().with_fill(filler.clone()),
+        vec![asks],
+    )
+    .with_secrets(secrets)
+    .with_ways(ways)
+}
+
+/// What admission refuses the call of one action that would ask this filler once,
+/// on an executor with these ways out (plan mU, task B0g): what is missing, as
+/// preparation says it. No run is made, so the store holds none and the action never
+/// ran.
+pub(super) fn refused_at_admission(
+    filler: Arc<dyn Filler>,
+    ways: Ways,
+    secrets: Secrets,
+) -> Vec<Missing> {
+    let world = World::new();
+    let answered = Arc::new(Mutex::new(None));
+    let executor = asking(
+        &world,
+        filler,
+        ways,
+        secrets,
+        fill_request(),
+        answered.clone(),
+    );
+    let answer = executor.request(&Request::new(Call::new("asks")));
+    let Err(CallError::Refused(Refusal::NotReady { action, missing })) = answer else {
+        panic!("admission did not refuse the call as not ready: {answer:?}");
+    };
+    assert_eq!(action, "asks");
+    assert_eq!(*answered.lock().unwrap(), None, "the action never ran");
+    let generation = Reader::open(&world.root(), world.fs.clone())
+        .unwrap()
+        .snapshot()
+        .unwrap();
+    assert!(generation.runs().is_empty(), "no run was made");
+    missing
 }

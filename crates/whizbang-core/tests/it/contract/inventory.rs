@@ -15,7 +15,7 @@ use whizbang_core::contract::{
     Executor, Made, ModelIdentity, NoBackends, Offered, Open, Produced, Readiness, Refusal,
     RefusalKind, Request, Requirement, Secrets, Snapshot, Stale, Stop, Unavailable, Value, Wrapped,
 };
-use whizbang_core::egress::{Origin, Recipient};
+use whizbang_core::egress::{Classes, DataClass, DispatchPolicy, Origin, Recipient, Ways};
 use whizbang_core::identity::Digest;
 use whizbang_core::store::Reader;
 use whizbang_testkit::around::{FakeWrapper, Saw};
@@ -49,6 +49,16 @@ fn local(model: &str, features: &[&str]) -> Declaration {
 
 fn elsewhere() -> Recipient {
     Recipient::new(Origin::of("https://api.example.com", &Secrets::none()).unwrap())
+}
+
+/// The ways out of an executor whose policy approves [`elsewhere`] for what a fake
+/// filler states it sends, so that a run whose backend names it is admitted (plan mU,
+/// task B0g). The fakes post nothing, and there is no way out behind it.
+fn approving_elsewhere() -> DispatchPolicy {
+    let fills = Classes::of(&[DataClass::SourceImages, DataClass::DerivedImages]);
+    DispatchPolicy::none()
+        .approving(elsewhere(), fills)
+        .unwrap()
 }
 
 /// Three judges: `here`, the default, and `second`, both local; and `away`, which
@@ -737,7 +747,8 @@ fn a_backend_that_names_a_recipient_is_never_handed_to_a_run_resolved_under_an_i
         .with_fill(local.clone())
         .with_fill(hosted.clone());
     let before = handed.load(Ordering::SeqCst);
-    let executor = engine(&world, Always(plain), held, vec![paints()]);
+    let executor = engine(&world, Always(plain), held, vec![paints()])
+        .with_ways(Ways::none().under(approving_elsewhere()));
     executor.submit(&Call::new("paints")).unwrap();
     assert_eq!(handed.load(Ordering::SeqCst), before + 1);
     assert_eq!(local.requests(), 0);
@@ -1036,14 +1047,16 @@ fn a_run_under_a_snapshot_is_handed_the_backend_the_executors_own_match_would_ha
             move |_, context| {
                 let fill = context.capabilities().fill().expect("a filler is handed");
                 got.fetch_add(1, Ordering::SeqCst);
-                // A backend that names a recipient is refused its request at the
-                // gate, under the policy that approves nothing: it was handed.
+                // A backend that names a recipient is admitted under a policy that
+                // approves it (plan mU, task B0g), and was handed.
                 let _ = fill.fill(&fill_request());
                 Ok(Produced::nothing())
             }
         });
         let offered: Arc<dyn Offered> = Arc::new(Resolving(resolved.clone(), backend.clone()));
-        let snapshot = Snapshot::of(Digest::of_bytes(b"a config")).offering(offered);
+        let snapshot = Snapshot::of(Digest::of_bytes(b"a config"))
+            .offering(offered)
+            .sending_under(approving_elsewhere());
         let lease = FakeWrapper::new("lease");
         let executor = engine(&world, NoBackends, Capabilities::none(), vec![paints])
             .with_config(Arc::new(snapshot))
