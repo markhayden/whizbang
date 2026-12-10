@@ -1,19 +1,19 @@
 // The task form's fields (frame 01; the v0.3 board's standard controls; C1.0's field error
 // state; plan mU, task B2a): each kind of field a descriptor gives, laid out as frame 01 lays
 // out a field: its label (with the (i) of a term the glossary has), the control, and under
-// it what the field says of a value it refuses. A picture is given by upload, chosen or
-// dropped; the library, bindings and 360° are task B2b's.
+// it what the field says of a value it refuses. The picture, list and binding fields are task
+// B2b's (./inputs/). A value a field cannot offer as one of its choices (a draft's, or one
+// sent from a run) is shown as it is, never as another choice, since it is what is sent.
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { artifactPath, IDENTITY, type Client } from "../../api/client";
-import type { Picture, TaskField } from "../../api/types";
+import type { TaskField } from "../../api/types";
 import { InfoTip } from "../../components/InfoTip";
 import { COPY } from "../../copy/glossary";
-import { middle } from "../../format";
 import { labelOf, readinessMark, type Choice } from "./form";
 
 /** A field's label, the (i) of fill beside a filler's choice (frame 01), and what it says beside it. */
-export function FieldHead({ field, id, aside }: { field: TaskField; id?: string; aside?: ComponentChildren }) {
+export function FieldHead({ field, id, aside, from }: { field: TaskField; id?: string; aside?: ComponentChildren; from?: boolean }) {
   const fills = field.kind === "backend" && field.capability === "fill";
   return (
     <div class="task-field__head">
@@ -22,6 +22,7 @@ export function FieldHead({ field, id, aside }: { field: TaskField; id?: string;
           {labelOf(field)}
         </label>
         {fills ? <InfoTip term="fill" /> : null}
+        {from ? <span class="pick-from">{COPY.inputs.fromRun}</span> : null}
       </span>
       {aside ? <span class="task-field__aside">{aside}</span> : null}
     </div>
@@ -39,12 +40,19 @@ function Said({ field, error }: { field: TaskField; error?: string | null }) {
   return field.purpose ? <p class="task-field__purpose">{field.purpose}</p> : null;
 }
 
-export function TextField({ field, value, onChange }: { field: TaskField; value: unknown; onChange: (value: string) => void }) {
+/** What a text field shows of a value: text as it is, anything else a draft gave it written out, since it is sent as it is. */
+export function shownText(value: unknown): string {
+  if (value === undefined || value === null) return "";
+  if (typeof value === "string") return value;
+  return typeof value === "object" ? JSON.stringify(value) : String(value);
+}
+
+export function TextField({ field, value, from, onChange }: { field: TaskField; value: unknown; from?: boolean; onChange: (value: string) => void }) {
   const id = `field-${field.name}`;
   return (
     <div class="task-field">
-      <FieldHead field={field} id={id} />
-      <input id={id} class="task-field__input" type="text" value={typeof value === "string" ? value : ""} aria-required={field.required ? "true" : undefined} onInput={(event) => onChange((event.currentTarget as HTMLInputElement).value)} />
+      <FieldHead field={field} id={id} from={from} />
+      <input id={id} class="task-field__input" type="text" value={shownText(value)} aria-required={field.required ? "true" : undefined} onInput={(event) => onChange((event.currentTarget as HTMLInputElement).value)} />
       <Said field={field} />
     </div>
   );
@@ -65,7 +73,9 @@ export function NumberField({ field, typed, error, onChange }: { field: TaskFiel
 
 export function ChoiceField({ field, value, onChange }: { field: TaskField; value: unknown; onChange: (value: string) => void }) {
   const id = `field-${field.name}`;
-  const choices = Array.isArray(field.choices) ? field.choices : [];
+  const offered = Array.isArray(field.choices) ? field.choices : [];
+  // A value it does not offer is shown as itself, first, never as another choice.
+  const choices = typeof value === "string" && value !== "" && !offered.includes(value) ? [value, ...offered] : offered;
   return (
     <div class="task-field">
       <FieldHead field={field} id={id} />
@@ -100,7 +110,10 @@ export function BooleanField({ field, value, said, onChange }: { field: TaskFiel
  */
 export function BackendField({ field, choices, value, onChange }: { field: TaskField; choices: Choice[]; value: unknown; onChange: (value: string) => void }) {
   const [open, setOpen] = useState(false);
-  const picked = choices.find((choice) => choice.value === value) ?? choices[0];
+  // A value the choices do not hold (a draft's, a backend this config lacks) is shown as it
+  // is, not ready, never as another choice: it is what the call sends.
+  const stray: Choice | null = typeof value === "string" && value !== "" && !choices.some((choice) => choice.value === value) ? { value, label: value, readiness: "other", why: COPY.form.cannot } : null;
+  const picked = stray ?? choices.find((choice) => choice.value === value) ?? choices[0];
   const id = `field-${field.name}`;
   const mark = (choice: Choice) => readinessMark(choice.readiness, choice.size);
   return (
@@ -116,7 +129,7 @@ export function BackendField({ field, choices, value, onChange }: { field: TaskF
       </button>
       {open ? (
         <div class="task-choices" id={`${id}-choices`} role="radiogroup" aria-label={labelOf(field)}>
-          {choices.map((choice) => (
+          {(stray ? [stray, ...choices] : choices).map((choice) => (
             <label class={`task-choices__row${choice.value === value ? " task-choices__row--on" : ""}`} key={choice.value} title={choice.why}>
               <input
                 class="visually-hidden"
@@ -161,135 +174,4 @@ const TAKEN = ["image/png", "image/jpeg"];
 /** The files a drop or a choice gives that are pictures a field takes. */
 export function picturesOf(files: File[]): File[] {
   return files.filter((file) => TAKEN.includes(file.type));
-}
-
-/**
- * Where a file is chosen or dropped; each picture is handed on, and a drop of anything else
- * is refused on the page (the chooser's `accept` does not hold a drop to it).
- */
-function Upload({ id, label, many, error, onFiles, onRefused, children }: { id: string; label: string; many?: boolean; error?: string; onFiles: (files: File[]) => void; onRefused: (said: string) => void; children: ComponentChildren }) {
-  const input = useRef<HTMLInputElement>(null);
-  const [over, setOver] = useState(false);
-  return (
-    <div
-      class={`task-picture__empty${over ? " task-picture__empty--over" : ""}`}
-      onDragOver={(event) => {
-        event.preventDefault();
-        setOver(true);
-      }}
-      onDragLeave={() => setOver(false)}
-      onDrop={(event) => {
-        event.preventDefault();
-        setOver(false);
-        const dropped = Array.from(event.dataTransfer?.files ?? []);
-        const files = picturesOf(dropped);
-        if (files.length > 0) onFiles(many ? files : files.slice(0, 1));
-        else if (dropped.length > 0) onRefused(COPY.form.picture.notPicture);
-      }}
-    >
-      <button type="button" class="task-picture__choose" aria-label={COPY.form.picture.chooseFor(label)} aria-describedby={error} onClick={() => input.current?.click()}>
-        {children}
-      </button>
-      <span class="task-picture__drop">{COPY.form.picture.drop}</span>
-      <input
-        ref={input}
-        id={id}
-        class="visually-hidden"
-        type="file"
-        accept={TAKEN.join(",")}
-        multiple={many}
-        tabIndex={-1}
-        aria-label={label}
-        onChange={(event) => {
-          const chosen = Array.from((event.currentTarget as HTMLInputElement).files ?? []);
-          (event.currentTarget as HTMLInputElement).value = "";
-          const files = picturesOf(chosen);
-          if (files.length > 0) onFiles(files);
-          else if (chosen.length > 0) onRefused(COPY.form.picture.notPicture);
-        }}
-      />
-    </div>
-  );
-}
-
-function PictureRow({ client, id, picture, onRemove }: { client: Client; id: string; picture?: Picture; onRemove: () => void }) {
-  return (
-    <div class="task-picture__set" data-picture={id}>
-      <PictureThumb client={client} id={id} />
-      <span class="task-picture__words">
-        <span class="task-picture__name">{picture?.name || middle(id, 20)}</span>
-        {picture?.width && picture.height ? <span class="task-picture__size">{COPY.form.picture.size(picture.width, picture.height)}</span> : null}
-      </span>
-      <button type="button" class="task-picture__remove" onClick={onRemove}>
-        {COPY.form.picture.remove}
-      </button>
-    </div>
-  );
-}
-
-/** One picture, given by upload; shown by its name and size once it is given. */
-export function PictureField({ field, client, value, pictures, error, onFiles, onRefused, onClear }: { field: TaskField; client: Client; value: unknown; pictures: Record<string, Picture>; error?: string | null; onFiles: (files: File[]) => void; onRefused: (said: string) => void; onClear: () => void }) {
-  const id = typeof value === "string" && value !== "" ? value : null;
-  return (
-    <div class="task-field task-picture">
-      <FieldHead field={field} id={`field-${field.name}`} />
-      {id ? (
-        <PictureRow client={client} id={id} picture={pictures[id]} onRemove={onClear} />
-      ) : (
-        <Upload id={`field-${field.name}`} label={labelOf(field)} error={error ? `error-${field.name}` : undefined} onFiles={onFiles} onRefused={onRefused}>
-          {COPY.form.picture.choose}
-        </Upload>
-      )}
-      <Said field={field} error={error} />
-    </div>
-  );
-}
-
-/** A list of pictures in order, held to the port's count; ordering is task B2b's. */
-export function PicturesField({ field, client, value, pictures, error, onFiles, onRefused, onRemove }: { field: TaskField; client: Client; value: string[]; pictures: Record<string, Picture>; error?: string | null; onFiles: (files: File[]) => void; onRefused: (said: string) => void; onRemove: (at: number) => void }) {
-  const most = field.count?.max ?? null;
-  const room = most === null || value.length < most;
-  return (
-    <div class="task-field task-picture">
-      <FieldHead field={field} id={`field-${field.name}`} aside={most === null ? undefined : COPY.form.picture.count(value.length, most)} />
-      {value.map((id, at) => (
-        <PictureRow key={`${id}:${at}`} client={client} id={id} picture={pictures[id]} onRemove={() => onRemove(at)} />
-      ))}
-      {room ? (
-        <Upload id={`field-${field.name}`} label={labelOf(field)} many error={error ? `error-${field.name}` : undefined} onRefused={onRefused} onFiles={(files) => onFiles(most === null ? files : files.slice(0, most - value.length))}>
-          {value.length === 0 ? COPY.form.picture.choose : COPY.form.picture.add}
-        </Upload>
-      ) : null}
-      <Said field={field} error={error} />
-    </div>
-  );
-}
-
-/** Any other artifact: shown as given (from a draft, Run again or Send to); picking it is task B2b's. */
-export function ArtifactField({ field, value, onClear }: { field: TaskField; value: unknown; onClear: () => void }) {
-  const ids = Array.isArray(value) ? value.filter((one): one is string => typeof one === "string") : typeof value === "string" && value !== "" ? [value] : [];
-  return (
-    <div class="task-field">
-      <FieldHead field={field} id={`field-${field.name}`} aside={field.artifact ?? undefined} />
-      {ids.length > 0 ? (
-        <div class="task-picture__set" id={`field-${field.name}`}>
-          <span class="task-picture__words">
-            {ids.map((id) => (
-              <span class="task-picture__size" key={id}>
-                {middle(id, 24)}
-              </span>
-            ))}
-          </span>
-          <button type="button" class="task-picture__remove" onClick={onClear}>
-            {COPY.form.artifact.clear}
-          </button>
-        </div>
-      ) : (
-        <p class="task-field__empty" id={`field-${field.name}`}>
-          {COPY.form.artifact.empty}
-        </p>
-      )}
-      <Said field={field} />
-    </div>
-  );
 }

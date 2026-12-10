@@ -52,7 +52,9 @@ function client(answer: (args: Record<string, unknown>) => Prepared = () => READ
   return {
     prepare: vi.fn((_action: string, args: Record<string, unknown>) => Promise.resolve(answer(args))),
     request: vi.fn(() => Promise.resolve({ epoch: 1, allowance: 10, left: 10 })),
-    uploadPicture: vi.fn(() => Promise.resolve(PORCH)),
+    upload: vi.fn(() => Promise.resolve(PORCH)),
+    openRuns: vi.fn(() => Promise.resolve([])),
+    onSettled: vi.fn(() => () => undefined),
     blobUrl: vi.fn(() => Promise.resolve("blob:porch")),
     start: vi.fn(() => Promise.resolve({ run: "run-1", requestId: "r" })),
   };

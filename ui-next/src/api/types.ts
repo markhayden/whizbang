@@ -194,6 +194,8 @@ export interface Picture {
   width?: number;
   height?: number;
   at_ms?: number;
+  /** How the host stored it: flat, or a 360° panorama (task H2's `projection`). */
+  projection?: "flat" | "equirectangular";
 }
 
 /** A shape drawn on the canvas, in the picture's pixels, as `POST /api/locations` takes it. */

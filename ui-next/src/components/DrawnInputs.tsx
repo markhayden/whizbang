@@ -25,7 +25,8 @@ const TOOL_MARKS: Record<DrawTool, JSX.Element> = {
 
 const DRAWING: DrawTool[] = ["box", "shape", "brush", "line", "point"];
 
-export function ToolPalette({ current, onPick }: { current: DrawTool; onPick?: (tool: DrawTool) => void }) {
+/** The palette: every drawing tool and Move, or only the tools a task offers (task B2b). */
+export function ToolPalette({ current, tools, onPick }: { current: DrawTool; tools?: DrawTool[]; onPick?: (tool: DrawTool) => void }) {
   const one = (tool: DrawTool) => (
     <button type="button" class={`palette__tool${tool === current ? " palette__tool--on" : ""}`} aria-pressed={tool === current} aria-keyshortcuts={COPY.draw.tools[tool].key === "space" ? "Space" : COPY.draw.tools[tool].key.toUpperCase()} key={tool} onClick={() => onPick?.(tool)}>
       <svg class="palette__mark" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
@@ -37,9 +38,9 @@ export function ToolPalette({ current, onPick }: { current: DrawTool; onPick?: (
   );
   return (
     <div class="palette" role="toolbar" aria-label={COPY.draw.palette}>
-      {DRAWING.map(one)}
-      <span class="palette__rule" />
-      {one("move")}
+      {(tools ?? DRAWING).map(one)}
+      {tools ? null : <span class="palette__rule" />}
+      {tools ? null : one("move")}
     </div>
   );
 }
