@@ -1,0 +1,18 @@
+# What task B2a of plan mU retires: each old browser case or old unit group whose every
+# assertion is in a green case or test of the new tree. Fields, apart by tabs: the old file,
+# the old title (a case's, or a unit group's `describe`), the replacement's file and its
+# title. scripts/e2e.sh leaves these cases out of the old tree's run and scripts/ui.sh these
+# groups out of its unit tests; scripts/tests/test-e2e.sh holds every line to owners.tsv.
+# Not here, since their old cases go on to run (plan mU, B2a's "Rows retired"): readiness ·
+# a paid run, run · five use cases, run · a value the field refuses and send · run again.
+# B2a carries their preparation assertions (readiness.spec.ts's paid run, form.spec.ts's two
+# cases) and task B3 their start, recovery and completion, and retires them. The workspace's
+# group, given to B2a and B2b, is retired by B2b, the later of the two. Status · PlanBlock
+# came to B2a from B1c (2026-12-08): the run dock's plan by need.
+ui/e2e/readiness.spec.ts	each choice shows ready, no key or get with its size, and a choice that is not ready can be picked and Run says what is missing	ui-next/e2e/readiness.spec.ts	each choice says ready, no key, get with its size or not approved; a not-ready choice is pickable and Run says what is missing
+ui/src/components/status.test.tsx	PlanBlock	ui-next/src/pages/task/dock.test.tsx	the run dock's plan
+ui/src/drafts.test.ts	drafts	ui-next/src/api/drafts.test.ts	drafts
+ui/src/form.test.ts	the form	ui-next/src/pages/task/form.test.ts	the form
+ui/src/form.test.ts	hello as the page reads it	ui-next/src/pages/task/form.test.ts	hello as the page reads it
+ui/src/form.test.ts	review fixes of W1	ui-next/src/pages/task/form.test.ts	review fixes of W1
+ui/src/preparer.test.ts	the preparer	ui-next/src/api/preparer.test.ts	the preparer
