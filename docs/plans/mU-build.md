@@ -1089,7 +1089,7 @@ It runs nothing to its end: the run page is B3's.
    out collapsed and optional.
 4. **Drafts**: one per task, said on Continue; storage never throws.
 
-- [ ] Done when: `form.test.ts` (field sending, list against one identity, backend field,
+- [x] Done when: `form.test.ts` (field sending, list against one identity, backend field,
   checking against not ready, why Run is off, needs), `preparer.test.ts` (carried, stale
   answers dropped), `drafts.test.ts`, `checking.test.ts` (each use case's job), screenshots
   of the form (Ubuntu, 1440: empty, ready, not ready, cost over), and the Chrome cases
@@ -1129,7 +1129,7 @@ drawn), D6.2.
 5. **carry's crop**: the corner read from the run that cut it, else the crop's outline
    dragged into place; asked again when either picture changes (O1-59, form).
 
-- [ ] Done when: `inputs.test.ts` (PictureField, ListField, DropTarget, BindingPicker
+- [x] Done when: `inputs.test.tsx` (PictureField, ListField, DropTarget, BindingPicker
   states), `places.test.ts` (box clipped, long stroke thinned, drawn → location),
   `carry.test.ts: the draft sends the right corner either way and asks again when a picture changes`,
   screenshots of D6.2's states (Ubuntu, 1440), and the Chrome cases

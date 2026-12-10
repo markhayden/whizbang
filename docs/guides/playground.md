@@ -296,6 +296,30 @@ picture over either limit is refused with the limit named
 `security.spec.ts: an upload of a picture over the pixel limit is refused, naming the
 limit`, Chrome tier).
 
+**Flat or 360°.** A picture twice as wide as it is tall is asked about once, before it is
+sent: "A 360° panorama" or "A flat picture". The answer goes with it
+(`POST /api/pictures?projection=equirectangular|flat`), and a panorama is kept with its left
+and right edges meeting, so the tools that cut, view or heal a seam treat it as one. A
+picture of any other shape is sent without a word, and the host decides as `whizbang store
+import --picture` does: the file's own word, else flat. The field then names the picture
+with its size and "flat" or "360°". The new interface (`ui-next/`, until milestone U's
+switch-over) asks it; a picture over 50,000,000 pixels is refused there before it is sent,
+naming the limit.
+
+**A mask dropped.** A grey PNG or JPEG dropped on a mask field is kept as a mask on the
+picture the form shows (`POST /api/masks?onto=<picture>`), as `whizbang store import --mask
+--onto` keeps one: 255 the mask's core, 1 to 254 its blend, 0 nothing. It must be that
+picture's size exactly; one of another size, or with colour or transparency, is refused
+naming why, and nothing is kept. The field binds the new mask, named by its file, and it is
+the draft's from then on. With no picture given yet, the field says to give the picture
+first. In the new interface.
+
+Held by `play_pictures::a_picture_uploaded_as_equirectangular_is_stored_with_its_projection_and_wrapping_edges_after_a_reopen`,
+`play_masks::a_mask_dropped_onto_a_stored_picture_is_a_mask_bound_to_it_and_binds_in_a_draft`
+(fast tier); and in the new interface's Chrome cases, `ui-next/e2e/inputs.spec.ts` (an
+artifact port bound from the library and from a drop) and `ui-next/e2e/security-upload.spec.ts`
+(an upload over the pixel limit refused, naming the limit).
+
 ## Running
 
 A run's address (`#/run/<id>`) shows it while it goes, asked again four times a second:

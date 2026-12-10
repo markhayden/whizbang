@@ -1,0 +1,44 @@
+# What task B2b of plan mU retires: each old browser case or old unit group whose every
+# assertion is in a green case or test of the new tree. Fields, apart by tabs: the old file,
+# the old title (a case's, or a unit group's `describe`), the replacement's file and its
+# title. scripts/e2e.sh leaves these cases out of the old tree's run and scripts/ui.sh these
+# groups out of its unit tests; scripts/tests/test-e2e.sh holds every line to owners.tsv.
+# home · lists pictures spans B6 (Home's library) and B2b (a field's library): B2b, the
+# later to land, retires it, naming both replacements, one a line. Not here, since their old
+# cases run to DONE (plan mU, B2b's "Rows retired"): inputs · box and stroke, inputs ·
+# changed on disk and inputs · a picture picked in search, whose preparation halves
+# ui-next/e2e/inputs.spec.ts carries and task B3 retires. Not here either: the workspace's
+# group "the workspace", given to B2a and B2b, whose binding, upload, mask-port, list-port,
+# from-a-step and freshness tests are in ui-next/src/pages/task/inputs/inputs.test.tsx
+# ("picking inputs on the task form") and its gating and stale refusals in
+# ui-next/src/pages/task/task.test.tsx, but three of whose tests (the task's earlier runs a
+# page at a time, a later page dropped once they are read again, and the last run's Mask and
+# Result views) are of a runs list frame 01 no longer has and no task of the plan builds:
+# it stays in the old tree's run until the plan gives those three an owner. Where the new
+# design differs, and the old assertion has no counterpart: Run keeps its key in view while
+# it is off (frame 01), and ⌘↵ then sends nothing (task.test.tsx); the board's Button has
+# the kinds main, second, band and square, not primary, secondary, quiet and danger, and
+# no busy state of its own, the run dock being busy (aria-busy) while its plan is made
+# ("the run button"); a text field has no placeholder, no error of its own (a field's
+# error is a number field's, said in place of its help with aria-invalid: "the form's
+# controls"), no "· optional" mark (Keep out says it of its row) and is never disabled; a
+# picture field is never disabled either, since a started run opens its own page; Change
+# replaces Clear.
+ui/e2e/inputs.spec.ts	a variadic port takes, orders and removes pictures within its count	ui-next/e2e/inputs.spec.ts	a list port takes, orders and removes within its count
+ui/e2e/inputs.spec.ts	an artifact port binds a picture from the library and from a drop	ui-next/e2e/inputs.spec.ts	an artifact port binds from the library and from a drop, each type read from the host
+ui/e2e/security.spec.ts	an upload of a picture over the pixel limit is refused, naming the limit	ui-next/e2e/security-upload.spec.ts	an upload over the pixel limit is refused naming the limit
+ui/e2e/home.spec.ts	home lists the pictures of a store filled from the command line	ui-next/e2e/home-kits.spec.ts	lists the pictures of a store filled from the command line, with their first use
+ui/e2e/home.spec.ts	home lists the pictures of a store filled from the command line	ui-next/e2e/inputs.spec.ts	a field's library is Home's library
+ui/src/components/inputs.test.tsx	Button	ui-next/src/components/components.test.tsx	Button
+ui/src/components/inputs.test.tsx	Button	ui-next/src/pages/task/inputs/inputs.test.tsx	the run button
+ui/src/components/inputs.test.tsx	TextField	ui-next/src/pages/task/inputs/inputs.test.tsx	the form's controls
+ui/src/components/inputs.test.tsx	NumberField	ui-next/src/pages/task/form.test.ts	the form
+ui/src/components/inputs.test.tsx	NumberField	ui-next/src/pages/task/inputs/inputs.test.tsx	the form's controls
+ui/src/components/inputs.test.tsx	PictureField	ui-next/src/pages/task/inputs/inputs.test.tsx	PictureField
+ui/src/components/inputs.test.tsx	ListField	ui-next/src/pages/task/inputs/inputs.test.tsx	ListField
+ui/src/components/inputs.test.tsx	DropTarget and PictureTile	ui-next/src/pages/task/inputs/inputs.test.tsx	DropTarget and the library's tiles
+ui/src/components/inputs.test.tsx	ChoiceList	ui-next/src/pages/task/inputs/inputs.test.tsx	the form's controls
+ui/src/components/inputs.test.tsx	ChoiceList	ui-next/src/pages/task/inputs/inputs.test.tsx	the run button
+ui/src/components/inputs.test.tsx	Segmented	ui-next/src/components/kept.test.tsx	the status set and the segmented switch
+ui/src/components/inputs.test.tsx	BindingPicker	ui-next/src/pages/task/inputs/inputs.test.tsx	BindingPicker
+ui/src/screens/workspace.test.tsx	the outputs a binding picker offers	ui-next/src/pages/task/inputs/inputs.test.tsx	BindingPicker

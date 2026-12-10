@@ -36,3 +36,36 @@ export function picture(seed: number, width = 64, height = 64): Buffer {
 export function file(name: string, seed: number) {
   return { name, mimeType: "image/png", buffer: picture(seed) };
 }
+
+/** A grey mask of this size whose values follow its seed: a PNG of one grey channel, every pixel opaque. */
+export function grey(seed: number, width = 64, height = 64): Buffer {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8; // bits a channel
+  header[9] = 0; // grey
+  const rows: Buffer[] = [];
+  for (let y = 0; y < height; y += 1) {
+    const row = Buffer.alloc(1 + width);
+    for (let x = 0; x < width; x += 1) row[1 + x] = x > width / 4 && x < (3 * width) / 4 && y > height / 4 && y < (3 * height) / 4 ? 255 : seed & 1;
+    rows.push(row);
+  }
+  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  return Buffer.concat([signature, chunk("IHDR", header), chunk("IDAT", deflateSync(Buffer.concat(rows))), chunk("IEND", Buffer.alloc(0))]);
+}
+
+/**
+ * A PNG over the host's pixel limit that is small on the wire: one bit a pixel, every pixel
+ * black, so its data deflates to little. Carried from ui/e2e/png.ts.
+ */
+export function largePng(width = 10_000, height = 10_000): Buffer {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 1; // bit depth
+  header[9] = 0; // grey
+  const row = 1 + Math.ceil(width / 8);
+  const pixels = deflateSync(Buffer.alloc(row * height), { level: 9 });
+  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  return Buffer.concat([signature, chunk("IHDR", header), chunk("IDAT", pixels), chunk("IEND", Buffer.alloc(0))]);
+}

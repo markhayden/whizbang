@@ -20,7 +20,15 @@ export interface MaskViewProps {
   label: string;
 }
 
-const masked = (src: string) => ({ maskImage: `url("${src}")`, WebkitMaskImage: `url("${src}")` });
+/**
+ * An address as a CSS string: a quote, a backslash or a line break in it is written as its
+ * escape, so an address the host hands the page can never end the `url("…")` it is put in.
+ */
+export function cssUrl(src: string): string {
+  return `url("${src.replace(/["\\\n\r\f]/g, (c) => `\\${c.charCodeAt(0).toString(16)} `)}")`;
+}
+
+const masked = (src: string) => ({ maskImage: cssUrl(src), WebkitMaskImage: cssUrl(src) });
 
 export function MaskView({ picture, mask, edge, layers = {}, only, label }: MaskViewProps) {
   if (only) {

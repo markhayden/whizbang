@@ -6,26 +6,41 @@
 // before Run; a paid run shows its bound against what is left before Run. What a person
 // gives is kept as the task's draft, said when the form opens again (O1-40) and listed in
 // Home's Continue; a run started forgets it. It runs nothing to its end: the run page is
-// task B3's.
+// task B3's. Task B2b adds every other way an input is given (./inputs/): the library, a
+// list in order, an earlier run's output, a mask dropped, a place drawn on the picture, a
+// panorama, carry's crop; a draft sent from a run says where it came from, and what its
+// recorded call held that no field shows is sent as it was.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { ApiError, artifactPath, IDENTITY, type Client } from "../../api/client";
+import { ApiError, artifactPath, IDENTITY, nameOf, overlayPath, type Client } from "../../api/client";
+import { dropMask, uploadAs, type Projection } from "../../api/data";
 import { draftOf, dropDraft, localStore, saveDraft, type Draft } from "../../api/drafts";
+import { fetchCard } from "../../api/library";
 import { callKey, createPreparer, type Preparer } from "../../api/preparer";
 import { backendsOf, type Hello, type Picture, type Prepared, type Task, type TaskField } from "../../api/types";
 import { Badge } from "../../components/Badge";
+import { Clipped } from "../../components/DrawnInputs";
 import { EmptyState } from "../../components/EmptyState";
 import { kitTone } from "../../components/kitTone";
 import { NotReady } from "../../components/NotReady";
 import { fits } from "../../components/RunDockCost";
+import { SentFrom } from "../../components/SentFrom";
 import { COPY } from "../../copy/glossary";
 import { ago } from "../../format";
 import { actionOf } from "../../shell/keys";
 import type { SpendAnswer } from "../../shell/money";
 import { hrefOf } from "../../shell/routes";
 import { BUILT, checkingCall, detailsFor, fieldsFor, isChecking, isUseCase, useCasesOf, type CheckingState } from "./checking";
-import { picturesOf, ArtifactField, BackendField, BooleanField, ChoiceField, NumberField, PictureField, PicturesField, TextField } from "./fields";
-import { callOf, choicesFor, fieldError, fieldsOf, idsOf, kindWord, planNeeds, seeded, stopBeforeFill, taskOf, whyNotRun, type Values } from "./form";
+import { picturesOf, BackendField, BooleanField, ChoiceField, NumberField, PictureThumb, TextField } from "./fields";
+import { callOf, choicesFor, fieldError, fieldsOf, idsOf, kindWord, labelOf, planNeeds, seeded, stopBeforeFill, takesList, taskOf, whyNotRun, type Values } from "./form";
+import { BindingPicker } from "./inputs/BindingPicker";
+import { cornerOfRun, cropFieldsOf, placedAt } from "./inputs/carry";
+import { Library, type LibraryAsk } from "./inputs/Library";
+import { useOutputs } from "./inputs/outputs";
+import { bindingsOf, moved, offered, overLimit, shortOf, sizeOfFile, toggled, twoToOne, usedIn, withJob, withoutFrom, type Binding } from "./inputs/pick";
+import { ListField, PictureField, type Asking } from "./inputs/PictureInputs";
+import { Stage, type CropAsk, type Draw } from "./inputs/Stage";
 import { markOf } from "./marks";
+import { brushWidth, clipped, segmentQuery, shapeOf, toolsOf, type Mark, type PlaceTool } from "./places";
 import { RunDock } from "./RunDock";
 
 export interface TaskFormProps {
@@ -48,6 +63,27 @@ interface Kept {
   stop?: boolean;
 }
 
+/** Where a draft Send to or Run again opened came from (frame D6.2, 6): the run, its task and kit, when, and the fields it filled. */
+export interface Sent {
+  run: string;
+  kit: string;
+  title: string;
+  at: number;
+  fields: string[];
+  /** The run whose job a check takes, until its brief is changed. */
+  jobOf?: unknown;
+}
+
+function sentOf(carried: Record<string, unknown>): Sent | undefined {
+  const sent = carried.sent as Partial<Sent> | undefined;
+  return sent && typeof sent.run === "string" && typeof sent.title === "string" ? { kit: "", at: 0, fields: [], ...sent } as Sent : undefined;
+}
+
+function keptOf(carried: Record<string, unknown>): Record<string, unknown> | undefined {
+  const kept = carried.kept;
+  return kept && typeof kept === "object" && Object.keys(kept).length > 0 ? (kept as Record<string, unknown>) : undefined;
+}
+
 /** What a draft holds that this form sets itself; everything else it carries as it was. */
 const OWN = new Set(["kit", "task", "values", "pictures", "at", "useCase", "details", "stop"]);
 
@@ -62,8 +98,14 @@ export function carriedOf(draft: Draft | undefined): Record<string, unknown> {
   return carried;
 }
 
-/** A field the form lays out: the descriptor's, or a checking form's own. */
+/** A field the form lays out: the descriptor's, or a checking form's own; never carry's left and top, which are placed on the picture. */
 function shownFields(task: Task, checking: CheckingState | null): TaskField[] {
+  const crop = cropFieldsOf(fieldsOf(task));
+  if (crop && !checking) return fieldsOf(task).filter((field) => field.name !== crop.left && field.name !== crop.top);
+  return checkingFields(task, checking);
+}
+
+function checkingFields(task: Task, checking: CheckingState | null): TaskField[] {
   if (!checking) return fieldsOf(task);
   const made = fieldsFor(checking.useCase, task);
   const own = [made.candidate, made.source, made.references, made.images, made.brief].filter((field): field is TaskField => !!field);
@@ -85,15 +127,15 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
   const store = localStore();
   const backends = backendsOf(hello);
   const [opened] = useState<Draft | undefined>(() => draftOf(store, task.name));
-  const kept = (opened ?? {}) as Kept & Partial<Draft>;
+  const own = (opened ?? {}) as Kept & Partial<Draft>;
   const [values, setValues] = useState<Values>(() => seeded(task, { ...(opened?.values ?? {}) }, backends));
   const [pictures, setPictures] = useState<Record<string, Picture>>(() => ({ ...(opened?.pictures ?? {}) }));
   const [checking, setChecking] = useState<CheckingState | null>(() => {
     if (!isChecking(task)) return null;
-    const useCase = typeof kept.useCase === "string" ? kept.useCase : (useCasesOf(task)[0] ?? "");
-    return { useCase, details: Array.isArray(kept.details) ? kept.details : detailsFor(useCase).filter((one) => one !== "tiles") };
+    const useCase = typeof own.useCase === "string" ? own.useCase : (useCasesOf(task)[0] ?? "");
+    return { useCase, details: Array.isArray(own.details) ? own.details : detailsFor(useCase).filter((one) => one !== "tiles") };
   });
-  const [stop, setStop] = useState(kept.stop === true);
+  const [stop, setStop] = useState(own.stop === true);
   const [typed, setTyped] = useState<Record<string, string>>(() => {
     const said: Record<string, string> = {};
     for (const field of fieldsOf(task)) if ((field.kind === "number" || field.kind === "integer") && typeof opened?.values[field.name] === "number") said[field.name] = String(opened.values[field.name]);
@@ -112,9 +154,21 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
   const [keepOutOpen, setKeepOutOpen] = useState(false);
   const [carried, setCarried] = useState<Record<string, unknown>>(() => carriedOf(opened));
   const touched = useRef(false);
+  const [asking, setAsking] = useState<Array<{ field: string; file: File; width: number; height: number }>>([]);
+  const [library, setLibrary] = useState<string | null>(null);
+  const [drawn, setDrawn] = useState<Record<string, Mark>>({});
+  const [clips, setClips] = useState<Record<string, { width: number; height: number }>>({});
+  const [placing, setPlacing] = useState(0);
+  const [dropping, setDropping] = useState<string | null>(null);
+  const [corner, setCorner] = useState<"read" | "dragged" | "ask" | null>(null);
+  const latest = useRef<Record<string, number>>({});
+  const sent = sentOf(carried);
+  const kept = keptOf(carried);
+  const jobOf = carried.jobOf ?? sent?.jobOf;
 
   const fields = shownFields(task, checking);
   const formTask: Task = { ...task, fields };
+  const crop = checking ? null : cropFieldsOf(fieldsOf(task));
   const invalid: Record<string, string> = {};
   for (const field of fields) {
     if (field.kind !== "number" && field.kind !== "integer") continue;
@@ -123,9 +177,12 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
     const error = fieldError(field, said);
     if (error && said.trim() !== "") invalid[field.name] = error;
   }
-  const args = checking ? checkingCall(task, checking, values) : callOf(task, values, stop);
+  // What a draft's recorded call held that no field shows is sent as it was, and a check's
+  // recorded job until its brief changes (plan m7, N1's pass, finding 4).
+  const args = { ...kept, ...withJob(checking ? checkingCall(task, checking, values) : callOf(task, values, stop), jobOf) };
   const key = callKey(task.name, args);
-  const pending = uploading > 0 ? COPY.form.uploading : undefined;
+  const cropHeld = crop && idsOf(values[crop.crop]).length > 0 && idsOf(values[crop.image]).length > 0 && (typeof values[crop.left] !== "number" || typeof values[crop.top] !== "number") ? COPY.inputs.crop.run : null;
+  const pending = uploading > 0 ? COPY.form.uploading : placing > 0 ? COPY.inputs.place.placing : (shortOf(fields, values) ?? cropHeld ?? undefined);
   const missing = whyNotRun(formTask, values, { ready: true, handle: "-" }, false, { invalid, pending });
   const preparable = missing === null;
 
@@ -169,10 +226,45 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
     if (!touched.current) return;
     const extra: Kept = { ...(checking ? { useCase: checking.useCase, details: checking.details } : {}), ...(stop ? { stop } : {}) };
     saveDraft(store, { ...carried, kit, task: task.name, values, pictures, at: now(), ...extra });
-  }, [values, pictures, checking, stop]);
+  }, [values, pictures, checking, stop, carried]);
+
+  /**
+   * A person changed a field: its "from the run" tag goes; a new brief lets go of a check's
+   * recorded job; a new picture or input lets go of a recipe's run from a step, its settings
+   * kept; a new crop or picture asks carry's corner again.
+   */
+  const touch = (name: string) => {
+    const field = fieldsOf(task).find((one) => one.name === name);
+    const input = field && (field.kind === "picture" || field.kind === "pictures" || field.kind === "artifact");
+    setCarried((now) => {
+      const next = { ...now };
+      const was = sentOf(now);
+      if (was?.fields.includes(name)) next.sent = { ...was, fields: was.fields.filter((one) => one !== name) };
+      if (name === "brief" && (next.jobOf !== undefined || was?.jobOf !== undefined)) {
+        delete next.jobOf;
+        if (was) next.sent = { ...(next.sent as Sent), jobOf: undefined };
+      }
+      if (input) {
+        const left = withoutFrom(keptOf(now));
+        if (left) next.kept = left;
+        else delete next.kept;
+      }
+      return next;
+    });
+    if (crop && (name === crop.crop || name === crop.image)) {
+      setCorner(null);
+      setValues((current) => {
+        const next = { ...current };
+        delete next[crop.left];
+        delete next[crop.top];
+        return next;
+      });
+    }
+  };
 
   const change = (name: string, value: unknown) => {
     touched.current = true;
+    touch(name);
     setValues((current) => {
       const next = { ...current };
       if (value === undefined) delete next[name];
@@ -181,27 +273,86 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
     });
   };
 
-  const upload = (field: TaskField, files: File[]) => {
-    for (const file of files) {
-      setUploading((n) => n + 1);
-      setRefusals((current) => {
-        const next = { ...current };
-        delete next[field.name];
-        return next;
+  /** A picture given to a field: one alone, or added at the end of a list. */
+  const givePicture = (field: TaskField, picture: Picture) => {
+    setPictures((current) => ({ ...current, [picture.id]: picture }));
+    touched.current = true;
+    touch(field.name);
+    setValues((current) => {
+      if (field.kind !== "pictures") return { ...current, [field.name]: picture.id };
+      // A list is held to its most however many gives are in flight: one past it is dropped.
+      const ids = idsOf(current[field.name]);
+      const most = field.count?.max ?? null;
+      return most !== null && ids.length >= most ? current : { ...current, [field.name]: [...ids, picture.id] };
+    });
+  };
+
+  /** How many pictures each list has on their way, so a second give does not pass its most. */
+  const inFlight = useRef<Record<string, number>>({});
+
+  const refuse = (field: string, said: string | null) =>
+    setRefusals((current) => {
+      const next = { ...current };
+      if (said === null) delete next[field];
+      else next[field] = said;
+      return next;
+    });
+
+  /** A file sent, as the person said it is when asked: the picture as the host kept it, or none, its refusal said. */
+  const send = (field: TaskField, file: File, projection?: Projection): Promise<Picture | null> => {
+    setUploading((n) => n + 1);
+    refuse(field.name, null);
+    return uploadAs(client, file, projection).then(
+      (picture) => {
+        setUploading((n) => n - 1);
+        return { id: picture.id, name: picture.name, width: picture.width, height: picture.height, ...(picture.projection ? { projection: picture.projection } : {}) };
+      },
+      (error: unknown) => {
+        setUploading((n) => n - 1);
+        refuse(field.name, error instanceof ApiError ? error.message : String(error));
+        return null;
+      },
+    );
+  };
+
+  /**
+   * Files given to a field: each one's size read from its header first. One over the host's
+   * limit is refused before it is sent, naming the limit; one twice as wide as tall is asked
+   * about once (a 360° panorama, or flat?) and sent with the answer; any other is sent, and
+   * the host decides as the command line does. A list takes them in the order given, however
+   * their uploads come back.
+   */
+  const upload = (field: TaskField, given: File[]) => {
+    // One picture alone takes one file; a list, what its most leaves once the pictures it
+    // holds and those on their way are counted.
+    const most = field.kind === "pictures" ? (field.count?.max ?? null) : null;
+    const room = field.kind !== "pictures" ? 1 : most === null ? given.length : Math.max(0, most - idsOf(values[field.name]).length - (inFlight.current[field.name] ?? 0));
+    const files = given.slice(0, room);
+    if (files.length === 0) return;
+    inFlight.current[field.name] = (inFlight.current[field.name] ?? 0) + files.length;
+    const landed = (count: number) => (inFlight.current[field.name] = Math.max(0, (inFlight.current[field.name] ?? 0) - count));
+    setUploading((n) => n + 1);
+    void Promise.all(files.map((file) => sizeOfFile(file).then((size) => ({ file, size })))).then((sized) => {
+      setUploading((n) => n - 1);
+      const plain = sized.filter(({ file, size }) => {
+        if (size && overLimit(size)) refuse(field.name, COPY.inputs.over(nameOf(file), size.width, size.height));
+        else if (size && twoToOne(size)) setAsking((now) => [...now, { field: field.name, file, ...size }]);
+        else return true;
+        return false;
       });
-      client.uploadPicture(file).then(
-        (picture) => {
-          setUploading((n) => n - 1);
-          setPictures((current) => ({ ...current, [picture.id]: picture }));
-          touched.current = true;
-          setValues((current) => (field.kind === "pictures" ? { ...current, [field.name]: [...idsOf(current[field.name]), picture.id] } : { ...current, [field.name]: picture.id }));
-        },
-        (error: unknown) => {
-          setUploading((n) => n - 1);
-          setRefusals((current) => ({ ...current, [field.name]: error instanceof ApiError ? error.message : String(error) }));
-        },
-      );
-    }
+      landed(files.length - plain.length);
+      void Promise.all(plain.map(({ file }) => send(field, file))).then((pictures) => {
+        landed(plain.length);
+        for (const picture of pictures) if (picture) givePicture(field, picture);
+      });
+    });
+  };
+  const answer = (panorama: boolean) => {
+    const [first] = asking;
+    if (!first) return;
+    setAsking((now) => now.slice(1));
+    const field = fields.find((one) => one.name === first.field);
+    if (field) void send(field, first.file, panorama ? "equirectangular" : "flat").then((picture) => picture && givePicture(field, picture));
   };
 
   const forScreen = answered !== null && answered.key === key ? answered.prepared : null;
@@ -252,19 +403,202 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
     setStop(false);
     setDraftShown(false);
     setCarried({});
+    setAsking([]);
+    setDrawn({});
+    setClips({});
+    setCorner(null);
+  };
+
+  // The picture the main column shows and a place is drawn on: carry's whole picture, the
+  // one a drawn field is on, else the first picture field's.
+  const drawnOn = fields.find((field) => field.on && fields.some((one) => one.name === field.on))?.on;
+  const first = fields.find((field) => field.name === (crop?.image ?? drawnOn)) ?? fields.find((field) => field.kind === "picture" || field.kind === "pictures");
+  const shownPicture = first ? idsOf(values[first.name])[0] : undefined;
+
+  // A picture given by identity alone (sent from a run, picked in search) is named from the
+  // library's card, so a field never names it by its identity.
+  const asked = useRef(new Set<string>());
+  const givenIds = fields.filter((field) => field.kind === "picture" || field.kind === "pictures").flatMap((field) => idsOf(values[field.name]));
+  useEffect(() => {
+    for (const id of givenIds) {
+      if ((pictures[id]?.name && pictures[id]?.width) || asked.current.has(id) || !IDENTITY.test(id)) continue;
+      asked.current.add(id);
+      fetchCard(client, id).then(
+        (card) => setPictures((current) => ({ ...current, [id]: { ...current[id], id, name: current[id]?.name || card.name || "", ...(card.width && card.height ? { width: card.width, height: card.height } : {}) } })),
+        () => undefined,
+      );
+    }
+  }, [givenIds.join(",")]);
+
+  // carry's corner: read from the run of view that cut the crop from the picture, else asked
+  // of the person, who drags the crop's outline into place; asked again when either changes.
+  const dragged = useRef(false);
+  const cropId = crop ? idsOf(values[crop.crop])[0] : undefined;
+  const imageId = crop ? idsOf(values[crop.image])[0] : undefined;
+  const imageSize = imageId ? pictures[imageId] : undefined;
+  useEffect(() => {
+    if (!crop || !cropId || !imageId || !imageSize?.width || !imageSize.height) return;
+    if (typeof values[crop.left] === "number" && typeof values[crop.top] === "number") {
+      setCorner((now) => now ?? "dragged");
+      return;
+    }
+    let gone = false;
+    dragged.current = false;
+    setCorner("ask");
+    cornerOfRun(client, cropId, imageId, { width: imageSize.width, height: imageSize.height }).then(
+      (found) => {
+        // A corner dragged while the read was out wins: the read is dropped.
+        if (gone || !found || dragged.current) return;
+        setCorner("read");
+        setValues((current) => ({ ...current, [crop.left]: found.left, [crop.top]: found.top }));
+      },
+      () => undefined,
+    );
+    return () => {
+      gone = true;
+    };
+  }, [cropId, imageId, imageSize?.width, imageSize?.height]);
+
+  // The earlier runs' outputs each binding field offers, read fresh.
+  const bindingTypes = [...new Set(fields.filter((field) => field.kind === "artifact" && field.artifact).map((field) => field.artifact!))];
+  const { outputs, more } = useOutputs(client, bindingTypes);
+  const [clock] = useState(now);
+
+  /** A place drawn on the picture: segment's query, or a location committed on the picture. */
+  const onMark = (tool: PlaceTool, mark: Mark) => {
+    const target = toolsOf(fields).find((one) => one.tool === tool)?.field;
+    const picture = shownPicture ? pictures[shownPicture] : undefined;
+    if (!target || !shownPicture) return;
+    if (target.canvas === "point_or_box") {
+      const query = segmentQuery(mark);
+      if (!query) return;
+      setDrawn((current) => ({ ...current, [target.name]: mark }));
+      change(target.name, query.query);
+      const kind = fields.find((one) => one.name === "kind" && one.kind === "choice" && (one.choices ?? []).includes(query.kind));
+      if (kind) change(kind.name, query.kind);
+      return;
+    }
+    let placed = mark;
+    if (mark.kind === "box" && picture?.width && picture.height) {
+      const cut = clipped(mark, picture.width, picture.height);
+      placed = cut.mark;
+      setClips((current) => {
+        const next = { ...current };
+        if (cut.cut) next[target.name] = { width: cut.mark.w, height: cut.mark.h };
+        else delete next[target.name];
+        return next;
+      });
+      if (cut.mark.w === 0 || cut.mark.h === 0) return;
+    }
+    const shape = shapeOf(placed, target.draw);
+    if (!shape) return;
+    setDrawn((current) => ({ ...current, [target.name]: placed }));
+    const mine = (latest.current[target.name] = (latest.current[target.name] ?? 0) + 1);
+    setPlacing((n) => n + 1);
+    refuse(target.name, null);
+    client.commitLocation(shownPicture, shape).then(
+      (made) => {
+        setPlacing((n) => n - 1);
+        if (latest.current[target.name] === mine) change(target.name, made.id);
+      },
+      (error: unknown) => {
+        setPlacing((n) => n - 1);
+        if (latest.current[target.name] === mine) refuse(target.name, error instanceof ApiError ? error.message : String(error));
+      },
+    );
+  };
+
+  /** A grey mask file dropped on a mask field, kept on the picture the form shows. */
+  const onMaskDrop = (field: TaskField, files: File[]) => {
+    const [file] = files;
+    if (!file) return;
+    if (!shownPicture) return refuse(field.name, COPY.inputs.binding.noPicture);
+    refuse(field.name, null);
+    setDropping(field.name);
+    dropMask(client, file, shownPicture).then(
+      (mask) => {
+        setDropping(null);
+        setPictures((current) => ({ ...current, [mask.id]: { id: mask.id, name: mask.name, width: mask.width, height: mask.height } }));
+        change(field.name, takesList(field) ? [...idsOf(values[field.name]), mask.id] : mask.id);
+      },
+      (error: unknown) => {
+        setDropping(null);
+        refuse(field.name, error instanceof ApiError ? error.message : String(error));
+      },
+    );
+  };
+
+  const names: Record<string, string> = Object.fromEntries(Object.entries(pictures).map(([id, one]) => [id, one.name]));
+  const from = (name: string) => sent?.fields.includes(name) ?? false;
+
+  /** An artifact field: the earlier runs' outputs of its type, a mask dropped, or a place drawn. */
+  const bindingField = (field: TaskField, value: unknown) => {
+    const type = field.artifact ?? "";
+    const read = outputs[type];
+    const mark = drawn[field.name];
+    const drawable = type === "location" && (field.draw ?? []).length > 0;
+    const bindings: Binding[] = offered(bindingsOf(read?.runs ?? [], type, clock), type, value, !!mark, names);
+    const clip = clips[field.name];
+    const lead = drawable ? (
+      <div class="pick-place">
+        <span class="pick-place__said">{mark ? placeWords(mark) : COPY.inputs.place.empty((field.draw ?? []).join(" or "))}</span>
+        {clip ? <Clipped width={clip.width} height={clip.height} /> : null}
+      </div>
+    ) : null;
+    return (
+      <BindingPicker
+        key={field.name}
+        field={field}
+        bindings={bindings}
+        value={value}
+        failed={read?.failed}
+        more={read?.more}
+        from={from(field.name)}
+        error={refusals[field.name]}
+        lead={lead}
+        dropping={dropping === field.name}
+        foot={drawable ? COPY.inputs.binding.drawNew : type === "mask" ? COPY.inputs.binding.dropMask : undefined}
+        thumb={(binding) => {
+          const shown = type === "mask" || type === "location" ? binding.id : binding.picture;
+          return shown && IDENTITY.test(shown) ? <PictureThumb client={client} id={shown} /> : null;
+        }}
+        onPick={(id) => {
+          setDrawn((current) => {
+            const next = { ...current };
+            delete next[field.name];
+            return next;
+          });
+          if (takesList(field)) change(field.name, toggled(idsOf(value), id));
+          else change(field.name, idsOf(value)[0] === id ? undefined : id);
+        }}
+        onMore={() => more(type)}
+        onDrop={type === "mask" ? (files) => onMaskDrop(field, files) : undefined}
+      />
+    );
   };
 
   const fieldOf = (field: TaskField) => {
     const value = values[field.name];
     switch (field.kind) {
       case "picture":
-        return <PictureField key={field.name} field={field} client={client} value={value} pictures={pictures} error={refusals[field.name]} onFiles={(files) => upload(field, files)} onRefused={(said) => setRefusals((current) => ({ ...current, [field.name]: said }))} onClear={() => change(field.name, undefined)} />;
       case "pictures": {
+        const common = {
+          field,
+          client,
+          pictures,
+          error: refusals[field.name],
+          from: from(field.name),
+          asking: asking[0]?.field === field.name ? ({ name: nameOf(asking[0].file), width: asking[0].width, height: asking[0].height, answer } satisfies Asking) : null,
+          onFiles: (files: File[]) => upload(field, files),
+          onRefused: (said: string) => refuse(field.name, said),
+          onLibrary: () => setLibrary(field.name),
+        };
+        if (field.kind === "picture") return <PictureField key={field.name} {...common} value={value} onClear={() => change(field.name, undefined)} />;
         const ids = idsOf(value);
-        return <PicturesField key={field.name} field={field} client={client} value={ids} pictures={pictures} error={refusals[field.name]} onFiles={(files) => upload(field, files)} onRefused={(said) => setRefusals((current) => ({ ...current, [field.name]: said }))} onRemove={(at) => change(field.name, ids.filter((_, index) => index !== at))} />;
+        return <ListField key={field.name} {...common} value={ids} onMove={(at, to) => change(field.name, moved(ids, at, to))} onRemove={(at) => change(field.name, ids.filter((_, index) => index !== at))} />;
       }
       case "artifact":
-        return <ArtifactField key={field.name} field={field} value={value} onClear={() => change(field.name, undefined)} />;
+        return bindingField(field, value);
       case "number":
       case "integer": {
         const said = typed[field.name] ?? (typeof value === "number" ? String(value) : "");
@@ -289,7 +623,7 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
       case "backend":
         return <BackendField key={field.name} field={field} choices={choicesFor(field, shown, backends, settled)} value={value} onChange={(picked) => change(field.name, picked)} />;
       default:
-        return <TextField key={field.name} field={field} value={value} onChange={(text) => change(field.name, text)} />;
+        return <TextField key={field.name} field={field} value={value} from={from(field.name)} onChange={(text) => change(field.name, text)} />;
     }
   };
 
@@ -309,6 +643,14 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
   const form = (
     <div class="task-form">
       <div class="task-form__scroll">
+        {sent ? (
+          <SentFrom
+            task={sent.title}
+            when={ago(sent.at, now())}
+            tone={kitTone(Math.max(0, (hello?.kits ?? []).findIndex((one) => one.id === sent.kit)))}
+            onBack={() => go(hrefOf({ name: "run", id: sent.run }))}
+          />
+        ) : null}
         <header class="task-form__intro">
           <div class={`task-form__kit tone-text--${tone}`}>
             {`${task.kit ?? COPY.form.kind.tool} · ${kindWord(task)}`.toUpperCase()}
@@ -350,7 +692,31 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
             </select>
           </div>
         ) : null}
+        {kept ? (
+          <p class="task-form__kept" role="note">
+            {COPY.inputs.kept(Object.keys(kept).join(", "))}
+          </p>
+        ) : null}
+        {jobOf !== undefined && jobOf !== null ? (
+          <p class="task-form__kept" role="note">
+            {COPY.inputs.job}
+          </p>
+        ) : null}
         {plain.map(fieldOf)}
+        {crop ? (
+          <div class="task-field" data-field="crop-place">
+            <span class="task-field__label">{COPY.inputs.crop.label}</span>
+            <p class="task-field__purpose pick-crop">
+              {!cropId || !imageId
+                ? COPY.inputs.crop.needs
+                : typeof values[crop.left] === "number" && typeof values[crop.top] === "number"
+                  ? corner === "read"
+                    ? COPY.inputs.crop.read(values[crop.left] as number, values[crop.top] as number)
+                    : COPY.inputs.crop.dragged(values[crop.left] as number, values[crop.top] as number)
+                  : COPY.inputs.crop.ask}
+            </p>
+          </div>
+        ) : null}
         {outs.length > 0 ? (
           <div class="task-keep">
             <button type="button" class="task-keep__row" aria-expanded={keepOutOpen} onClick={() => setKeepOutOpen(!keepOutOpen)}>
@@ -443,15 +809,56 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
       />
     </div>
   );
-  const first = fields.find((field) => field.kind === "picture" || field.kind === "pictures");
-  const shownPicture = first ? idsOf(values[first.name])[0] : undefined;
   const uploadFirst = useRef<((files: File[]) => void) | undefined>(undefined);
   uploadFirst.current = first ? (files) => upload(first, files.slice(0, 1)) : undefined;
+  // What the main column shows, said again on every render: the picture, the tools a place is
+  // drawn with and what is drawn, carry's crop to drag, the library while it is open, and,
+  // for a task that takes a mask and no picture, the mask over its picture.
+  const picture = shownPicture ? pictures[shownPicture] : undefined;
+  const tools = toolsOf(fields);
+  const libraryField = library ? fields.find((field) => field.name === library) : undefined;
+  const maskOnly = !first ? fields.find((field) => field.kind === "artifact" && field.artifact === "mask" && idsOf(values[field.name]).length > 0) : undefined;
+  const cropPicture = cropId ? pictures[cropId] : undefined;
   useEffect(() => {
-    canvas.set({ id: shownPicture, picture: shownPicture ? pictures[shownPicture] : undefined, onFiles: (files) => uploadFirst.current?.(files) });
-  }, [shownPicture, pictures]);
+    const draw: Draw | undefined = tools.length > 0 ? { tools: tools.map((one) => one.tool), marks: Object.values(drawn), width: brushWidth(picture?.width ?? 0, picture?.height ?? 0), onMark } : undefined;
+    const cropAsk: CropAsk | undefined =
+      crop && cropId && imageId && corner !== null && cropPicture?.width && cropPicture.height && picture?.width && picture.height
+        ? {
+            width: cropPicture.width,
+            height: cropPicture.height,
+            at: typeof values[crop.left] === "number" && typeof values[crop.top] === "number" ? { left: values[crop.left] as number, top: values[crop.top] as number } : null,
+            onPlace: (left, top) => {
+              const at = placedAt(left, top, { width: cropPicture.width!, height: cropPicture.height! }, { width: picture.width!, height: picture.height! });
+              touched.current = true;
+              dragged.current = true;
+              setCorner("dragged");
+              setValues((current) => ({ ...current, [crop.left]: at.left, [crop.top]: at.top }));
+            },
+          }
+        : undefined;
+    const libraryAsk: LibraryAsk | undefined = libraryField
+      ? {
+          label: labelOf(libraryField),
+          current: idsOf(values[libraryField.name])[0],
+          usedIn: (id) => usedIn(id, fields, values, libraryField.name),
+          onPick: (picked) => {
+            setLibrary(null);
+            givePicture(libraryField, { ...pictures[picked.id], ...picked });
+          },
+          onClose: () => setLibrary(null),
+        }
+      : undefined;
+    canvas.set({ id: shownPicture, picture, onFiles: (files) => uploadFirst.current?.(files), draw, crop: cropAsk, library: libraryAsk, mask: maskOnly ? idsOf(values[maskOnly.name])[0] : undefined });
+  });
   useEffect(() => () => canvas.set({}), []);
   return form;
+}
+
+/** What a place drawn on the picture is, in words. */
+function placeWords(mark: Mark): string {
+  if (mark.kind === "box") return COPY.inputs.place.box(Math.abs(mark.w), Math.abs(mark.h), Math.min(mark.x, mark.x + mark.w), Math.min(mark.y, mark.y + mark.h));
+  if (mark.kind === "point") return `${mark.x} ${mark.y}`;
+  return COPY.inputs.place.stroke(mark.points.length);
 }
 
 /** What the main column shows: the picture the form in the left panel works on. */
@@ -459,6 +866,11 @@ interface Shown {
   id?: string;
   picture?: Picture;
   onFiles?: (files: File[]) => void;
+  draw?: Draw;
+  crop?: CropAsk;
+  library?: LibraryAsk;
+  /** A mask given to a task that takes no picture, shown over the picture it lies on. */
+  mask?: string;
 }
 
 /** The form and the main column are two places of one page: the form says what is shown. */
@@ -487,20 +899,48 @@ export function TaskMain({ client }: { client: Client }) {
     setShown(canvas.get());
     return stop;
   }, []);
-  return <TaskCanvas client={client} id={shown.id} picture={shown.picture} onFiles={shown.onFiles} />;
+  return <TaskCanvas client={client} {...shown} />;
 }
 
-/** The main column: the picture the form works on, or where one is dropped to start. */
-export function TaskCanvas({ client, id, picture, onFiles }: { client: Client; id?: string; picture?: Picture; onFiles?: (files: File[]) => void }) {
+/**
+ * The main column: the picture the form works on, drawn on with the task's tools; or where
+ * one is dropped to start; or the library, over it while a field picks from it; or the mask
+ * a task that takes no picture is given, over its picture as the host draws it.
+ */
+export function TaskCanvas({ client, id, picture, onFiles, draw, crop, library, mask }: { client: Client } & Shown) {
   const [src, setSrc] = useState<string | null>(null);
+  const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
+  const path = id && IDENTITY.test(id) ? artifactPath(id) : !id && mask && IDENTITY.test(mask) ? overlayPath(mask) : null;
   useEffect(() => {
     setSrc(null);
-    if (!id || !IDENTITY.test(id)) return;
+    setNatural(null);
+    if (!path) return;
     const controller = new AbortController();
-    client.blobUrl(artifactPath(id), controller.signal).then(setSrc, () => setSrc(null));
+    client.blobUrl(path, controller.signal).then(setSrc, () => setSrc(null));
     return () => controller.abort();
-  }, [client, id]);
+  }, [client, path]);
+  useEffect(() => {
+    if (!src || (picture?.width && picture.height)) return;
+    const image = new Image();
+    image.onload = () => setNatural({ width: image.naturalWidth, height: image.naturalHeight });
+    image.src = src;
+  }, [src, picture?.width, picture?.height]);
   const size = useMemo(() => (picture?.width && picture.height ? COPY.form.picture.size(picture.width, picture.height) : null), [picture]);
+  if (library) {
+    return (
+      <div class="task-canvas task-canvas--library">
+        <Library client={client} ask={library} />
+      </div>
+    );
+  }
+  if (!id && mask) {
+    return (
+      <div class="task-canvas">
+        <span class="task-canvas__size">{COPY.inputs.canvas.mask}</span>
+        {src ? <img class="task-canvas__picture" src={src} alt={COPY.inputs.canvas.mask} /> : null}
+      </div>
+    );
+  }
   if (!id) {
     return (
       <div
@@ -516,10 +956,12 @@ export function TaskCanvas({ client, id, picture, onFiles }: { client: Client; i
       </div>
     );
   }
+  const width = picture?.width || natural?.width || 0;
+  const height = picture?.height || natural?.height || 0;
   return (
     <div class="task-canvas">
       {size ? <span class="task-canvas__size">{size}</span> : null}
-      {src ? <img class="task-canvas__picture" src={src} alt={picture?.name ?? ""} /> : null}
+      {src ? <Stage src={src} name={picture?.name ?? ""} width={width} height={height} draw={draw} crop={crop} /> : null}
     </div>
   );
 }

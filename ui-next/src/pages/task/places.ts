@@ -1,8 +1,9 @@
-// What is drawn on a picture, as the host takes it (frame D1.3; plan mU, task B2a): a box,
-// a stroke or a line becomes the shape of a location, and a click or a drag becomes
-// segment's point or box. Carried from ui/src/form.ts (plan m5, task W1); the drawing itself
-// is task B2b's, which builds on these.
-import type { DrawnShape } from "../../api/types";
+// What is drawn on a picture, as the host takes it (frame D1.3; plan mU, tasks B2a and B2b):
+// a box, a stroke or a line becomes the shape of a location, and a click or a drag becomes
+// segment's point or box. Carried from ui/src/form.ts (plan m5, task W1). Task B2b adds the
+// drawing: which tools a task offers and the field each draws into, and a box past the
+// picture's edge cut to it (O1-76).
+import type { DrawnShape, TaskField } from "../../api/types";
 
 /** What a person drew, in the picture's pixels. */
 export type Mark =
@@ -96,4 +97,52 @@ export function segmentQuery(mark: Mark): { kind: "point" | "box"; query: string
   if (mark.kind === "point") return { kind: "point", query: `${mark.x} ${mark.y}` };
   if (mark.kind === "box") return { kind: "box", query: `${mark.x} ${mark.y} ${mark.x + mark.w} ${mark.y + mark.h}` };
   return null;
+}
+
+/** A tool of the canvas, as the palette names it (components/DrawnInputs.tsx). */
+export type PlaceTool = "box" | "brush" | "line" | "point";
+
+/** Which field a tool draws into: a location's, or segment's query (a click or a drag). */
+export interface ToolOf {
+  tool: PlaceTool;
+  field: TaskField;
+}
+
+/** The tools a task's fields offer, each with the field it draws into, in the palette's order. */
+export function toolsOf(fields: TaskField[]): ToolOf[] {
+  const tools: ToolOf[] = [];
+  const add = (tool: PlaceTool, field: TaskField) => {
+    if (!tools.some((one) => one.tool === tool)) tools.push({ tool, field });
+  };
+  for (const field of fields) {
+    if (field.canvas === "point_or_box") {
+      add("point", field);
+      add("box", field);
+      continue;
+    }
+    if (field.kind !== "artifact" || field.artifact !== "location") continue;
+    const draw = field.draw ?? [];
+    if (draw.includes("box") || draw.includes("polygon")) add("box", field);
+    if (draw.includes("stroke")) add("brush", field);
+    if (draw.includes("line")) add("line", field);
+  }
+  const order: PlaceTool[] = ["box", "brush", "line", "point"];
+  return tools.sort((a, b) => order.indexOf(a.tool) - order.indexOf(b.tool));
+}
+
+/** A box as drawn, its corners in any order, cut to the picture; and whether it was cut. */
+export function clipped(mark: Mark & { kind: "box" }, width: number, height: number): { mark: Mark & { kind: "box" }; cut: boolean } {
+  const [x0, x1] = [Math.min(mark.x, mark.x + mark.w), Math.max(mark.x, mark.x + mark.w)];
+  const [y0, y1] = [Math.min(mark.y, mark.y + mark.h), Math.max(mark.y, mark.y + mark.h)];
+  const left = Math.max(0, Math.min(width, Math.round(x0)));
+  const top = Math.max(0, Math.min(height, Math.round(y0)));
+  const right = Math.max(0, Math.min(width, Math.round(x1)));
+  const bottom = Math.max(0, Math.min(height, Math.round(y1)));
+  const cut = x0 < 0 || y0 < 0 || x1 > width || y1 > height;
+  return { mark: { kind: "box", x: left, y: top, w: right - left, h: bottom - top }, cut };
+}
+
+/** The width a brush or a line is drawn with on a picture of this size: a hundredth of its longer side. */
+export function brushWidth(width: number, height: number): number {
+  return Math.max(2, Math.round(Math.max(width, height) / 100));
 }
