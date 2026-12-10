@@ -13,13 +13,21 @@ export type Route =
   | { name: "kit"; kit: string; task?: string }
   | { name: "run"; id: string }
   | { name: "history"; query: URLSearchParams }
-  | { name: "models" }
+  | { name: "models"; focus?: ModelsFocus }
   | { name: "report"; id: string }
   | { name: "record"; record: string }
   | { name: "compare"; baseline: string; attempt?: string }
   | { name: "bundles"; digest?: string }
   | { name: "chain"; digest: string }
   | { name: "unknown"; hash: string };
+
+/**
+ * Where Models opens (plan mU, task B8): on the dialog that approves the recipient a backend
+ * sends to (`?approve=<capability>.<backend>`, the form's "Approve…"), on a backend's row
+ * (`?backend=…`, the form's "Models"), or on the allowance (`?allowance`, the run dock's
+ * "Change the allowance"). It only chooses where the page looks; nothing is approved by it.
+ */
+export type ModelsFocus = { kind: "approve" | "backend"; capability: string; backend: string } | { kind: "allowance" };
 
 /** A name in an address: lower-case letters, digits, `_` and `-` (the rule for names). */
 const NAME = /^[a-z][a-z0-9_-]{0,63}$/;
@@ -52,7 +60,15 @@ export function parseRoute(hash: string): Route {
   if (head === "run" && a && RUN.test(a) && b === "report" && parts.length === 3) return { name: "report", id: a };
   if (head === "record" && a && NAME.test(a) && parts.length === 2) return { name: "record", record: a };
   if (head === "history" && parts.length === 1) return { name: "history", query: new URLSearchParams(search) };
-  if (head === "models" && parts.length === 1) return { name: "models" };
+  if (head === "models" && parts.length === 1) {
+    const query = new URLSearchParams(search);
+    if (query.has("allowance")) return { name: "models", focus: { kind: "allowance" } };
+    for (const kind of ["approve", "backend"] as const) {
+      const [capability = "", backend = "", ...rest] = (query.get(kind) ?? "").split(".");
+      if (rest.length === 0 && NAME.test(capability) && NAME.test(backend)) return { name: "models", focus: { kind, capability, backend } };
+    }
+    return { name: "models" };
+  }
   if (head === "compare" && a && RUN.test(a) && parts.length === 2) return { name: "compare", baseline: a };
   if (head === "compare" && a && RUN.test(a) && b && RUN.test(b) && parts.length === 3) return { name: "compare", baseline: a, attempt: b };
   if (head === "bundles" && parts.length === 1) return { name: "bundles" };
@@ -73,8 +89,12 @@ export function hrefOf(route: Route): string {
       const search = route.query.toString();
       return search ? `#/history?${search}` : "#/history";
     }
-    case "models":
-      return "#/models";
+    case "models": {
+      const focus = route.focus;
+      if (!focus) return "#/models";
+      if (focus.kind === "allowance") return "#/models?allowance";
+      return `#/models?${focus.kind}=${encodeURIComponent(focus.capability)}.${encodeURIComponent(focus.backend)}`;
+    }
     case "report":
       return `#/run/${encodeURIComponent(route.id)}/report`;
     case "record":

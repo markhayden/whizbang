@@ -1,10 +1,15 @@
 // Approving a recipient (C1.0, 5; frame D3.5b): who it is and why it is asked, its address and
-// what uses it (and any more facts the review names, such as its account), the classes it
-// may receive, each a box to tick, a sentence on what unticking one does, the config file the
-// approval is saved to, and Not now or Approve. The page that opens it lays it over itself
-// and keeps the focus in it.
-import { useState } from "preact/hooks";
+// what uses it (and any more facts the review names, such as its account and where it
+// forwards), the classes it may receive, a sentence on what they mean, the runs going, the
+// config file the approval is saved to, and Not now or Approve. A box is one to tick only
+// when the page takes a toggle; without one the classes are what the approval sets, shown
+// ticked and fixed. Modal (the page's use), it is aria-modal, keeps the focus inside, shuts
+// on Escape, opens on Not now and gives the focus back to its opener (src/components/modal.ts),
+// with the page behind it inert. A refusal is said in the host's own words. While `busy` its
+// main button is off (aria-disabled), keeping the focus where it is.
+import { useRef, useState } from "preact/hooks";
 import { COPY } from "../copy/glossary";
+import { useModal } from "./modal";
 import type { DataClass } from "./Recipients";
 
 export interface ApproveDialogProps {
@@ -17,10 +22,21 @@ export interface ApproveDialogProps {
   facts?: Array<{ label: string; value: string }>;
   /** The classes asked for, each ticked or not. */
   classes: Array<{ name: DataClass; on: boolean }>;
-  /** What unticking one does: "A check needs all four. …". */
+  /** What the classes mean: "A check needs all four. …". */
   note: string;
+  /** The runs going and what the change does to them. */
+  going?: string;
   /** The config file it is saved to: "session.toml". */
   file: string;
+  /** Laid over the page: aria-modal, the focus kept inside, Escape shuts it. */
+  modal?: boolean;
+  /** The host's words for a refusal of the confirmation. */
+  problem?: string;
+  /** Sent, waiting for the host. */
+  busy?: boolean;
+  /** The title and the main button's words, when not an approval's (a revoke's). */
+  title?: string;
+  confirm?: string;
   onToggle?: (name: DataClass) => void;
   onCancel?: () => void;
   onApprove?: () => void;
@@ -28,14 +44,25 @@ export interface ApproveDialogProps {
 
 let made = 0;
 
-export function ApproveDialog({ recipient, said, address, usedBy, facts = [], classes, note, file, onToggle, onCancel, onApprove }: ApproveDialogProps) {
+export function ApproveDialog(props: ApproveDialogProps) {
+  const { recipient, said, address, usedBy, facts = [], classes, note, going, file, modal = false, problem, busy = false, onToggle, onCancel, onApprove } = props;
   const [id] = useState(() => `approve-${(made += 1)}`);
+  const root = useRef<HTMLElement>(null);
+  // It opens on Not now, so a stray Enter approves nothing.
+  useModal(root, onCancel, modal, ".approve__buttons .button--second");
   const lines = [{ label: COPY.approve.address, value: address, mono: true }, { label: COPY.approve.usedBy, value: usedBy, mono: false }, ...facts.map((fact) => ({ ...fact, mono: true }))];
   return (
-    <section class="approve" role="dialog" aria-labelledby={`${id}-title`}>
+    <section
+      ref={root}
+      class={`approve${modal ? " approve--modal" : ""}`}
+      role="dialog"
+      aria-modal={modal ? "true" : undefined}
+      aria-labelledby={`${id}-title`}
+      tabIndex={modal ? -1 : undefined}
+    >
       <div class="approve__intro">
         <h2 class="approve__title" id={`${id}-title`}>
-          {COPY.approve.title(recipient)}
+          {props.title ?? COPY.approve.title(recipient)}
         </h2>
         <p class="approve__said">{said}</p>
       </div>
@@ -48,25 +75,32 @@ export function ApproveDialog({ recipient, said, address, usedBy, facts = [], cl
         ))}
       </dl>
       <fieldset class="approve__classes">
-        <legend class="approve__legend">{COPY.approve.receives}</legend>
+        {classes.length > 0 ? <legend class="approve__legend">{COPY.approve.receives}</legend> : null}
         {classes.map((one) => (
-          <label class="approve__class" key={one.name}>
-            <input type="checkbox" class="approve__box" checked={one.on} onChange={() => onToggle?.(one.name)} />
+          <label class={onToggle ? "approve__class" : "approve__class approve__class--fixed"} key={one.name}>
+            <input type="checkbox" class="approve__box" checked={one.on} disabled={!onToggle} onChange={() => onToggle?.(one.name)} />
             <span>
               {COPY.classes[one.name].title} <span class="approve__muted">· {COPY.classes[one.name].said}</span>
             </span>
           </label>
         ))}
         <p class="approve__note">{note}</p>
+        {going ? <p class="approve__going">{going}</p> : null}
       </fieldset>
+      {problem ? (
+        <p class="approve__problem" role="alert">
+          {problem}
+        </p>
+      ) : null}
       <footer class="approve__foot">
         <span class="approve__file">{COPY.approve.savedTo(file)}</span>
         <span class="approve__buttons">
           <button type="button" class="button button--second" onClick={onCancel}>
             {COPY.approve.notNow}
           </button>
-          <button type="button" class="button button--main" onClick={onApprove}>
-            {COPY.approve.approve(recipient)}
+          {/* Off while the host is asked, but never disabled: a button that turns disabled drops the focus out of the dialog. */}
+          <button type="button" class="button button--main" aria-disabled={busy ? "true" : undefined} onClick={busy ? undefined : onApprove}>
+            {props.confirm ?? COPY.approve.approve(recipient)}
           </button>
         </span>
       </footer>

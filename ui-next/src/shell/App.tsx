@@ -172,7 +172,7 @@ export function App({ client, pages, refused, asked, storage }: AppProps) {
       onSearch={() => setSearching(true)}
       kitMenu={kitMenu}
       overlay={searching && reach === "ready" ? <Search hello={hello} client={client} go={go} onClose={() => setSearching(false)} /> : null}
-      status={route.name === "home" ? { store: hello?.store, version: hello?.version, backends } : undefined}
+      status={route.name === "home" || route.name === "models" ? { store: hello?.store, version: hello?.version, backends } : undefined}
     />
   );
 }
