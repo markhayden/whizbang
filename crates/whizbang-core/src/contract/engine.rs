@@ -1655,6 +1655,12 @@ impl Engine {
         if let Some(why) = expected.and_then(|expected| expected.stale_against(&prepared)) {
             return Err(stale(prepared.action(), why));
         }
+        // Admission asks the dispatch policy as preparation does (plan mU, task B0g):
+        // a call that would send a recipient, or a class, this snapshot does not
+        // approve is not ready, and is refused here in preparation's words, before any
+        // step runs and before anything is reserved. The checked sender still holds
+        // every send.
+        let prepared = self.approved(prepared, &snapshot);
         if let Readiness::NotReady(missing) = prepared.readiness() {
             return Err(CallError::Refused(Refusal::NotReady {
                 action: prepared.action().to_owned(),
@@ -2171,8 +2177,9 @@ impl Engine {
     /// offline replay asks nothing, since it sends nothing; and a snapshot that holds
     /// no backend for a model it resolved is said at admission, as it was.
     ///
-    /// Only a preparation shown to a caller is held to it: admission prepares again
-    /// without it, and the checked sender refuses at the send, as it did before.
+    /// Both a preparation shown to a caller and the one admission makes again are held
+    /// to it (plan mU, task B0g), so a run that would be refused at a send is refused
+    /// before it is admitted; the checked sender still refuses at the send.
     fn approved(&self, prepared: PreparedCall, snapshot: &Snapshot) -> PreparedCall {
         if self
             .replay

@@ -648,6 +648,14 @@ waited on its own branch, out of F1's second pull request.
   dispatch record, which no request has until the meter (task S5;
   `docs/carry-over.md`). Shown since, with the meter:
   `spend::meter::a_request_the_gate_refused_has_no_dispatch_record`.
+- **Admission asks first (plan mU, task B0g).** A call whose backend's recipient, or a
+  class that backend states it sends, the policy does not approve is refused at its
+  admission, as not ready, before a run is made: with the empty policy no request
+  reaches the gate's place at all
+  (`gate::with_the_empty_policy_every_request_to_a_backend_with_a_recipient_is_refused_and_the_sending_fake_is_handed_none`).
+  The gate's place and the checked sender stay, and refuse what admission could not
+  know of: a request known to hold, or a piece that holds, a class its backend did not
+  state.
 - **The gate's place knows a prompt and no other class.** What a request holds
   before any piece is made is less than what its backend then hands over: a picture
   has no class at a handle. So a recipient approved for prompts and not for source

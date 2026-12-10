@@ -298,7 +298,7 @@ mod judge {
         let over = judged.over_with(
             &format!("{origin}/v1/messages"),
             Some(&origin),
-            &["prompts", "source_images"],
+            &["prompts", "source_images", "evidence"],
             "",
         );
         let scratch = judged.world.beside("pictures");

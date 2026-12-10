@@ -167,12 +167,22 @@ impl fmt::Debug for Sends {
     }
 }
 
-/// The classes named as a config spells them, joined by commas: what a sentence says.
-/// No class is said as `any data`.
+/// The classes said in the playground glossary's words (plan mU, `mU-glossary.md`,
+/// "approved"): `source_images` are "your pictures", `derived_images` "pictures
+/// whizbang made", `prompts` "your words" and `evidence` "the judge's evidence", joined
+/// by commas and a last "and", as a sentence says them. No class is said as
+/// `anything`. A config's own spelling is [`DataClass::name`], for whatever reads it.
 pub fn named(classes: Classes) -> String {
-    let names: Vec<&str> = classes.iter().map(DataClass::name).collect();
-    match names.is_empty() {
-        true => "any data".to_owned(),
-        false => names.join(", "),
+    let said = |class: DataClass| match class {
+        DataClass::SourceImages => "your pictures",
+        DataClass::DerivedImages => "pictures whizbang made",
+        DataClass::Prompts => "your words",
+        DataClass::Evidence => "the judge's evidence",
+    };
+    let names: Vec<&str> = classes.iter().map(said).collect();
+    match names.split_last() {
+        None => "anything".to_owned(),
+        Some((last, [])) => (*last).to_owned(),
+        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
     }
 }

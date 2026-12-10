@@ -9,15 +9,15 @@ use whizbang_core::capability::{
 };
 use whizbang_core::contract::record::{Handed, RunRecord, Status};
 use whizbang_core::contract::{
-    Answer, Call, Cancellation, Capabilities, Capability, Executor, ModelIdentity, Produced,
-    RefusalKind, Request, Requirement, Secrets,
+    Answer, Call, CallError, Cancellation, Capabilities, Capability, Executor, Missing,
+    ModelIdentity, Produced, Refusal, RefusalKind, Request, Requirement, Secrets,
 };
 use whizbang_core::egress::{
     APPROVED_LIMIT, Account, Address, CREDENTIALS_LIMIT, Classes, Credential, DataClass, Denied,
     DispatchPolicy, HopCheck, NoHop, NotAllowed, Origin, Outgoing, Piece, Recipient, Reply, Sender,
     Ways,
 };
-use whizbang_testkit::capabilities::{FakeFiller, Paint, roster};
+use whizbang_testkit::capabilities::{FakeFiller, Paint, roster, sends_nothing};
 use whizbang_testkit::sending::{FakeCheck, FakeSender};
 
 use super::asked::{action, engine, fill_request, stored};
@@ -72,9 +72,12 @@ fn moved(to: &str) -> Result<Reply, Fault> {
 }
 
 /// A filler that names the recipient and sends these pieces to this address for
-/// every request, through what its bounds hand it.
+/// every request, through what its bounds hand it. It states no class, so admission
+/// asks only whether the recipient may receive something (plan mU, task B0g), and what
+/// its pieces hold is held to the policy at the send.
 fn remote(to: &str, pieces: Vec<Piece>) -> Arc<FakeFiller> {
     let filler = FakeFiller::new(Paint::Inverse).sending_to(recipient());
+    let filler = filler.stating(sends_nothing);
     Arc::new(filler.posting(address(to), pieces))
 }
 
@@ -130,6 +133,35 @@ impl Ran {
             })
             .collect()
     }
+}
+
+/// What admission refuses an action that would ask this filler once with, on an
+/// executor with these ways out (plan mU, task B0g): what is missing, as preparation
+/// says it. The action never runs.
+fn refused_at_admission(filler: &Arc<FakeFiller>, ways: Ways) -> Vec<Missing> {
+    let world = World::new();
+    let ran = Arc::new(Mutex::new(false));
+    let asks = {
+        let ran = ran.clone();
+        let needs = vec![Requirement::new(Capability::Fill)];
+        action("asks", needs, move |_, _| {
+            *ran.lock().unwrap() = true;
+            Ok(Produced::nothing())
+        })
+    };
+    let executor = engine(
+        &world,
+        roster(None, Some(filler.as_ref()), None),
+        Capabilities::none().with_fill(filler.clone()),
+        vec![asks],
+    )
+    .with_ways(ways);
+    let answer = executor.request(&Request::new(Call::new("asks")));
+    let Err(CallError::Refused(Refusal::NotReady { missing, .. })) = answer else {
+        panic!("admission did not refuse the call: {answer:?}");
+    };
+    assert!(!*ran.lock().unwrap(), "the action never ran");
+    missing
 }
 
 /// Runs one action that asks this filler once and completes whatever it is answered,
@@ -339,23 +371,19 @@ fn the_policys_debug_shows_recipients_cut_and_no_credential() {
 fn with_the_default_policy_a_backend_that_names_a_recipient_hands_nothing_over_and_one_that_names_none_is_asked()
  {
     // A sender and a check that would let everything through: the policy alone, which
-    // was told nothing, is what stops the send. It stops it at the gate's place,
-    // before the backend is called (ADR 0015, "A wrapper around each request"): the
-    // request held no prompt, and the piece its backend would have made was never
-    // made, so the refusal names no class.
+    // was told nothing, is what stops the send. Admission asks it as preparation does
+    // (plan mU, task B0g), so the call is refused before a run is made, and before the
+    // backend is called: a recipient the policy names for nothing may receive nothing.
     let sender = Arc::new(FakeSender::scripted(vec![ok()]));
     let check = Arc::new(FakeCheck::approving());
     let ways = Ways::through(sender.clone()).checked_by(check.clone());
     let named = remote(&format!("{API}/v1/fill"), a_prompt());
-    let ran = run_one(&named, ways.clone(), Secrets::none());
-    let fault = ran.fault.clone().unwrap();
+    let missing = refused_at_admission(&named, ways.clone());
     assert_eq!(
-        (fault.kind(), fault.stage(), fault.charge()),
-        (FaultKind::Rejected, Stage::NotSent, None)
-    );
-    assert_eq!(
-        fault.sentence(),
-        "the recipient is not approved for the classes of data the request holds"
+        missing.iter().map(Missing::why).collect::<Vec<_>>(),
+        [format!(
+            "{API} (account acct...) isn't approved to receive anything",
+        )]
     );
     assert_eq!(sender.requests(), 0, "nothing was handed to the sender");
     assert_eq!(named.requests(), 0, "the backend was not called");
@@ -363,25 +391,6 @@ fn with_the_default_policy_a_backend_that_names_a_recipient_hands_nothing_over_a
         check.looked(),
         [],
         "the check is asked only after the policy"
-    );
-    assert_eq!(
-        ran.refused(),
-        [(
-            RefusalKind::RequestNotApproved,
-            "nothing was sent to https://api.example.com: the recipient is not approved for \
-             the classes of data the request holds (the classes of data the request holds: \
-             none known before a piece of it is made)"
-                .to_owned()
-        )]
-    );
-    assert_eq!(
-        ran.went(),
-        [(
-            API.to_owned(),
-            Some("acct...".to_owned()),
-            Classes::none(),
-            Handed::Refused
-        )]
     );
 
     // A backend that names no recipient is asked, as before, and answers: nothing of
@@ -646,7 +655,9 @@ fn a_credential_is_attached_by_the_executor_for_its_own_origin_and_a_backend_bri
         .under(policy)
         .with_credential(&recipient(), credential())
         .unwrap();
-    let filler = FakeFiller::new(Paint::Inverse).sending_to(other);
+    let filler = FakeFiller::new(Paint::Inverse)
+        .sending_to(other)
+        .stating(sends_nothing);
     let filler = Arc::new(filler.posting(address(&format!("{API}/v1")), a_prompt()));
     let ran = run_one(&filler, ways, secrets.clone());
     assert_eq!((ran.fault.clone(), sender.requests()), (None, 1));
@@ -674,7 +685,9 @@ fn a_credential_is_attached_by_the_executor_for_its_own_origin_and_a_backend_bri
             Err(fault)
         }
     }
-    let declaration = FakeFiller::new(Paint::Inverse).sending_to(recipient());
+    let declaration = FakeFiller::new(Paint::Inverse)
+        .sending_to(recipient())
+        .stating(sends_nothing);
     let declaration = whizbang_core::capability::Filler::declaration(&declaration).clone();
     let brings = Arc::new(Brings(credential(), Mutex::new(None), declaration));
     let sender = Arc::new(FakeSender::scripted(vec![ok()]));
@@ -860,7 +873,9 @@ fn an_origin_that_holds_a_secret_cannot_be_listed_so_nothing_is_sent_to_it() {
     let host = "keyhost-0123456789abcdef.example.com";
     let secrets = Secrets::new([host.to_owned()]).unwrap();
     let there = Recipient::new(origin(&format!("https://{host}")));
-    let filler = FakeFiller::new(Paint::Inverse).sending_to(there.clone());
+    let filler = FakeFiller::new(Paint::Inverse)
+        .sending_to(there.clone())
+        .stating(sends_nothing);
     let filler = Arc::new(filler.posting(address(&format!("https://{host}/v1")), a_prompt()));
     let sender = Arc::new(FakeSender::scripted(vec![ok()]));
     let policy = DispatchPolicy::none().approving(there, prompts()).unwrap();
@@ -935,7 +950,7 @@ fn custom(with: impl Fn(&Bounds) + Send + Sync + 'static) -> Arc<Custom> {
     Arc::new(Custom {
         declaration: declaration
             .sending_to(recipient())
-            .declaring_sends(whizbang_testkit::capabilities::sends),
+            .declaring_sends(sends_nothing),
         with: Box::new(with),
     })
 }
@@ -1196,7 +1211,7 @@ fn a_send_that_races_its_runs_end_is_in_the_record_or_was_refused() {
         declaration: Declaration::new(model, &[])
             .unwrap()
             .sending_to(there)
-            .declaring_sends(whizbang_testkit::capabilities::sends),
+            .declaring_sends(sends_nothing),
         with: Box::new({
             let (left, upstreams) = (left.clone(), upstreams.clone());
             let started = Mutex::new(started);

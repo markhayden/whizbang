@@ -63,7 +63,7 @@ fn each_models_picture_is_fitted_to_its_long_edge_and_the_run_names_the_preparat
         let over = judged.over_with(
             &judged.address(listener.port()),
             Some(&origin),
-            &["prompts", "source_images"],
+            &["prompts", "source_images", "evidence"],
             "",
         );
         let picture = wide(&judged);

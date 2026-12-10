@@ -352,8 +352,8 @@ fn a_run_admitted_after_a_revoke_is_refused_before_anything_is_sent() {
     assert_eq!(prepared["ready"], false, "{prepared}");
     assert_eq!(prepared["handle"], Json::Null);
     assert_eq!(prepared["missing"][0]["kind"], "not_approved", "{prepared}");
-    // Without a handle, admission refuses it as one that runs only under a preparation:
-    // admission itself does not ask the dispatch policy yet.
+    // Without a handle, the host refuses it as one that runs only under a preparation,
+    // before the engine's admission, which would refuse it too (task B0g).
     let started = kitted.begin("remove_prompt", &arguments, &Json::Null, &fresh_id());
     assert_eq!(started.status, 409, "{}", started.text());
     assert!(

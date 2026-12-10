@@ -5,23 +5,27 @@
 
 use std::sync::{Arc, Mutex};
 
-use whizbang_core::capability::{Fault, FaultKind, Stage};
+use whizbang_core::capability::{Fault, FaultKind, Stage, feature};
 use whizbang_core::config::Config;
 use whizbang_core::contract::record::{Handed, Status};
 use whizbang_core::contract::{
-    Call, Capabilities, Capability, Executor, Produced, RefusalKind, Requirement, Secrets,
+    Call, Capabilities, Capability, Executor, MissingKind, Produced, RefusalKind, Requirement,
+    Secrets,
 };
 use whizbang_core::egress::{
     APPROVED_LIMIT, Classes, Credential, DataClass, DispatchPolicy, NotAllowed, Outgoing, Piece,
     Recipient, SendCheck, Ways,
 };
-use whizbang_testkit::capabilities::{FakeFiller, FakeJudge, FakeSegmenter, Paint, roster};
+use whizbang_testkit::capabilities::{
+    FakeFiller, FakeJudge, FakeSegmenter, Paint, roster, sends_nothing,
+};
 use whizbang_testkit::sending::FakeSender;
 
 use super::support::{
     ACCOUNT, ACCOUNT_CUT, API, ELSEWHERE, UPSTREAM, World, a_prompt, account, action, address,
     approving, config, engine, entry, fill_request, holds, made_up_key, ok, origin, policy,
-    policy_of, prompts, recipient, run_one, stored,
+    policy_of, prompted_fill_request, prompts, recipient, refused_at_admission, run_asking,
+    run_one, stored,
 };
 
 const NOT_APPROVED: &str =
@@ -44,9 +48,13 @@ fn ways(sender: &Arc<FakeSender>, table: &str) -> Ways {
 }
 
 /// A filler that names this recipient and sends these pieces to this address for
-/// every request, through what its bounds hand it.
+/// every request, through what its bounds hand it. It states no class for what it
+/// sends, so admission asks only whether the recipient may receive something (plan mU,
+/// task B0g), and what its pieces hold is the gate's and the checked sender's to judge.
 fn remote(to_whom: Recipient, to: &str, pieces: Vec<Piece>) -> Arc<FakeFiller> {
-    let filler = FakeFiller::new(Paint::Inverse).sending_to(to_whom);
+    let filler = FakeFiller::new(Paint::Inverse)
+        .sending_to(to_whom)
+        .stating(sends_nothing);
     Arc::new(filler.posting(address(to), pieces))
 }
 
@@ -348,8 +356,11 @@ fn a_recipient_written_another_way_is_the_same_recipient_named_twice_and_the_one
 fn with_the_empty_policy_every_request_to_a_backend_with_a_recipient_is_refused_and_the_sending_fake_is_handed_none()
  {
     // The policy of a config that names no recipient, behind the strand's check and a
-    // sender that would take everything: whatever a request holds and whichever of
-    // the recipient's origins it is for, nothing is handed over.
+    // sender that would take everything: whatever a request would hold and whichever
+    // of the recipient's origins it is for, nothing is handed over. Admission asks the
+    // policy as preparation does (plan mU, task B0g), so the call is refused before a
+    // run is made, in preparation's words, even of a backend that states no class: a
+    // recipient the policy names for nothing may receive nothing.
     let pieces: [Vec<Piece>; 5] = [
         Vec::new(),
         a_prompt(),
@@ -364,34 +375,56 @@ fn with_the_empty_policy_every_request_to_a_backend_with_a_recipient_is_refused_
         for pieces in &pieces {
             let sender = Arc::new(FakeSender::scripted(vec![ok()]));
             let filler = remote(recipient(), &to, pieces.clone());
-            let ran = run_one(filler.clone(), ways(&sender, ""), Secrets::none());
-            let fault = ran.fault.clone().unwrap();
+            let missing = refused_at_admission(filler.clone(), ways(&sender, ""), Secrets::none());
+            assert_eq!(missing.len(), 1, "{to} {pieces:?}");
             assert_eq!(
-                refused_as(&fault),
-                (FaultKind::Rejected, Stage::NotSent, NOT_APPROVED),
-                "{to} {pieces:?}"
+                (missing[0].capability(), missing[0].kind()),
+                (Capability::Fill, MissingKind::NotApproved)
             );
-            assert_eq!(fault.charge(), None);
+            assert_eq!(
+                missing[0].why(),
+                format!("{API} (account {ACCOUNT_CUT}) isn't approved to receive anything")
+            );
+            assert_eq!(missing[0].recipient(), Some(&recipient()));
+            assert_eq!(filler.requests(), 0, "{to} {pieces:?}");
             assert_eq!(sender.requests(), 0, "{to} {pieces:?}");
-            assert_eq!(ran.refused().len(), 1);
-            assert_eq!(ran.refused()[0].0, RefusalKind::RequestNotApproved);
-            let listed = ran.went();
-            assert_eq!(listed.len(), 1);
-            assert_eq!(listed[0].3, Handed::Refused);
         }
     }
+    // A backend that states what a filler sends is refused those classes by name.
+    let sender = Arc::new(FakeSender::scripted(vec![ok()]));
+    let stating = FakeFiller::new(Paint::Inverse).sending_to(recipient());
+    let stating = Arc::new(stating.posting(address(&format!("{API}/v1/fill")), a_prompt()));
+    let missing = refused_at_admission(stating.clone(), ways(&sender, ""), Secrets::none());
+    assert_eq!(
+        missing[0].why(),
+        format!(
+            "{API} (account {ACCOUNT_CUT}) isn't approved to receive your pictures and \
+             pictures whizbang made"
+        )
+    );
+    assert_eq!((stating.requests(), sender.requests()), (0, 0));
 }
 
 #[test]
 fn a_backend_that_is_refused_at_the_gates_place_is_not_called() {
     // A request is refused at the gate's place, before its backend is called (ADR
     // 0015, "A wrapper around each request"). Until that place was built a test here
-    // pinned that the backend was still called once, and could only not send. With
-    // the policy that a config which names no recipient makes, the backend's own
-    // count of requests is none, and so is the sender's.
+    // pinned that the backend was still called once, and could only not send. Since
+    // admission asks the policy (plan mU, task B0g), the gate's place refuses what
+    // admission could not know of: here a filler that states no class, whose recipient
+    // is approved for source images alone, is asked a fill with a prompt. The
+    // backend's own count of requests is none, and so is the sender's.
     let sender = Arc::new(FakeSender::scripted(vec![ok()]));
-    let filler = remote(recipient(), &format!("{API}/v1/fill"), a_prompt());
-    let ran = run_one(filler.clone(), ways(&sender, ""), Secrets::none());
+    let filler = FakeFiller::new(Paint::Inverse).declaring(&[feature::PROMPT]);
+    let filler = filler.sending_to(recipient()).stating(sends_nothing);
+    let filler = Arc::new(filler.posting(address(&format!("{API}/v1/fill")), a_prompt()));
+    let ran = run_asking(
+        &World::new(),
+        filler.clone(),
+        ways(&sender, &approving(&["source_images"])),
+        Secrets::none(),
+        prompted_fill_request(),
+    );
     let fault = ran.fault.clone().unwrap();
     assert_eq!(
         refused_as(&fault),
@@ -400,20 +433,15 @@ fn a_backend_that_is_refused_at_the_gates_place_is_not_called() {
     assert_eq!(fault.charge(), None);
     assert_eq!((filler.requests(), sender.requests()), (0, 0));
     // The refusal is in the run's record, with the recipient and the reason, and in
-    // where its data did not go. The request held no prompt, and its picture has no
-    // class before a piece is made of it.
+    // where its data did not go. What the request was known to hold is its prompt:
+    // its picture has no class before a piece is made of it.
     let refused = ran.refused();
     assert_eq!(refused.len(), 1);
     assert_eq!(refused[0].0, RefusalKind::RequestNotApproved);
     assert!(refused[0].1.contains(API) && refused[0].1.contains(NOT_APPROVED));
     assert_eq!(
         ran.went(),
-        [entry(
-            API,
-            Some(ACCOUNT_CUT),
-            Classes::none(),
-            Handed::Refused
-        )]
+        [entry(API, Some(ACCOUNT_CUT), prompts(), Handed::Refused)]
     );
     // No other backend is asked in its place: the run sent one request, to the
     // backend its call resolved, which ended in that fault.
@@ -577,18 +605,25 @@ fn under_the_strands_check_a_request_is_still_held_to_what_its_backend_declared_
         .with_account(account("acct_other"))
         .forwarding_to(vec![origin(UPSTREAM)])
         .unwrap();
-    let cases: [(Arc<FakeFiller>, &str, Option<&str>); 3] = [
+    // A recipient other than the one the file approves is refused at admission, which
+    // asks the policy as preparation does (plan mU, task B0g), saying which part of it
+    // differs (task E4), and nothing is asked of its backend or its sender.
+    let sender = Arc::new(FakeSender::scripted(vec![ok()]));
+    let other = remote(other_account.clone(), &to, a_prompt());
+    let missing = refused_at_admission(other.clone(), ways(&sender, &table), Secrets::none());
+    assert_eq!(
+        missing[0].why(),
+        format!(
+            "{API} (account acct...) isn't approved to receive anything: the recipient's \
+             origin is named by an approval, but not with the account the backend declares"
+        )
+    );
+    assert_eq!((other.requests(), sender.requests()), (0, 0));
+    let cases: [(Arc<FakeFiller>, &str, Option<&str>); 2] = [
         (
             local,
             "the backend names no recipient, so nothing it is asked leaves the machine",
             None,
-        ),
-        (
-            remote(other_account, &to, a_prompt()),
-            // Which part of the recipient differs is said (task E4).
-            "the recipient's origin is named by an approval, but not with the account the \
-             backend declares",
-            Some("acct..."),
         ),
         (
             remote(recipient(), &format!("{ELSEWHERE}/v1/fill"), a_prompt()),
@@ -749,8 +784,7 @@ fn a_store_under_a_folder_in_another_normal_form_is_kept_out() {
             .under(policy(&approving(&["prompts"])));
         let words = format!("see {written}/runs");
         let words = vec![Piece::of(DataClass::Prompts, words.into_bytes())];
-        let filler = FakeFiller::new(Paint::Inverse).sending_to(recipient());
-        let filler = Arc::new(filler.posting(address(&format!("{API}/v1/fill")), words));
+        let filler = remote(recipient(), &format!("{API}/v1/fill"), words);
         let ran = run_one(filler, ways, Secrets::none());
         if cfg!(target_os = "macos") {
             let fault = ran.fault.clone().expect(written);
@@ -759,4 +793,172 @@ fn a_store_under_a_folder_in_another_normal_form_is_kept_out() {
             assert_eq!((ran.fault.clone(), sender.requests()), (None, 1));
         }
     }
+}
+
+// --- admission asks the policy (plan mU, task B0g) ---------------------------------------------
+
+/// An executor over this world that holds a local segmenter and this filler, with a
+/// ledger that allows a dollar, and runs `both`: it asks the segmenter, then the
+/// filler, and counts each step it reached.
+fn local_then_remote(
+    world: &World,
+    filler: Arc<FakeFiller>,
+    segmenter: Arc<FakeSegmenter>,
+    ledger: Arc<whizbang_testkit::ledger::FakeLedger>,
+    steps: Arc<Mutex<u32>>,
+    table: &str,
+) -> whizbang_core::contract::Engine {
+    let needs = vec![
+        Requirement::new(Capability::Segment),
+        Requirement::new(Capability::Fill),
+    ];
+    let both = action("both", needs, move |_, context| {
+        *steps.lock().unwrap() += 1;
+        let handles = context.capabilities();
+        let picture = fill_request().image().clone();
+        let point = vec![whizbang_core::capability::Query::point(1.0, 1.0).unwrap()];
+        let asked = whizbang_core::capability::SegmentRequest::new(picture, point, 1).unwrap();
+        drop(handles.segment().unwrap().segment(&asked));
+        *steps.lock().unwrap() += 1;
+        drop(handles.fill().unwrap().fill(&fill_request()));
+        Ok(Produced::nothing())
+    });
+    let held = Capabilities::none()
+        .with_segment(segmenter.clone())
+        .with_fill(filler.clone());
+    let offered = roster(Some(segmenter.as_ref()), Some(filler.as_ref()), None);
+    let sender = Arc::new(FakeSender::scripted(vec![ok()]));
+    engine(world, offered, held, vec![both])
+        .with_ledger(ledger)
+        .with_ways(ways(&sender, table))
+}
+
+#[test]
+fn a_run_that_would_be_refused_at_a_send_is_refused_at_admission_in_preparations_words_before_a_step_runs_or_anything_is_reserved()
+ {
+    // A call whose first step is local and whose later step sends to a recipient the
+    // config does not approve for what its backend states it sends: before task B0g
+    // the run was admitted, its earlier steps ran and its reservation was made, and
+    // only the send was refused. Now admission asks the policy as preparation does.
+    use whizbang_core::capability::Price;
+    use whizbang_testkit::ledger::FakeLedger;
+    let world = World::new();
+    let priced = Price::at_most(250_000.0).unwrap();
+    let filler = FakeFiller::new(Paint::Inverse)
+        .priced(priced)
+        .sending_to(recipient());
+    let filler = Arc::new(filler.posting(address(&format!("{API}/v1/fill")), a_source_image()));
+    let segmenter = Arc::new(FakeSegmenter::new());
+    let ledger = Arc::new(FakeLedger::with_allowance(1_000_000));
+    let steps = Arc::new(Mutex::new(0));
+    let table = approving(&["source_images"]);
+    let executor = local_then_remote(
+        &world,
+        filler.clone(),
+        segmenter.clone(),
+        ledger.clone(),
+        steps.clone(),
+        &table,
+    );
+    let call = Call::new("both");
+    let prepared = executor.prepare(&call).unwrap();
+    let whizbang_core::contract::Readiness::NotReady(said) = prepared.readiness().clone() else {
+        panic!("preparation said it was ready: {prepared:?}");
+    };
+    let refused = executor.submit(&call);
+    let Err(whizbang_core::contract::CallError::Refused(
+        whizbang_core::contract::Refusal::NotReady { action, missing },
+    )) = refused
+    else {
+        panic!("admission did not refuse the call: {refused:?}");
+    };
+    // The same words, naming the recipient and the class it is not approved for.
+    assert_eq!((action.as_str(), &missing), ("both", &said));
+    assert_eq!(
+        missing[0].why(),
+        format!("{API} (account {ACCOUNT_CUT}) isn't approved to receive pictures whizbang made")
+    );
+    assert_eq!(
+        missing[0].classes(),
+        Classes::of(&[DataClass::DerivedImages])
+    );
+    // No step ran, nothing was asked of the ledger, and no run was made.
+    assert_eq!(*steps.lock().unwrap(), 0);
+    assert_eq!((segmenter.requests(), filler.requests()), (0, 0));
+    assert_eq!(ledger.asked(), 0);
+    let reader = whizbang_core::store::Reader::open(&world.root(), world.fs()).unwrap();
+    assert!(reader.snapshot().unwrap().runs().is_empty());
+    drop((reader, executor));
+
+    // Approved for what the backend states it sends, the same call is admitted, both
+    // steps run, and its reservation is asked for.
+    let table = approving(&["source_images", "derived_images"]);
+    let executor = local_then_remote(
+        &world,
+        filler.clone(),
+        segmenter.clone(),
+        ledger.clone(),
+        steps.clone(),
+        &table,
+    );
+    assert_eq!(
+        executor.prepare(&call).unwrap().readiness(),
+        &whizbang_core::contract::Readiness::Ready
+    );
+    let finished = executor.submit(&call).unwrap();
+    assert_eq!(finished.outcome().name(), "completed");
+    assert_eq!(*steps.lock().unwrap(), 2);
+    assert_eq!((segmenter.requests(), filler.requests()), (1, 1));
+    assert_eq!(ledger.asked(), 1);
+}
+
+#[test]
+fn a_call_from_inside_a_run_is_refused_at_its_admission_and_the_run_that_made_it_goes_on() {
+    // A run that sends nothing itself calls one that would send where the policy does
+    // not approve: the call is refused at its admission, in preparation's words, the
+    // filler is never asked, and the caller is answered with the refusal.
+    let world = World::new();
+    let filler = Arc::new(
+        FakeFiller::new(Paint::Inverse)
+            .sending_to(recipient())
+            .posting(address(&format!("{API}/v1/fill")), a_prompt()),
+    );
+    let answered = Arc::new(Mutex::new(None));
+    let calls = {
+        let answered = answered.clone();
+        action("calls", Vec::new(), move |_, context| {
+            let refused = context.executor().submit(&Call::new("asks")).err();
+            *answered.lock().unwrap() = refused;
+            Ok(Produced::nothing())
+        })
+    };
+    let asks = action(
+        "asks",
+        vec![Requirement::new(Capability::Fill)],
+        |_, context| {
+            drop(context.capabilities().fill().unwrap().fill(&fill_request()));
+            Ok(Produced::nothing())
+        },
+    );
+    let sender = Arc::new(FakeSender::scripted(vec![ok()]));
+    let executor = engine(
+        &world,
+        roster(None, Some(filler.as_ref()), None),
+        Capabilities::none().with_fill(filler.clone()),
+        vec![calls, asks],
+    )
+    .with_ways(ways(&sender, &approving(&["prompts"])));
+    let finished = executor.submit(&Call::new("calls")).unwrap();
+    assert_eq!(finished.outcome().name(), "completed");
+    let refused = answered.lock().unwrap().take().unwrap();
+    assert_eq!(
+        refused.to_string(),
+        format!(
+            "asks cannot run now: it needs fill, and {API} (account {ACCOUNT_CUT}) isn't \
+             approved to receive your pictures and pictures whizbang made"
+        )
+    );
+    assert_eq!((filler.requests(), sender.requests()), (0, 0));
+    let (record, _) = stored(&world, finished.run());
+    assert_eq!(record.egress().len(), 0);
 }

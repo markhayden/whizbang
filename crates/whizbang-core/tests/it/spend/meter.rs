@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use whizbang_core::capability::{
     Bounds, Declaration, Fault, FillRequest, Filler, Painted, Picture, Price, Stage, Support,
+    feature,
 };
 use whizbang_core::config::Config;
 use whizbang_core::contract::record::Status;
@@ -21,7 +22,7 @@ use whizbang_core::identity::{CanonicalPixels, Digest};
 use whizbang_core::spend::{ClosedBy, Meter, PlaceBy, Record, StoreLedger, Sum};
 use whizbang_core::store::GENERATION_MAX_BYTES;
 use whizbang_testkit::barrier::Barriers;
-use whizbang_testkit::capabilities::{FakeFiller, Paint, roster};
+use whizbang_testkit::capabilities::{FakeFiller, Paint, roster, sends_nothing};
 use whizbang_testkit::sending::FakeSender;
 
 use super::support::{
@@ -36,11 +37,16 @@ pub(super) fn priced() -> FakeFiller {
 }
 
 pub(super) fn fill_request() -> FillRequest {
+    fill_request_with(None)
+}
+
+/// The same request, with this prompt or none.
+fn fill_request_with(prompt: Option<&str>) -> FillRequest {
     let rgba = (0..24u8).flat_map(|at| [at, at, at, 255]).collect();
     let picture = Picture::new(CanonicalPixels::from_rgba(6, 4, rgba).unwrap()).unwrap();
     let mut plane = vec![0; 24];
     plane[..6].fill(255);
-    FillRequest::new(picture, Support::from_plane(6, 4, plane).unwrap(), None).unwrap()
+    FillRequest::new(picture, Support::from_plane(6, 4, plane).unwrap(), prompt).unwrap()
 }
 
 /// An executor that holds this filler, with the real ledger and the meter: a call
@@ -263,17 +269,38 @@ fn a_request_to_a_backend_with_no_bound_is_refused_by_the_meter_whether_or_not_i
 fn a_request_the_gate_refused_has_no_dispatch_record() {
     let world = World::new("meter-gate");
     allow(&world.store, 1_000_000);
-    // The policy a config that names no recipient makes approves nothing.
-    let config = Config::parse(b"", &Secrets::none()).unwrap();
+    // The policy a config makes that approves the recipient for source images alone.
+    // The filler states no class, so admission lets its call by (plan mU, task B0g),
+    // and is asked a fill with a prompt, which the gate's place refuses.
+    let config = Config::parse(
+        b"[egress.recipients.api]\norigin = \"https://api.example.com\"\n\
+          classes = [\"source_images\"]\n",
+        &Secrets::none(),
+    )
+    .unwrap();
     let approvals = config.recipients().map(|(_, approval)| approval);
     let policy = DispatchPolicy::from_approvals(approvals).unwrap();
     let ways = Ways::through(Arc::new(FakeSender::scripted(vec![])))
         .checked_by(Arc::new(SendCheck::new()))
         .under(policy);
     let origin = Origin::of("https://api.example.com", &Secrets::none()).unwrap();
-    let filler = Arc::new(priced().sending_to(Recipient::new(origin)));
+    let filler = priced().declaring(&[feature::PROMPT]);
+    let filler = filler
+        .sending_to(Recipient::new(origin))
+        .stating(sends_nothing);
+    let filler = Arc::new(filler);
     let asked: Asked = Arc::default();
-    let engine = metered(&world, filler.clone(), 1, vec![asks(&world, 1, &asked)]).with_ways(ways);
+    let prompted = {
+        let asked = asked.clone();
+        world.action("asks", &[Capability::Fill], move |_, context| {
+            let fill = context.capabilities().fill().unwrap();
+            let answer = fill.fill(&fill_request_with(Some("a red door"))).map(drop);
+            let left = context.allowance().left_micros();
+            asked.lock().unwrap().push((answer, left));
+            Ok(Produced::nothing())
+        })
+    };
+    let engine = metered(&world, filler.clone(), 1, vec![prompted]).with_ways(ways);
     let run = ran(engine.request(&call())).run().clone();
 
     let (answer, left) = asked.lock().unwrap()[0].clone();

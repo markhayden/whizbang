@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use whizbang_core::capability::{
-    Declaration, Fault, FaultKind, FillRequest, Installation, Picture, Place, Price, Stage, Support,
+    Declaration, Fault, FillRequest, Installation, Picture, Place, Price, Support,
 };
 use whizbang_core::config::{
     self, ConfigRefused, EnvRefused, Files, KEY_SHOWN_LIMIT, KIND_SENTENCE_WITHHELD, KindRefused,
@@ -45,6 +45,11 @@ const API: &str = "https://api.example.com";
 /// its mask (plan mU, task B0a: preparation asks the policy).
 const FILLS_APPROVED: &str = "[egress.recipients.api]\norigin = \"https://api.example.com\"\n\
                               classes = [\"source_images\", \"derived_images\"]\n";
+
+/// The `egress` table that approves the API for what a posting filler sends: a
+/// prompt.
+const PROMPTS_APPROVED: &str = "[egress.recipients.api]\norigin = \"https://api.example.com\"\n\
+                                classes = [\"prompts\"]\n";
 
 type Body = Box<dyn Fn(&PreparedCall, &Context) -> Result<Produced, Failure> + Send + Sync>;
 
@@ -118,7 +123,7 @@ impl config::Kind for Posts {
         let mut declaration = Declaration::new(ModelIdentity::new("posts", model, "1"), &[])
             .map_err(|_| KindRefused::Table("a posting backend cannot declare that model"))?
             .sending_to(Recipient::new(address.origin().clone()))
-            .declaring_sends(whizbang_testkit::capabilities::sends);
+            .declaring_sends(whizbang_testkit::capabilities::sends_prompts);
         for (key, setting) in table.backend().settings() {
             let ("at_most_micros", Setting::Integer(micros)) = (key, setting) else {
                 return Err(KindRefused::Table("a posting backend takes at_most_micros"));
@@ -502,11 +507,11 @@ fn a_config_that_does_not_parse_fails_the_next_call_in_fixed_words_with_no_run_a
 fn an_env_file_that_cannot_be_read_as_one_fails_the_next_call_and_put_right_it_is_admitted() {
     let key = made_up_key("-env");
     // The backend names the origin of its address as its recipient, and the config
-    // approves it: a request to a recipient that no approval names is refused before
-    // its backend is called (ADR 0015, "A wrapper around each request").
+    // approves it for what the backend states it sends: a call to a recipient that no
+    // approval names is refused at its admission (plan mU, task B0g).
     let config = format!(
         "[backends.fill]\nkind = \"fake\"\nkey_env = \"FILL_KEY\"\nurl = \"{API}/v1\"\n\
-         [egress.recipients.api]\norigin = \"{API}\"\nclasses = [\"prompts\"]\n"
+         {FILLS_APPROVED}"
     );
     let env = format!("FILL_KEY={key}\n");
     let world = World::new(&config, Some(&env));
@@ -801,7 +806,7 @@ fn a_config_that_holds_a_key_of_an_earlier_reading_is_not_used_and_a_kinds_sente
     let config = |model: &str| {
         format!(
             "[backends.fill]\nkind = \"fake\"\nmodel = \"{model}\"\nkey_env = \"FILL_KEY\"\n\
-             url = \"{API}/v1\"\n"
+             url = \"{API}/v1\"\n{FILLS_APPROVED}"
         )
     };
     let world = World::new(&config("lama"), Some(&format!("FILL_KEY={old}\n")));
@@ -849,8 +854,8 @@ fn a_reading_that_would_bring_more_keys_than_a_source_keeps_is_refused_and_none_
     assert_eq!(SECRETS_KEPT_LIMIT, 4096);
     let numbered = |from: usize, to: usize| (from..to).map(|at| format!("secret-value-{at:06}"));
     let config = format!(
-        "[backends.fill]\nkind = \"fake\"\nkey_env = \"FILL_KEY\"\ntoken_env = \"FILL_TOKEN\"\n\
-         url = \"{API}/v1\"\n"
+        "{FILLS_APPROVED}[backends.fill]\nkind = \"fake\"\nkey_env = \"FILL_KEY\"\n\
+         token_env = \"FILL_TOKEN\"\nurl = \"{API}/v1\"\n"
     );
     let env = |key: usize, token: usize| {
         format!("FILL_KEY=secret-value-{key:06}\nFILL_TOKEN=secret-value-{token:06}\n")
@@ -964,7 +969,7 @@ fn a_cap_lowered_in_the_config_is_the_cap_the_next_admission_is_held_to_on_one_e
     let key = made_up_key("-cap");
     let config = |cap: &str| {
         posting(&format!(
-            "[backends.fill.settings]\nat_most_micros = 1500000\n{cap}"
+            "[backends.fill.settings]\nat_most_micros = 1500000\n{cap}{PROMPTS_APPROVED}"
         ))
     };
     let world = World::new(
@@ -1085,18 +1090,22 @@ fn a_recipient_taken_out_of_the_egress_table_is_refused_on_the_next_call_on_one_
     assert_eq!(world.record(&finished).egress()[0].outcome(), Handed::Sent);
 
     // The recipient is taken out of the table; then it is there for another class
-    // than the one the request holds. Each next call is refused its send.
-    let refused = (FaultKind::Rejected, Stage::NotSent);
-    for (taken_out, nth) in [(posting(""), 1), (approving("\"source_images\""), 2)] {
+    // than the one its backend states it sends. Each next call is refused at its
+    // admission (plan mU, task B0g), in preparation's words: no run is made, and the
+    // action never asks its filler.
+    for taken_out in [posting(""), approving("\"source_images\"")] {
         world.config(&taken_out);
-        let finished = executor.submit(&call).unwrap();
-        assert_eq!(finished.outcome().name(), "error");
+        let refused = executor.submit(&call);
+        let Err(CallError::Refused(Refusal::NotReady { missing, .. })) = refused else {
+            panic!("the call was not refused at its admission: {refused:?}");
+        };
+        assert_eq!(
+            missing[0].why(),
+            "https://api.example.com isn't approved to receive your words"
+        );
         assert_eq!(sender.requests(), 1, "nothing more was handed over");
-        assert_eq!(faults.lock().unwrap().len(), nth);
-        assert_eq!(faults.lock().unwrap()[nth - 1], refused);
-        let record = world.record(&finished);
-        assert_eq!(record.egress().len(), 1);
-        assert_eq!(record.egress()[0].outcome(), Handed::Refused);
+        assert_eq!(faults.lock().unwrap().len(), 0);
+        assert_eq!(world.runs(), 1);
     }
     // Put back, the next call sends.
     world.config(&approving("\"prompts\", \"evidence\""));
@@ -1111,8 +1120,10 @@ fn a_recipient_taken_out_of_the_egress_table_is_refused_on_the_next_call_on_one_
 fn a_credential_rotated_in_the_env_file_is_the_one_the_next_calls_backend_is_handed_and_both_are_taken_out_of_what_is_written_after()
  {
     let (old, new) = (made_up_key("-O"), made_up_key("-N"));
-    let config =
-        format!("[backends.fill]\nkind = \"fake\"\nkey_env = \"FILL_KEY\"\nurl = \"{API}/v1\"\n");
+    let config = format!(
+        "[backends.fill]\nkind = \"fake\"\nkey_env = \"FILL_KEY\"\nurl = \"{API}/v1\"\n\
+         {FILLS_APPROVED}"
+    );
     let world = World::new(&config, Some(&format!("FILL_KEY={old}\n")));
     let tells = {
         let keys = [old.clone(), new.clone()];
@@ -1181,7 +1192,7 @@ fn a_runs_settings_are_those_of_the_backend_its_call_resolved_and_the_cap_and_ho
              [backends.judge]\nkind = \"fake\"\nkey_env = \"JUDGE_KEY\"\nurl = \"{API}/v2\"\n\n\
              [spend]\ncall_cap_usd = 2.5\n\n\
              [egress.recipients.fal]\norigin = \"{API}\"\naccount = \"team-1234\"\n\
-             classes = [\"prompts\"]\n"
+             classes = [\"prompts\"]\n{FILLS_APPROVED}"
         )
     };
     let env = format!("FILL_KEY={key}\nFILL_TOKEN={token}\nJUDGE_KEY={other}\n");
@@ -1262,7 +1273,7 @@ fn a_setting_a_record_would_not_take_fails_the_admission_naming_the_setting_and_
     let config = |cap: &str| {
         format!(
             "[backends.fill]\nkind = \"fake\"\nkey_env = \"FILL_KEY\"\nurl = \"{API}/v1\"\n\
-             [spend]\ncall_cap_usd = {cap}\n"
+             [spend]\ncall_cap_usd = {cap}\n{FILLS_APPROVED}"
         )
     };
     let world = World::new(
@@ -1299,9 +1310,10 @@ fn an_upstream_that_holds_a_secret_the_source_knows_is_refused_where_the_config_
     // A secret that can stand as a host: lower-case letters and digits.
     let secret = format!("upstream{}", "0123456789abcdef");
     let config = |upstream: &str| {
+        // The backend's own recipient, and another whose upstream is the secret.
         posting(&format!(
-            "[egress.recipients.api]\norigin = \"{API}\"\nclasses = [\"prompts\"]\n\
-             upstreams = [\"https://{upstream}.example\"]\n"
+            "{PROMPTS_APPROVED}[egress.recipients.other]\norigin = \"https://other.example.com\"\n\
+             classes = [\"prompts\"]\nupstreams = [\"https://{upstream}.example\"]\n"
         ))
     };
     let env = format!("FILL_KEY={}\n", made_up_key("-up"));

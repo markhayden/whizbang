@@ -80,7 +80,7 @@ fn a_loops_nested_judge_needs_its_checks_classes() {
     assert!(
         missing[0]
             .why()
-            .ends_with("not approved to receive evidence"),
+            .ends_with("approved to receive the judge's evidence"),
         "{missing:?}"
     );
     // With evidence approved too, it is ready; nothing was sent either way.

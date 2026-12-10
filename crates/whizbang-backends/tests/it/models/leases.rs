@@ -516,6 +516,16 @@ fn a_lease_lets_its_hold_go_when_the_backend_panics_and_when_the_place_after_it_
 
 // --- what the lease does not hold ---------------------------------------------------------------
 
+/// The policy that approves the recipient at the API for source images: what a
+/// segmenter states it sends for a query with no phrase.
+fn approving_elsewhere() -> whizbang_core::egress::DispatchPolicy {
+    use whizbang_core::egress::{Classes, DataClass, DispatchPolicy};
+    let elsewhere =
+        Recipient::new(Origin::of("https://api.example.com", &Secrets::none()).unwrap());
+    let images = Classes::of(&[DataClass::SourceImages]);
+    DispatchPolicy::none().approving(elsewhere, images).unwrap()
+}
+
 #[test]
 fn a_backend_that_names_a_recipient_takes_no_lease_and_a_local_one_with_no_installation_is_refused()
 {
@@ -545,7 +555,10 @@ fn a_backend_that_names_a_recipient_takes_no_lease_and_a_local_one_with_no_insta
         let executor = Engine::over(registry, backends, Arc::new(opened), Digest::of_bytes(b""))
             .with_clock(Arc::new(Ticking(AtomicU64::new(1000))))
             .with_capabilities(Capabilities::none().with_segment(segmenter.clone()))
-            // A gate that lets everything by: the lease is what is asked here.
+            // A policy that approves the hosted backend's recipient for what it states
+            // it sends, so that admission lets its call by (plan mU, task B0g), and a
+            // gate that lets everything by: the lease is what is asked here.
+            .with_ways(whizbang_core::egress::Ways::none().under(approving_elsewhere()))
             .with_wrapper(Place::Gate, Arc::new(FakeWrapper::new("gate")))
             .with_wrapper(Place::Lease, Arc::new(Lease::over(inventory(root))))
             .with_wrapper(Place::Meter, Arc::new(meter.clone()));
