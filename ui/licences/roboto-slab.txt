@@ -1,8 +1,3 @@
-Roboto Slab, version 2.002: Copyright 2018 The Roboto Slab Project Authors
-(https://github.com/googlefonts/robotoslab). The wordmark ui/public/brand/wordmark.svg
-is the word "whizbang" drawn from its outlines at weight 900; no file of the font ships.
-
-
                                  Apache License
                            Version 2.0, January 2004
                         http://www.apache.org/licenses/
@@ -191,7 +186,7 @@ is the word "whizbang" drawn from its outlines at weight 900; no file of the fon
       same "printed page" as the copyright notice for easier
       identification within third-party archives.
 
-   Copyright [yyyy] [name of copyright owner]
+   Copyright 2018 The Roboto Slab Project Authors (https://github.com/googlefonts/robotoslab)
 
    Licensed under the Apache License, Version 2.0 (the "License");
    you may not use this file except in compliance with the License.

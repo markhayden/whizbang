@@ -1,34 +1,38 @@
-// Runs belong to the host, not to the page (plan m5, "Reconnecting"; SPEC.md section 7,
-// rows 1 and 2 of the plan's acceptance table).
+// Runs belong to the host, not to the page (plan mU, task B3, item 2; frame 02; plan m5,
+// "Reconnecting"): a reloaded page follows the run it shows, and a run whose tab was closed
+// goes on, found in Home's Continue by a new tab. Every assertion of ui/e2e/reconnect.spec.ts
+// (retired in scripts/e2e-retired/b3.tsv).
 import { expect, test } from "./fixtures";
-import { file, give, openAt, runOf, runWhenReady, script } from "./play";
+import { give, openForm } from "./form";
+import { script } from "./models";
+import { badge, runOf, runWhenReady, step } from "./run";
 
 test.afterEach(async ({ request, host }) => {
   await script(request, host, "reset");
 });
 
-test("a reloaded page shows the running run and follows it to its end", async ({ page, request, host }) => {
+test("a reloaded page follows the running run", async ({ page, request, host }) => {
   await script(request, host, "hold");
-  await openAt(page, host, "#/k/rascal/remove_prompt");
-  await give(page, "image", file("reload.png", 30));
+  await openForm(page, host, "#/k/rascal/remove_prompt");
+  await give(page, "image", "reload.png", 30);
   await page.locator("#field-prompt").fill("the hose");
   await runWhenReady(page);
-  await expect(page.locator('.step-list [data-state="running"]')).toBeVisible();
+  await expect(step(page, "running")).toBeVisible();
   await page.reload();
-  await expect(page.locator(".workspace__title-row .tag", { hasText: "RUNNING" })).toBeVisible();
-  await expect(page.locator('.step-list [data-state="running"]')).toContainText("segment");
+  await expect(badge(page)).toHaveText(/^RUNNING/);
+  await expect(step(page, "running")).toContainText("segment");
   await script(request, host, "release");
-  await expect(page.locator(".tag", { hasText: "DONE" })).toBeVisible();
+  await expect(badge(page)).toHaveText("DONE");
 });
 
-test("a run started in a tab that is closed ends completed, and a new tab finds it in Continue and opens its result", async ({ page, request, host, context }) => {
+test("a run from a closed tab ends completed and a new tab finds it in Continue", async ({ page, request, host, context }) => {
   await script(request, host, "hold");
-  await openAt(page, host, "#/k/rascal/remove_prompt");
-  await give(page, "image", file("closed.png", 31));
+  await openForm(page, host, "#/k/rascal/remove_prompt");
+  await give(page, "image", "closed.png", 31);
   await page.locator("#field-prompt").fill("the hose");
   await runWhenReady(page);
   const run = runOf(page);
-  await expect(page.locator('.step-list [data-state="running"]')).toBeVisible();
+  await expect(step(page, "running")).toBeVisible();
   await page.close();
   const again = await context.newPage();
   await again.goto(host.opening);
@@ -37,7 +41,7 @@ test("a run started in a tab that is closed ends completed, and a new tab finds 
   await row.click();
   await expect(again).toHaveURL(new RegExp(`#/run/${run}`));
   await script(request, host, "release");
-  await expect(again.locator(".tag", { hasText: "DONE" })).toBeVisible();
-  await expect(again.getByRole("tab", { name: "Result" })).toBeVisible();
+  await expect(badge(again)).toHaveText("DONE");
+  await expect(again.getByRole("group", { name: "View" }).getByRole("button", { name: "After" })).toBeVisible();
   await again.close();
 });

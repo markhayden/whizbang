@@ -86,18 +86,19 @@ done
 grep -F '| ring | ' "$tmp/made.md" | grep -F 'Apache-2.0 AND ISC' | grep -F '/LICENSE' >/dev/null ||
   fail "ring, under two licences at once, has its texts, those in its subfolders among them"
 
-# The playground's interface, which the binary embeds (plan m5, task U1): Preact's and
-# marked's (task W3) and the fonts' texts, each under its heading, with its table.
+# The playground's interface, which the binary embeds (plan m5, task U1; plan mU, task S):
+# Preact's and marked's (task W3) and the fonts' texts, each under its heading, with its
+# table.
 grep -x -F "## The playground's interface" "$tmp/made.md" >/dev/null || fail "the file names the playground's interface"
-for heading in 'The package marked' 'The package preact' 'The font geist' 'The font geist-mono' 'The font bricolage-grotesque' 'The outlined roboto-slab'; do
+for heading in 'The package marked' 'The package preact' 'The font inter' 'The font geist-mono' 'The font bricolage-grotesque' 'The font roboto-slab'; do
   grep -x -F "### $heading" "$tmp/made.md" >/dev/null || fail "the file holds: $heading"
 done
 grep -F '| package preact | 10.29.8 | MIT | npm preact@10.29.8 |' "$tmp/made.md" >/dev/null || fail "Preact has its row, at the version the lock file pins"
-grep -F '| font geist | 5.3.0 | OFL-1.1 | npm @fontsource/geist-sans@5.3.0 |' "$tmp/made.md" >/dev/null || fail "a font's row names where its files came from"
+grep -F '| font inter | 5.3.0 | OFL-1.1 | npm @fontsource/inter@5.3.0 |' "$tmp/made.md" >/dev/null || fail "a font's row names where its files came from"
 grep -F '| package marked | 18.1.3 | MIT AND BSD-3-Clause | npm marked@18.1.3 |' "$tmp/made.md" >/dev/null || fail "marked has its row, at the version the lock file pins (task W3)"
 grep -F 'SIL OPEN FONT LICENSE Version 1.1' "$tmp/made.md" >/dev/null || fail "the fonts' licence is printed"
-grep -F '| outlined roboto-slab | 2.002 | Apache-2.0 | github google/fonts@' "$tmp/made.md" | grep -F '| wordmark.svg |' >/dev/null ||
-  fail "the wordmark's font has its row, with where it came from and the file drawn from it"
+grep -F '| font roboto-slab | 5.3.0 | Apache-2.0 | npm @fontsource/roboto-slab@5.3.0 |' "$tmp/made.md" | grep -F '| roboto-slab-700.woff2 |' >/dev/null ||
+  fail "Roboto Slab, under a licence of its own, has its row, with where it came from and its file"
 grep -F 'Copyright 2018 The Roboto Slab Project Authors' "$tmp/made.md" >/dev/null || fail "Roboto Slab's notice is printed"
 grep -F 'Copyright (c) 2015-present Jason Miller' "$tmp/made.md" >/dev/null || fail "Preact's text is printed"
 
@@ -200,15 +201,14 @@ ui_copy() {
   cp ui/package.json ui/package-lock.json "$tmp/uirepo/ui/"
   cp -R ui/licences "$tmp/uirepo/ui/"
   cp -R ui/public/fonts "$tmp/uirepo/ui/public/"
-  mkdir -p "$tmp/uirepo/ui/public/brand"
-  cp ui/public/brand/wordmark.svg "$tmp/uirepo/ui/public/brand/"
   git -C "$tmp/uirepo" init -q
 }
 render_ui() { (cd "$tmp/uirepo" && scripts/third-party-licences.sh --render "$tmp/good.tsv" "$host" "$tmp/ui.md"); }
 edit_list() { sed "$1" "$tmp/uirepo/ui/licences/list.tsv" >"$tmp/list.tsv" && mv "$tmp/list.tsv" "$tmp/uirepo/ui/licences/list.tsv"; }
 ui_copy
 expect_pass "the interface as it is" render_ui
-grep -x -F '### The font geist' "$tmp/ui.md" >/dev/null || fail "the copy's file holds the fonts"
+grep -x -F '### The font inter' "$tmp/ui.md" >/dev/null || fail "the copy's file holds the fonts"
+grep -F '| font roboto-slab | 5.3.0 | Apache-2.0 |' "$tmp/ui.md" >/dev/null || fail "a font under a licence of its own is written with it"
 ui_copy
 jq '.dependencies.extra = "1.0.0"' ui/package.json >"$tmp/uirepo/ui/package.json"
 expect_fail "a dependency with no row" "must hold one row for each dependency of ui/package.json" render_ui
@@ -222,11 +222,11 @@ ui_copy
 : >"$tmp/uirepo/ui/public/fonts/extra.woff2"
 expect_fail "a font file with no row" "must name each file of ui/public/fonts/ once" render_ui
 ui_copy
-edit_list 's/^font	geist	5.3.0	OFL-1.1	/font	geist	5.3.0	GPL-3.0	/'
+edit_list 's/^font	inter	5.3.0	OFL-1.1	/font	inter	5.3.0	GPL-3.0	/'
 expect_fail "a font under neither OFL-1.1 nor a licence deny.toml allows" "a font is under OFL-1.1 or a licence deny.toml allows" render_ui
 ui_copy
-edit_list 's/^font	geist	5.3.0	OFL-1.1	/font	geist	5.3.0	Apache-2.0	/'
-expect_fail "a font under a licence its text is not of" "ui/licences/geist.txt is not a text of Apache-2.0" render_ui
+edit_list 's/^font	inter	5.3.0	OFL-1.1	/font	inter	5.3.0	Apache-2.0	/'
+expect_fail "a font under a licence its text is not of" "ui/licences/inter.txt is not a text of Apache-2.0" render_ui
 ui_copy
 echo "Words of no licence." >"$tmp/uirepo/ui/licences/preact.txt"
 expect_fail "a text that is not of its licence" "ui/licences/preact.txt is not a text of MIT" render_ui
@@ -234,42 +234,29 @@ ui_copy
 rm "$tmp/uirepo/ui/licences/geist-mono.txt"
 expect_fail "a text that is missing" "ui/licences/geist-mono.txt, is missing or empty" render_ui
 ui_copy
-printf 'x' >>"$tmp/uirepo/ui/public/fonts/geist-400.woff2"
-expect_fail "a font file that is not the one published" "ui/public/fonts/geist-400.woff2 is not the file ui/licences/fonts.sha256 names" render_ui
+printf 'x' >>"$tmp/uirepo/ui/public/fonts/inter-400.woff2"
+expect_fail "a font file that is not the one published" "ui/public/fonts/inter-400.woff2 is not the file ui/licences/fonts.sha256 names" render_ui
 ui_copy
-grep -v 'geist-500' "$tmp/uirepo/ui/licences/fonts.sha256" >"$tmp/sums" && mv "$tmp/sums" "$tmp/uirepo/ui/licences/fonts.sha256"
+grep -v 'inter-500' "$tmp/uirepo/ui/licences/fonts.sha256" >"$tmp/sums" && mv "$tmp/sums" "$tmp/uirepo/ui/licences/fonts.sha256"
 expect_fail "a font file with no hash" "ui/licences/fonts.sha256 must hold each file of ui/public/fonts/ once" render_ui
-ui_copy
+# A font outlined into a file of public/brand/ (the kind `outlined`): its file must be there
+# and its licence one deny.toml allows.
+outlined() {
+  ui_copy
+  mkdir -p "$tmp/uirepo/ui/public/brand"
+  printf '<svg xmlns="http://www.w3.org/2000/svg"/>\n' >"$tmp/uirepo/ui/public/brand/wordmark.svg"
+  printf 'outlined\troboto-slab-outlines\t2.002\t%s\troboto-slab.txt\tthe wordmark\twordmark.svg\n' "$1" >>"$tmp/uirepo/ui/licences/list.tsv"
+}
+outlined Apache-2.0
+expect_pass "an outlined font" render_ui
+outlined Apache-2.0
 rm "$tmp/uirepo/ui/public/brand/wordmark.svg"
 expect_fail "an outlined font whose file is missing" "names ui/public/brand/wordmark.svg, which is missing" render_ui
+outlined GPL-3.0
+expect_fail "an outlined font under a licence deny.toml does not allow" "outlined font roboto-slab-outlines is under GPL-3.0" render_ui
 ui_copy
-edit_list 's/^outlined	roboto-slab	2.002	Apache-2.0	/outlined	roboto-slab	2.002	GPL-3.0	/'
-expect_fail "an outlined font under a licence deny.toml does not allow" "outlined font roboto-slab is under GPL-3.0" render_ui
-ui_copy
-edit_list 's/	npm @fontsource\/geist-sans@5.3.0	/		/'
-expect_fail "a font with no source" "a licence, a text and a source: font geist" render_ui
+edit_list 's/	npm @fontsource\/inter@5.3.0	/		/'
+expect_fail "a font with no source" "a licence, a text and a source: font inter" render_ui
 [ ! -e "$tmp/x.md" ] || fail "a refused interface writes no file"
-
-# The new interface beside it (plan mU, task B1b), held to its own list the same way, and
-# written into no archive.
-next_copy() {
-  ui_copy
-  mkdir -p "$tmp/uirepo/ui-next/public"
-  cp ui-next/package.json ui-next/package-lock.json "$tmp/uirepo/ui-next/"
-  cp -R ui-next/licences "$tmp/uirepo/ui-next/"
-  cp -R ui-next/public/fonts "$tmp/uirepo/ui-next/public/"
-}
-next_copy
-expect_pass "both interfaces as they are" render_ui
-grep -F '| font inter |' "$tmp/ui.md" >/dev/null && fail "the new interface's rows are written into no archive"
-next_copy
-printf 'x' >>"$tmp/uirepo/ui-next/public/fonts/inter-400.woff2"
-expect_fail "a font file of the new interface that is not the one published" "ui-next/public/fonts/inter-400.woff2 is not the file ui-next/licences/fonts.sha256 names" render_ui
-next_copy
-: >"$tmp/uirepo/ui-next/public/fonts/extra.woff2"
-expect_fail "a font file of the new interface with no row" "must name each file of ui-next/public/fonts/ once" render_ui
-next_copy
-jq '.dependencies.extra = "1.0.0"' ui-next/package.json >"$tmp/uirepo/ui-next/package.json"
-expect_fail "a dependency of the new interface with no row" "must hold one row for each dependency of ui-next/package.json" render_ui
 
 finished

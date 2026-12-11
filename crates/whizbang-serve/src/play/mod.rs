@@ -401,10 +401,13 @@ pub(crate) struct Held {
     pub cancel_sent: bool,
 }
 
-/// A preparation the host keeps under a handle.
+/// A preparation the host keeps under a handle, with the call it prepared: a live replay
+/// runs under a handle only when that call is the one its run's Run again makes (plan mU,
+/// task S).
 pub(crate) struct Kept {
     pub handle: String,
     pub prepared: Arc<PreparedCall>,
+    pub call: Call,
     pub at: Instant,
 }
 

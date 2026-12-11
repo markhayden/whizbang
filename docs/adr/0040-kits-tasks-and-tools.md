@@ -39,7 +39,7 @@ words stay where they are already the names of formats and code.
 ## The glossary's words (amended 2026-12-08)
 
 The playground's glossary for milestone U (`docs/plans/mU-glossary.md`, now
-`ui-next/src/copy/glossary.ts`, the one source of the page's tooltips) keeps every word of
+`ui/src/copy/glossary.ts`, the one source of the page's tooltips) keeps every word of
 the table above with its meaning: kit, task and tool, and a run kept in History. It adds
 words people see, each with its tooltip there:
 

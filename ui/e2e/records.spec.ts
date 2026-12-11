@@ -1,24 +1,40 @@
-// A tool's or task's record in the playground (SPEC.md section 8: "the playground shows the
-// same page"; plan m5, task W3, item 7).
+// A tool's or task's page (plan mU, task B9b; frame D3b.2; O1 X1, O1-11, O1-43, P-F; SPEC.md
+// section 8: "the playground shows the same page"): the record the binary embeds, read as a
+// person's page, with its examples' pictures fetched and decoded, and the developer's file kept
+// behind "The full record".
+import type { Locator } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { picturesDecoded } from "./kept";
-import { openAt } from "./play";
+import { openForm } from "./form";
 
-test("a task's record opens from the workspace with its examples and limits, its pictures decoded and its styles applied", async ({ page, host }) => {
-  await openAt(page, host, "#/k/rascal/remove_prompt");
-  await page.getByRole("link", { name: "Read this task's record" }).click();
+async function decoded(images: Locator): Promise<number> {
+  const count = await images.count();
+  for (let at = 0; at < count; at += 1) await expect.poll(() => images.nth(at).evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+  return count;
+}
+
+test("a task's page reads as a person's page, not the developer file", async ({ page, host }) => {
+  // From the kit's page, where a recipe names the tasks and tools it uses.
+  await openForm(page, host, "#/k/rascal");
+  await page.locator(".recipe__tool", { hasText: /^remove_prompt$/ }).first().click();
   await expect(page).toHaveURL(/#\/record\/remove_prompt$/);
-  const frame = page.frameLocator("iframe.isolated-frame");
-  await expect(frame.locator("h1")).toHaveText("remove_prompt");
-  await expect(frame.locator("h2", { hasText: "Examples" })).toBeVisible();
-  await expect(frame.locator("li", { hasText: "Do not use it" })).toBeVisible();
-  expect(await picturesDecoded(frame)).toBeGreaterThan(0);
-  // Its pictures were made data addresses by the page, and its own style applied.
-  const sources = await frame.locator("img").evaluateAll((all) => all.map((img) => (img as HTMLImageElement).src.slice(0, 22)));
-  expect(new Set(sources)).toEqual(new Set(["data:image/png;base64,"]));
-  expect(await frame.locator("pre").first().evaluate((pre) => getComputedStyle(pre).whiteSpace)).toBe("pre-wrap");
-  // A tool the task uses links to its own record.
-  await page.goto(`${host.address}#/k/rascal/remove_prompt`);
-  await page.locator(".workspace__tools a", { hasText: "segment" }).click();
-  await expect(page.frameLocator("iframe.isolated-frame").locator("h1")).toHaveText("segment");
+  const main = page.locator(".tool-page");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Remove what you name");
+  await expect(main.getByRole("region", { name: "USE IT" })).toContainText("To remove a thing you can name in words");
+  await expect(main.getByRole("region", { name: "DON'T" })).toContainText("When you know where the thing is");
+  await expect(main.getByRole("region", { name: "Two balls" })).toContainText("What to look for: every instance");
+  expect(await decoded(main.locator(".tool-page__picture img"))).toBeGreaterThan(3);
+  await expect(main.getByRole("region", { name: "LIMITS" }).locator("li").first()).toBeVisible();
+  // None of the developer's file shows until asked for: no sources, commands or headings of it.
+  const words = await main.innerText();
+  for (const developer of ["SPEC.md", "crates/", "Rung 2 results", "Mark and history", "--store", "```"]) expect(words, developer).not.toContain(developer);
+  await page.getByRole("button", { name: "The full record" }).click();
+  await expect(main.locator(".tool-page__full")).toContainText("## Mark and history");
+  // A tool's page: its family, its mark, what it takes and gives, and how well it works.
+  await page.goto(`${host.address}#/record/change_map`);
+  await expect(main.locator(".tool-page__place")).toHaveText("TOOLS · MEASURING");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("UNVERIFIED");
+  await expect(main.getByRole("region", { name: "A box made grey" })).toContainText("A BLIND SPOT");
+  await expect(main.getByRole("region", { name: "TAKES AND GIVES" })).toContainText("against");
+  await expect(main.getByRole("region", { name: "HOW WELL IT WORKS" })).toContainText("0.77");
+  await expect(page.getByRole("link", { name: "Try it on your pictures" })).toHaveAttribute("href", "#/k/tools/change_map");
 });

@@ -1,5 +1,5 @@
 //! Changing one recipient's approval in the config file (plan mU, task B0b; ADR 0041,
-//! `0041/b0b.md`): the playground's approve and revoke, and nothing else.
+//! its milestone U rows): the playground's approve and revoke, and nothing else.
 //!
 //! **The edit** ([`edited`]) makes the new bytes from the old: approving a recipient the
 //! file has no table for appends one table; approving one it has changes that table's

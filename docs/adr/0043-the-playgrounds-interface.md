@@ -153,6 +153,21 @@ of three columns (`#/components/shell`); the screenshot cases (`ui-next/e2e/gall
 run on Linux alone, where their baselines are made, and their baselines are committed with
 the change they show.
 
+**The switch-over** (plan mU, task S, 2026-12-10). The new interface replaced the old one in
+one pull request: `ui-next/` became `ui/`, the old tree and its tests went (the Chrome cases
+that held each old case are listed in that pull request), and with them `scripts/e2e-retired/`,
+`--old-all` and the two-tree check. Where this table says otherwise, it replaces the tables
+above and the new tree's.
+
+| Need | Choice |
+|---|---|
+| Fonts | Inter, Geist Mono, Bricolage Grotesque and Roboto Slab, as the new tree's row above says, now under `ui/public/fonts/` and listed in `ui/licences/`; they ship. Geist went with the old tree |
+| Build | Vite to `ui/dist/`, committed again, since the binary embeds it: every asset the build makes is named by a hash of its bytes (`assets/<name>-<hash>.js`, `.css`), `index.html` and the fonts and brand files keep their names. `scripts/ui.sh build` writes `ui/dist/` and the host's list of what it embeds, `crates/whizbang-serve/src/play/assets.rs`, between its two marks, each file with its type; `scripts/ui.sh check` fails when either is not what a fresh build writes, or when the list names a file `ui/dist/` does not hold or misses one it does. The gallery build goes to `target/ui-gallery/`, never to `ui/dist/` |
+| Cache | The host serves `index.html` with `Cache-Control: no-cache`, so a page always asks for the build it is part of, and a file under `assets/` with `public, max-age=31536000, immutable`, since its name changes with its bytes; every other answer, and every file a debug build serves from `--page-dir`, `no-store` as before (`assets::cache_control`) |
+| Page folder | `--page-dir` stays, in a debug build compiled with the feature `page-dir` alone, for the dev loop and the screenshot cases; a release never has it |
+| Unit tests | Held to 20 seconds by `scripts/ui.sh check`, counted once in the fast tier's part `fast` |
+| Chrome tier | `scripts/e2e.sh` builds the fixture host and the gallery build, and runs `ui/e2e/` in two Playwright projects: `page`, against the page the fixture host embeds, and `gallery`, the shell's cases and the screenshot cases (Linux alone), against the gallery build by `--page-dir`. Held to 240 seconds, 120 a shard, on both runners again; a run past the limit fails |
+
 ## Consequences
 
 - Every machine that runs `just check` needs the pinned Node, and npm's registry is an
@@ -166,7 +181,8 @@ the change they show.
   each by name, fails on a new one, and fails when one is fixed and left on the list; the
   design settles them before light is shown.
 - Reversing this is reverting the pull request of task U1: `ui/` and the `e2e` jobs go,
-  and `just check` loses `ui-check`.
+  and `just check` loses `ui-check`. Reversing the switch-over is reverting its pull
+  request, which brings the old tree back whole.
 
 ## Alternatives
 

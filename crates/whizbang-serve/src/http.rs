@@ -436,11 +436,20 @@ impl Response {
         }
     }
 
-    /// The answer as bytes, with the headers every answer carries.
+    /// The answer as bytes, with the headers every answer carries. `Cache-Control` is
+    /// `no-store` unless the answer names its own (the interface's files, plan mU, task S).
     pub fn to_bytes(&self) -> Vec<u8> {
+        let cache = match self
+            .headers
+            .iter()
+            .any(|(name, _)| name.eq_ignore_ascii_case("Cache-Control"))
+        {
+            true => "",
+            false => "Cache-Control: no-store\r\n",
+        };
         let mut head = format!(
             "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\
-             Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n\
+             {cache}X-Content-Type-Options: nosniff\r\n\
              Referrer-Policy: no-referrer\r\nCross-Origin-Resource-Policy: same-origin\r\n",
             self.status,
             self.reason(),

@@ -1,11 +1,10 @@
-// The four negative cases of `SPEC.md` section 10, as a hostile page would try them in
-// Chrome (plan m5, task U1, item 7; the Rust negative tests of the same are H1's).
+// The guard's cases of `SPEC.md` section 10, as a hostile page would try them in Chrome:
+// the old tree's cases of ui/e2e/security.spec.ts, each with every assertion it made, against
+// the host serving the new page (plan mU, task B1b, item 9; retired in
+// scripts/e2e-retired/b1b.tsv). The upload's case is B2b's, the bundle's B9a's.
 import { request as http } from "node:http";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { bundledVia, pictureVia, runVia } from "./bundled";
-import { openAt, READY } from "./play";
-import { largePng } from "./png";
 
 /** What a page's fetch came to: its status, or that the browser refused to hand it over. */
 type Outcome = { status: number; allowOrigin: string | null } | { failed: string };
@@ -117,44 +116,4 @@ test("a request to the host under another name that resolves to loopback is refu
     return response.status;
   }, host.token);
   expect(outcome).toBe(421);
-});
-
-test("an upload of a picture over the pixel limit is refused, naming the limit", async ({ page, host }) => {
-  await page.goto(host.opening);
-  await expect(page.getByRole("status")).toContainText(READY);
-  const picture = largePng().toString("base64");
-  const outcome = await page.evaluate(
-    async ({ picture, token }) => {
-      const bytes = Uint8Array.from(atob(picture), (c) => c.charCodeAt(0));
-      const response = await fetch("/api/pictures?name=large.png", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "image/png" },
-        body: bytes,
-      });
-      return { status: response.status, body: (await response.json()) as { error?: string } };
-    },
-    { picture, token: host.token },
-  );
-  expect(outcome.status).toBe(413);
-  expect(outcome.body.error).toContain("50000000");
-});
-
-test("a bundle holding markup in its words shows them as text", async ({ page, request, host }) => {
-  const hostile = `<img src=x onerror="document.title='ran'">`;
-  // A removal whose words are markup, then `protect` on what it made. Not a check: the
-  // loop's job refuses a phrase that holds `<` or `>` (plan mE, task L2).
-  const image = await pictureVia(request, host, 91);
-  const removal = await runVia(request, host, "remove_prompt", { image, prompt: hostile });
-  const record = await (await request.get(`${host.address}api/runs/${removal}/record`, { headers: { Authorization: `Bearer ${host.token}` } })).json();
-  const target = (record.send_to as Array<{ task: string; values: Record<string, unknown> }>).find((one) => one.task === "protect")!;
-  const second = await runVia(request, host, "protect", { ...target.values });
-  const digest = await bundledVia(request, host, [removal, second]);
-  await openAt(page, host, `#/bundles/${digest}`);
-  await expect(page.locator(".bundle-card")).toContainText("A chain of 2 steps");
-  await page.goto(`${host.address}#/chain/${digest}`);
-  await page.getByRole("button", { name: "Review step 1" }).click();
-  // The bundle's words are the draft's, as text in its field: nothing of them is markup.
-  await expect(page.locator("#field-prompt")).toHaveValue(hostile);
-  expect(await page.locator("img[onerror]").count()).toBe(0);
-  expect(await page.title()).not.toBe("ran");
 });

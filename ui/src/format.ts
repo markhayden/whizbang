@@ -1,3 +1,4 @@
+// Carried from ui/src/format.ts (plan mU, task B1b, item 5).
 // How numbers read on screen: money, sizes, times and counts. Pure, so each is tested
 // alone (format.test.ts).
 

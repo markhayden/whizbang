@@ -11,7 +11,7 @@ Follow the checklist in `.claude/skills/kickoff/SKILL.md`, step by step: the wor
 first, small commits, the pull request, CI, and the hand-back in its format. A test makes a
 thread only as `AGENTS.md` says under "Gotchas" (threads and processes), and tests are run
 only by the guarded commands there. Before every
-push, `just check` has passed on exactly the tree being pushed, and `just scan` passes. When the task brings code from an old repo, follow
+push, the tests of what changed have passed on exactly the tree being pushed, and `just scan` passes; CI is the gate. When the task brings code from an old repo, follow
 `.claude/skills/port-module/SKILL.md` as well.
 
 The same checklist covers what comes after: a push the hook refuses (its step 9), a change

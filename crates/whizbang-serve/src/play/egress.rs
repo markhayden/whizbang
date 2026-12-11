@@ -1,4 +1,4 @@
-//! Where pictures go (plan mU, task B0b; spec section 12; ADR 0041, `0041/b0b.md`): the
+//! Where pictures go (plan mU, task B0b; spec section 12; ADR 0041, its milestone U rows): the
 //! recipients the config names and its backends send to, and a person's approval or
 //! revoke of one, saved to the config. The first routes that write the config; the guard
 //! before them is the one every route has.

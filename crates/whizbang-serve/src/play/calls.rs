@@ -1,4 +1,4 @@
-//! The route of a run's calls (plan mU, task B5b; D-05; ADR 0041, `docs/adr/0041/b5b.md`):
+//! The route of a run's calls (plan mU, task B5b; D-05; ADR 0041, its milestone U rows):
 //! `GET /api/runs/{id}/calls`, the run's call and each run its record links it to before
 //! it, in five forms, as the [`super::Play`] says them; registered by one line in
 //! [`super::routes`]'s list of tables. It reads only: nothing is run or kept.

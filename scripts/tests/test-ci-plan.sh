@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
-# Which of CI's jobs run, and where (scripts/ci-plan.sh; plan mU, task C1): a push to main
-# runs everything on both runners; a pull request runs the script tests and the release
+# Which of CI's jobs run, and where (scripts/ci-plan.sh; plan mU, tasks C1 and S): a push to
+# main runs everything on both runners; a pull request runs the script tests and the release
 # archive on Linux alone, and none of the Rust check, the sweeps or the release when it
-# changes nothing but docs or nothing but ui-next. When in doubt, everything runs.
+# changes nothing but docs or nothing but the interface's sources. When in doubt, everything
+# runs.
 source "$(dirname "$0")/lib.sh"
 
 plan=scripts/ci-plan.sh
 both='["macos-15","ubuntu-22.04"]'
 linux='["ubuntu-22.04"]'
 
-# expect_plan <name> <check> <sweeps> <release> <scripts> <e2e> <ui_next> <command...>
+# expect_plan <name> <check> <sweeps> <release> <scripts> <e2e> <ui> <command...>
 expect_plan() {
   local name=$1 want
-  want=$(printf 'check=%s\nsweeps=%s\nrelease=%s\nscripts=%s\ne2e=%s\nui_next=%s' "$2" "$3" "$4" "$5" "$6" "$7")
+  want=$(printf 'check=%s\nsweeps=%s\nrelease=%s\nscripts=%s\ne2e=%s\nui=%s' "$2" "$3" "$4" "$5" "$6" "$7")
   shift 7
   "$@" >"$tmp/plan" 2>"$tmp/said" || { cat "$tmp/said" >&2; fail "$name: the plan failed"; }
   [ "$(cat "$tmp/plan")" = "$want" ] || { printf 'got:\n%s\nwanted:\n%s\n' "$(cat "$tmp/plan")" "$want" >&2; fail "$name: the plan"; }
@@ -30,9 +31,10 @@ expect_plan "a run by hand" "$both" "$both" "$both" "$both" "$both" '[]' "$plan"
 everything "a crate's source" paths crates/whizbang/src/main.rs
 everything "a script" paths scripts/e2e.sh
 everything "the workflow" paths .github/workflows/ci.yml
-everything "the old interface" paths ui/src/main.ts
+everything "the interface's build, which the binary embeds" paths ui/dist/index.html
+everything "the host's list of the build's files" paths ui/src/main.tsx crates/whizbang-serve/src/play/assets.rs
 everything "a Markdown file of a crate" paths crates/whizbang-squint/prompts/v1.md
-everything "a Markdown file of the old interface" paths ui/public/brand/README.md
+everything "a Markdown file the build copies" paths ui/public/brand/README.md
 everything "nothing listed" paths
 grep -q -F "no changed path" "$tmp/said" || fail "an empty list says so"
 # docs the crates' tests read by folder, or by name, or the spec.
@@ -44,13 +46,16 @@ everything "the carry-over list, which a test reads" paths docs/carry-over.md
 everything "an ADR a test reads" paths docs/adr/0011-the-config-file.md
 everything "the spec" paths SPEC.md
 everything "the readme the archive holds" paths README.md
-# ui-next files the release archive's licence check reads.
-everything "ui-next's packages" paths ui-next/package.json
-everything "ui-next's lock" paths ui-next/package-lock.json
-everything "ui-next's licences" paths ui-next/licences/list.tsv
-everything "ui-next's fonts" paths ui-next/public/fonts/inter-400.woff2
-# One other path among docs and ui-next is enough.
-everything "docs, ui-next and a crate" paths docs/plans/mU-build.md ui-next/src/main.ts crates/whizbang/src/main.rs
+# ui files the release archive's licence check reads, or the build copies as they are.
+everything "the interface's packages" paths ui/package.json
+everything "the interface's lock" paths ui/package-lock.json
+everything "the interface's licences" paths ui/licences/list.tsv
+everything "the interface's fonts" paths ui/public/fonts/inter-400.woff2
+everything "the interface's brand" paths ui/public/brand/crew.webp
+# The second tree is gone (plan mU, task S): a path under ui-next/ is no longer one of its own.
+everything "a path of the old second tree" paths ui-next/src/main.ts
+# One other path among docs and ui is enough.
+everything "docs, ui and a crate" paths docs/plans/mU-build.md ui/src/main.tsx crates/whizbang/src/main.rs
 grep -q -F "crates/whizbang/src/main.rs among them" "$tmp/said" || { cat "$tmp/said"; fail "names the path that made it run everything"; }
 
 # --- Docs alone: the script tests on Linux, which read docs/ and the rules; nothing else.
@@ -58,12 +63,13 @@ expect_plan "a plan" '[]' '[]' '[]' "$linux" '[]' '[]' paths docs/plans/mU-build
 expect_plan "plans and a new ADR" '[]' '[]' '[]' "$linux" '[]' '[]' paths docs/plans/mU-build.md docs/adr/9999-not-yet.md
 expect_plan "the changelog" '[]' '[]' '[]' "$linux" '[]' '[]' paths CHANGELOG.md
 
-# --- ui-next alone: its own checks, the script tests that hold parts of it, and the Chrome
-# tier, on Linux.
-expect_plan "ui-next's source" '[]' '[]' '[]' "$linux" "$linux" "$linux" paths ui-next/src/main.ts ui-next/e2e/home.spec.ts
-expect_plan "ui-next's Playwright configuration, which test-e2e holds" '[]' '[]' '[]' "$linux" "$linux" "$linux" paths ui-next/playwright.config.ts
-# --- Both: the script tests for the docs, and ui-next's checks and the Chrome tier.
-expect_plan "docs and ui-next" '[]' '[]' '[]' "$linux" "$linux" "$linux" paths docs/plans/mU-build.md ui-next/src/main.ts
+# --- The interface's sources alone: its own checks and the script tests that hold parts of
+# it on Linux, and the Chrome tier on both runners.
+expect_plan "a case of the Chrome tier" '[]' '[]' '[]' "$linux" "$both" "$linux" paths ui/e2e/home.spec.ts
+expect_plan "a source with no new build" '[]' '[]' '[]' "$linux" "$both" "$linux" paths ui/src/format.test.ts
+expect_plan "the Playwright configuration, which test-e2e holds" '[]' '[]' '[]' "$linux" "$both" "$linux" paths ui/playwright.config.ts
+# --- Both: the script tests for the docs, and the interface's checks and the Chrome tier.
+expect_plan "docs and ui" '[]' '[]' '[]' "$linux" "$both" "$linux" paths docs/plans/mU-build.md ui/e2e/home.spec.ts
 
 # --- From a range of commits: a file moved out of a crate into docs/ is a change to both.
 repo="$tmp/repo"

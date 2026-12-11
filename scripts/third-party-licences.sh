@@ -33,7 +33,7 @@
 # then added by a decision, not left out.
 #
 # The playground's interface is in the binary too (ui/dist/, embedded by
-# crates/whizbang-serve/src/play/assets.rs; plan m5, task U1): the npm packages that ship in
+# crates/whizbang-serve/src/play/assets.rs; plan m5, task U1; plan mU, task S): the npm packages that ship in
 # it, which are the dependencies of ui/package.json, and the fonts under ui/public/fonts/.
 # Their texts are committed under ui/licences/, named by ui/licences/list.tsv, because the
 # archive is made with no Node and no npm. The script fails when that list and those files
@@ -42,10 +42,7 @@
 # deny.toml does not allow; a font file without a row, or a font under neither OFL-1.1 nor a
 # licence deny.toml allows; a font outlined into a file of ui/public/brand/ (the wordmark)
 # under a licence deny.toml does not allow, or naming a file that is not there; a text that
-# is missing, empty, or not of its licence. The texts hold no address of a person. The new
-# interface beside it until milestone U's switch-over, ui-next/ (plan mU, task B1b), is held
-# to its own ui-next/licences/list.tsv the same way, and ships nothing, so none of its rows
-# is written.
+# is missing, empty, or not of its licence. The texts hold no address of a person.
 #
 # The Rust standard library is in the binary too, and in no lock file. Its two licence
 # texts are taken from the toolchain that builds the binary (`share/doc/rust/licenses` of
@@ -254,9 +251,8 @@ if [ -s "$tmp/without" ]; then
   exit 1
 fi
 
-# The interfaces' packages and fonts: the rows of each tree's licences/list.tsv, held to its
-# files. The old tree, ui/, ships and its rows are written below; the new one, ui-next/, is
-# held to its list the same way until it replaces ui/ (plan mU, task B1b), and ships nothing.
+# The interface's packages and fonts: the rows of ui/licences/list.tsv, held to its files,
+# and written below.
 fence='~~~~'
 # Apart by another mark than a tab, as the crates' list is: `read` takes several tabs for one.
 rows_of() { grep -v -e '^#' -e '^[[:space:]]*$' "$1/licences/list.tsv" | tr '\t' '\037'; }
@@ -336,7 +332,6 @@ check_tree() {
   done <"$tree/licences/fonts.sha256"
 }
 check_tree ui
-[ ! -d ui-next ] || check_tree ui-next
 
 # The standard library's own two licence texts, from the toolchain that builds the binary:
 # nothing is downloaded. A toolchain without them fails the script.
@@ -394,8 +389,8 @@ released=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | sed -n '1p')
   echo "## The playground's interface"
   echo
   echo "The binary holds the playground's built interface, which holds these npm packages, at"
-  echo "the versions \`ui/package-lock.json\` pins, and these fonts, each under the SIL Open Font"
-  echo "License. A font of the kind \`outlined\` ships as no font file: its letters are drawn as"
+  echo "the versions \`ui/package-lock.json\` pins, and these fonts, each under the licence its"
+  echo "row names. A font of the kind \`outlined\` ships as no font file: its letters are drawn as"
   echo "outlines into the files it names, under \`ui/public/brand/\`."
   echo
   echo "| Package or font | Version | Licence | From | Files |"

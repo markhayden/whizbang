@@ -187,7 +187,9 @@ fn serves_index_and_assets_with_the_embedded_pages_headers() {
         "{err}"
     );
 
-    // The same headers as the embedded page, the length apart.
+    // The same headers as the embedded page, the length apart, and its cache: a page
+    // directory's files change under one name, so none is kept, where the embedded page
+    // is asked for again each time (plan mU, task S).
     let paged = Paged::start(scratch.clone(), Some(PageDir::open(&site).unwrap()));
     let embedded = Paged::start(scratch, None);
     let ours = paged.get("/");
@@ -197,7 +199,7 @@ fn serves_index_and_assets_with_the_embedded_pages_headers() {
         let mut headers: Vec<_> = got
             .headers
             .iter()
-            .filter(|(name, _)| name != "content-length")
+            .filter(|(name, _)| name != "content-length" && name != "cache-control")
             .cloned()
             .collect();
         headers.sort();
@@ -207,6 +209,7 @@ fn serves_index_and_assets_with_the_embedded_pages_headers() {
     assert_eq!(ours.header("content-security-policy"), Some(PAGE_POLICY));
     assert_eq!(ours.header("x-frame-options"), Some("DENY"));
     assert_eq!(ours.header("cache-control"), Some("no-store"));
+    assert_eq!(theirs.header("cache-control"), Some("no-cache"));
     assert_eq!(ours.header("x-content-type-options"), Some("nosniff"));
     assert_eq!(ours.header("referrer-policy"), Some("no-referrer"));
     assert_eq!(
@@ -216,11 +219,14 @@ fn serves_index_and_assets_with_the_embedded_pages_headers() {
     assert_eq!(paged.get("/index.html").text(), PAGE);
 
     // An asset, at the top and deeper, with its type and without the page's policy, as
-    // the embedded app.js is served.
+    // the embedded script is served.
     let script = paged.get("/app.js");
     assert_eq!(script.status, 200);
     assert_eq!(script.text(), "export const from = 'the directory';");
-    let embedded_script = embedded.get("/app.js");
+    let built = (whizbang_serve::play::assets::paths())
+        .find(|path| path.ends_with(".js"))
+        .unwrap();
+    let embedded_script = embedded.get(&format!("/{built}"));
     assert_eq!(
         script.header("content-type"),
         embedded_script.header("content-type")
@@ -453,7 +459,7 @@ fn a_fifo_a_directory_or_a_file_over_16_mib_is_refused_by_its_handle() {
 #[test]
 fn refuses_to_start_without_index_html_or_with_a_relative_directory() {
     let (scratch, site, _) = folders("page-dir-start");
-    let relative = PageDir::open(Path::new("ui-next/dist")).unwrap_err();
+    let relative = PageDir::open(Path::new("ui/dist")).unwrap_err();
     assert!(
         relative.contains("--page-dir") && relative.contains("absolute"),
         "{relative}"

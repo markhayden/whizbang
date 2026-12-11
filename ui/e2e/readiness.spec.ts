@@ -1,57 +1,62 @@
-// Readiness per choice and the bound of a paid run, before Run (plan m5, task W1, items 4
-// and 5; row 1 of the acceptance table).
+// Readiness per choice and a paid run's bound, before Run, on the task form (plan mU, task
+// B2a; frames 01, D4.05, D4.06; O1-14, 39, 64). Every assertion of ui/e2e/readiness.spec.ts's
+// case "each choice shows ready, no key or get with its size, …" (retired in
+// scripts/e2e-retired/b2a.tsv), with the recipient not approved that task B0a added; and the
+// preparation half of its paid-run case, whose stale start and completion task B3 carries.
 import { expect, test } from "./fixtures";
-import { file, give, openAt, runWhenReady, script } from "./play";
+import { give, openForm, runButton } from "./form";
 
-test.afterEach(async ({ request, host }) => {
-  await script(request, host, "reset");
-});
-
-test("each choice shows ready, no key or get with its size, and a choice that is not ready can be picked and Run says what is missing", async ({ page, host }) => {
+test("each choice says ready, no key, get with its size or not approved; a not-ready choice is pickable and Run says what is missing", async ({ page, host }) => {
   // A segmenter of the catalogue that is not installed: GET with its size.
-  await openAt(page, host, "#/k/rascal/remove_prompt");
-  await give(page, "image", file("ready.png", 90));
+  await openForm(page, host, "#/k/rascal/remove_prompt");
+  await give(page, "image", "ready.png", 90);
   await page.locator("#field-prompt").fill("the hose");
-  const segmenter = page.locator('.choice-list:has(input[name="field-backend"])');
-  await expect(segmenter.locator(".choice-list__row", { hasText: "local-seg" })).toContainText("READY");
-  await expect(segmenter.locator(".choice-list__row", { hasText: "sam3" })).toContainText(/GET · \d/);
-  await expect(page.locator(".workspace__run .button--primary")).toBeEnabled();
-  await segmenter.locator(".choice-list__row", { hasText: "sam3" }).click();
-  await expect(page.locator(".workspace__run .button--primary")).toBeDisabled();
-  await expect(page.locator(".workspace__run .button__why")).toContainText("segment");
+  const run = runButton(page);
+  await expect(run).toBeEnabled();
+  await page.locator("#field-backend").click();
+  const segmenter = page.getByRole("radiogroup", { name: "Model" });
+  await expect(segmenter.locator("label", { hasText: "local-seg" })).toContainText("READY");
+  await expect(segmenter.locator("label", { hasText: "sam3" })).toContainText(/GET · \d/);
+  await segmenter.locator("label", { hasText: "sam3" }).click();
+  await expect(run).toBeDisabled();
+  await expect(page.locator(".run-dock__said")).toContainText("segment");
+  // A filler whose recipient the config does not approve: NOT APPROVED, and Approve… on the form.
+  await page.locator("#field-backend").click();
+  await page.getByRole("radiogroup", { name: "Model" }).locator("label", { hasText: "local-seg" }).click();
+  await expect(run).toBeEnabled();
+  await page.locator("#field-filler").click();
+  const filler = page.getByRole("radiogroup", { name: "Filler" });
+  await expect(filler.locator("label", { hasText: "cloud-fill" })).toContainText("READY");
+  await expect(filler.locator("label", { hasText: "remote-fill" })).toContainText("NOT APPROVED");
+  await filler.locator("label", { hasText: "remote-fill" }).click();
+  await expect(run).toBeDisabled();
+  await expect(page.locator(".run-dock__said")).toContainText("fill");
+  await expect(page.getByRole("link", { name: "Approve…" })).toHaveAttribute("href", "#/models?approve=fill.remote-fill");
   // A judge whose key is not set: NO KEY, and Run says so once it is picked.
   await page.goto(`${host.address}#/k/squint/reality-checks`);
-  await give(page, "candidate", file("judged.png", 92));
-  const judge = page.locator('.choice-list:has(input[name="field-judge"])');
-  await expect(judge.locator(".choice-list__row", { hasText: "cloud-judge" })).toContainText("READY");
-  await expect(judge.locator(".choice-list__row", { hasText: "keyless-judge" })).toContainText("NO KEY");
-  await expect(page.locator(".workspace__run .button--primary")).toBeEnabled();
-  await judge.locator(".choice-list__row", { hasText: "keyless-judge" }).click();
-  await expect(page.locator(".workspace__run .button--primary")).toBeDisabled();
-  await expect(page.locator(".workspace__run .button__why")).toContainText("judge");
+  await give(page, "candidate", "judged.png", 92);
+  await expect(run).toBeEnabled();
+  await page.locator("#field-judge").click();
+  const judge = page.getByRole("radiogroup", { name: "Judge" });
+  await expect(judge.locator("label", { hasText: "cloud-judge" })).toContainText("READY");
+  await expect(judge.locator("label", { hasText: "keyless-judge" })).toContainText("NO KEY");
+  await judge.locator("label", { hasText: "keyless-judge" }).click();
+  await expect(run).toBeDisabled();
+  await expect(page.locator(".run-dock__said")).toContainText("judge");
 });
 
-test("a paid run shows each need's bound and the total before Run, and Run is refused once the preparation is stale", async ({ page, host }) => {
-  await openAt(page, host, "#/k/rascal/remove_prompt");
-  await give(page, "image", file("paid.png", 91));
+test("a paid run shows each need's bound and the total before Run", async ({ page, host }) => {
+  await openForm(page, host, "#/k/rascal/remove_prompt");
+  await give(page, "image", "paid.png", 91);
   await page.locator("#field-prompt").fill("the hose");
   const plan = page.getByRole("region", { name: "Plan" });
   await expect(plan).toContainText("fill");
-  await expect(plan).toContainText("$0.040");
-  await expect(plan).toContainText("up to $");
-  await expect(page.locator(".workspace__bound")).toContainText("up to $");
-  // The preparation the page holds goes stale before Run: the start carries a handle the
-  // host no longer holds, and the host refuses it before anything is admitted.
-  await page.route("**/api/runs", async (route) => {
-    const body = JSON.parse(route.request().postData() ?? "{}") as Record<string, unknown>;
-    await route.continue({ postData: JSON.stringify({ ...body, handle: "f".repeat(32) }) });
-  });
-  const refused = page.waitForResponse((response) => response.url().endsWith("/api/runs") && response.request().method() === "POST");
-  await page.locator(".workspace__run .button--primary").click();
-  expect((await refused).status()).toBe(409);
-  await expect(page.getByRole("alert")).toContainText("prepared again");
-  await expect(page).not.toHaveURL(/#\/run\//);
-  await page.unroute("**/api/runs");
-  await runWhenReady(page);
-  await expect(page.locator(".tag", { hasText: "DONE" })).toBeVisible();
+  await expect(plan).toContainText("$0.04");
+  await expect(plan.locator(".run-dock__row--total")).toContainText(/Up to\s*\$0\.0/);
+  // The cost review: the most it can cost, what is left after, and Run says the price.
+  const review = page.getByRole("region", { name: "RUN DOCK · FITS" });
+  await expect(review).toContainText(/At most\s*\$0\.0\d+ · 1 fill/);
+  await expect(review).toContainText("Left after");
+  await expect(runButton(page)).toHaveText(/Run · up to \$0\.0/);
+  await expect(runButton(page)).toBeEnabled();
 });

@@ -697,7 +697,7 @@ each written only where the run has it, and a `run/9` record holds one of them a
 
 Both are set at admission from what the door checked, never read back from identities: the
 playground host holds a start that `continues` a run to that run's record before anything
-is admitted (ADR 0041, `0041/b0c.md`), and reads a check's job from the source it names
+is admitted (ADR 0041, its milestone U rows), and reads a check's job from the source it names
 when it makes the call. Each is part of the request's fingerprint (`Request::continuing`,
 `Request::job_from`, kind `provenance/1`), so the same call continuing another run, or
 taking its job from another source, is another request. The executor notes them for the

@@ -35,6 +35,12 @@ as a stdio server for agents, as an engine for a hosted app, and in a browser:
   nothing spent) or live, from its store or from a bundle, and reports whether it reproduced
   ([docs/guides/bundles-and-replay.md](docs/guides/bundles-and-replay.md)).
 
+Home and a result, from the playground's test host (pictures and models faked):
+
+![The playground's Home: the kits, the tools and the pictures in the store](docs/images/playground-home.png)
+
+![A removal's result: before and after side by side, its cost and the steps that made it](docs/images/playground-result.png)
+
 The design is in [SPEC.md](SPEC.md); the plans are in [docs/plans/](docs/plans/). It replaces four earlier projects, which stay available as
 reference; their final commits are pinned in [docs/sources.toml](docs/sources.toml).
 

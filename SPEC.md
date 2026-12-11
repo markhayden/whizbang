@@ -458,10 +458,10 @@ The architecture supports every cell. These ship first; the rest are on the carr
 Milestone 8 is done when each cell it is assigned here passes that capability's conformance
 suite.
 
-**The playground's interface.** Releases carry the interface of milestone 5 until milestone
-U's switch-over, which replaces it with the new one in one pull request (section 16). Until
-then the new interface is served only by a debug build, in place of the old one, never beside
-it and never by a release.
+**The playground's interface.** Releases carry the interface milestone U built, which replaced
+the interface of milestone 5 in one pull request, the switch-over (section 16; plan mU, task
+S). A debug build can still serve another build of it from a folder (`--page-dir`), for the
+dev loop and the screenshot cases; no release has that switch.
 
 **Platforms.**
 
@@ -586,19 +586,23 @@ This is the full promise. Each kept item has an acceptance case in its milestone
 
 ### Playground
 
+Milestone U rebuilt the playground's interface whole and replaced the first one with it in
+one pull request (plan mU, task S): each kept row below is held by the new interface's cases
+(`ui/e2e/`), and its host and routes are those milestones 5 and 7 built.
+
 | Item | Status | Where |
 |---|---|---|
-| Run both tools: typed inputs including lists and artifact bindings; drawing a location; readiness per choice; reviewing the bound cost before a paid run; progress, stop and reconnect | Kept | Milestone 5 |
-| Closing the tab does not cancel a run; reopening reconnects to it | Kept | Milestone 5 |
-| Before and after view of a source and its result | Kept | Milestone 5 |
-| Send a result to another action; rerun into an independent draft; hand one tool's output to the other | Kept | Milestone 5 |
-| Model installation from the interface | Kept | Milestone 5 |
-| History that survives a restart; evidence that survives a reopen | Kept | Milestone 5 |
-| Reports for both tools shown in place and still readable after a restart; squint's exported as a document | Kept | Milestone 5 |
-| A saved run gives a usable command for a pipeline, from its saved inputs and resolved settings | Kept | Milestone 5 |
-| Saved history owns a snapshot of its inputs; moving or editing the original file does not change it | Kept | Milestone 5 |
-| Quit and terminal shutdown cancel and account for running work and release the store | Kept | Milestone 5 |
-| Comparisons between saved runs; saved examples; invocation bundles; guided chain replay | Kept | Milestone 7 |
+| Run both tools: typed inputs including lists and artifact bindings; drawing a location; readiness per choice; reviewing the bound cost before a paid run; progress, stop and reconnect | Kept | Milestone 5; its interface rebuilt by milestone U |
+| Closing the tab does not cancel a run; reopening reconnects to it | Kept | Milestone 5; its interface rebuilt by milestone U |
+| Before and after view of a source and its result | Kept | Milestone 5; its interface rebuilt by milestone U |
+| Send a result to another action; rerun into an independent draft; hand one tool's output to the other | Kept | Milestone 5; its interface rebuilt by milestone U |
+| Model installation from the interface | Kept | Milestone 5; its interface rebuilt by milestone U |
+| History that survives a restart; evidence that survives a reopen | Kept | Milestone 5; its interface rebuilt by milestone U |
+| Reports for both tools shown in place and still readable after a restart; squint's exported as a document | Kept | Milestone 5; its interface rebuilt by milestone U |
+| A saved run gives a usable command for a pipeline, from its saved inputs and resolved settings | Kept | Milestone 5; its interface rebuilt by milestone U |
+| Saved history owns a snapshot of its inputs; moving or editing the original file does not change it | Kept | Milestone 5; its interface rebuilt by milestone U |
+| Quit and terminal shutdown cancel and account for running work and release the store | Kept | Milestone 5; its interface rebuilt by milestone U |
+| Comparisons between saved runs; saved examples; invocation bundles; guided chain replay | Kept | Milestone 7; its interface rebuilt by milestone U |
 | Tool registration, probing and child-process sessions | Dropped | |
 
 ### Doors and releases
@@ -934,7 +938,7 @@ Developer commands:
 
 ```
 just setup              # install the git hooks; check the pinned tools
-just check              # once before a push; fast tier: format check, lint, the crate graph, licences and
+just check              # by hand, as CI's parts run it; fast tier: format check, lint, the crate graph, licences and
                         # sources, the script tests, the reference against a fresh
                         # copy, then the fast tests with seconds per suite and the
                         # 300-second limit, then the pack's Python tests
@@ -1043,26 +1047,27 @@ GitHub redirects; the old name must never be reused.
   in every `just check`.
 - Chrome tier's limit (`scripts/e2e.sh`): 240 s of test time for the whole tier, by the
   owner's decision of 2026-11-22 (until then 180 s). In CI it runs in two shards on each
-  runner, `e2e (<runner>, shard <k>)`, each held to 120 s, half of the 240. Until milestone
-  U's switch-over the tier runs the old interface's cases that are not retired and the new
-  interface's (`ui-next/e2e/`), both summed under the one limit (plan mU, task B1b).
+  runner, `e2e (<runner>, shard <k>)`, each held to 120 s, half of the 240. Since milestone
+  U's switch-over the tier runs the one interface's cases (`ui/e2e/`) on both runners, the
+  screenshot cases on Linux alone, where their baselines are made (plan mU, task S).
 - In CI the script tests (`scripts/tests/`) run in two shards on each runner,
   `scripts (<runner>, shard <k>)`, so that no job passes the 10 minutes: in one job the
   hosted macOS runner took 11 to 12.5 minutes in November 2026. `just test-scripts` still
   runs them all.
-- Lighter checks while milestone U builds what is not shipped yet, by the owner's decisions
-  of 2026-12-09 ("we are doing lots and lots of checks on code that isn't even shipped
-  yet"; "once we get into a better place we can turn things back on and harden as we
-  test"), until the switch-over (task S), which decides each again (`docs/carry-over.md`).
-  A builder runs the tests of what it changed while it works and one full `just check` (and
-  `just e2e`, when the interface or its host changed) before each push; a reviewer relies on
-  CI when it is green on the head under review. In CI a push to `main` runs everything on
-  both runners; a pull request runs the script tests and the release archive on
-  `ubuntu-22.04` alone, none of the Rust check, the sweeps, the release or the Chrome tier
-  when it changes only docs, and only the new interface's own checks, the script tests and the
-  Chrome tier, on Linux, when it changes only `ui-next/` (`scripts/ci-plan.sh`). The new interface's Chrome
-  cases run on Linux alone, where its screenshot baselines are made; `just ui-baselines`
-  makes them locally as CI's Ubuntu runner draws them.
+- Lighter checks, by the owner's decisions of 2026-12-09 ("we are doing lots and lots of
+  checks on code that isn't even shipped yet"; "once we get into a better place we can turn
+  things back on and harden as we test") and 2026-12-10, decided again at milestone U's
+  switch-over (task S; `docs/carry-over.md`). A builder runs the tests of what it changed,
+  while it works and before a push, and no full `just check` or `just e2e`: CI runs every
+  check on the pushed head and is the gate. A pull request has one review pass, and a
+  reviewer relies on CI when it is green on the head under review; a small fix after the
+  review is verified by the orchestrator. In CI a push to `main` runs everything on both
+  runners; a pull request runs the script tests and the release archive on `ubuntu-22.04`
+  alone, none of the Rust check, the sweeps, the release or the Chrome tier when it changes
+  only docs, and only the interface's own checks and the script tests on Linux and the
+  Chrome tier on both runners when it changes only the interface's sources
+  (`scripts/ci-plan.sh`). The time limits above fail a run past them. `just ui-baselines`
+  makes the screenshot baselines locally as CI's Ubuntu runner draws them.
 
 These are targets, not measurements: squint's Rust tests alone took about 3 minutes a pass.
 Each milestone's note includes a timing report by suite. When a budget is exceeded, coverage
@@ -1161,9 +1166,9 @@ request; any other change gets the two rounds first.
 ## 15. Boundaries
 
 **Always**
-- Run one full `just check`, and `just scan`, before a push; while working, the tests of what
-  changed (the owner's decision of 2026-12-09, until milestone U's switch-over). The
-  pre-push hook runs the scans again over what the push publishes.
+- Run the tests of what changed while working and before a push, and `just scan` before a
+  push; CI, which runs every check, is the gate (the owner's decisions of 2026-12-09 and
+  2026-12-10). The pre-push hook runs the scans again over what the push publishes.
 - Name the source path and commit in every porting commit.
 - Record the backend, model and version in every result.
 

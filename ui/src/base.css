@@ -1,34 +1,24 @@
-/* The fonts, self-hosted under the SIL Open Font Licence (ui/licences/), and the page's
-   ground. Nothing is loaded from anywhere but the host. */
-@font-face { font-family: "Geist"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/geist-400.woff2") format("woff2"); }
-@font-face { font-family: "Geist"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/geist-500.woff2") format("woff2"); }
-@font-face { font-family: "Geist"; font-style: normal; font-weight: 600; font-display: swap; src: url("/fonts/geist-600.woff2") format("woff2"); }
-@font-face { font-family: "Geist"; font-style: normal; font-weight: 700; font-display: swap; src: url("/fonts/geist-700.woff2") format("woff2"); }
+/* The page's ground and its fonts (plan mU, task B1b, item 4): Inter for the interface,
+   Geist Mono for figures and labels, Bricolage Grotesque for display, Roboto Slab for the
+   wordmark, each the Latin subset of the weights the frames use, served by the host. */
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/inter-400.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/inter-500.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 600; font-display: swap; src: url("/fonts/inter-600.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 700; font-display: swap; src: url("/fonts/inter-700.woff2") format("woff2"); }
 @font-face { font-family: "Geist Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/geist-mono-400.woff2") format("woff2"); }
-@font-face { font-family: "Geist Mono"; font-style: normal; font-weight: 600; font-display: swap; src: url("/fonts/geist-mono-600.woff2") format("woff2"); }
+@font-face { font-family: "Geist Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/geist-mono-500.woff2") format("woff2"); }
 @font-face { font-family: "Bricolage Grotesque"; font-style: normal; font-weight: 800; font-display: swap; src: url("/fonts/bricolage-grotesque-800.woff2") format("woff2"); }
+@font-face { font-family: "Roboto Slab"; font-style: normal; font-weight: 700; font-display: swap; src: url("/fonts/roboto-slab-700.woff2") format("woff2"); }
 
-*, *::before, *::after { box-sizing: border-box; }
-
-html, body { margin: 0; height: 100%; }
-
+html,
 body {
+  margin: 0;
+  height: 100%;
   background: var(--color-canvas);
   color: var(--color-ink);
-  font-family: var(--font-sans);
-  font-size: var(--text-sm);
-  line-height: 16px;
-  font-synthesis: none;
-  -webkit-font-smoothing: antialiased;
-  overflow-wrap: anywhere;
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-size: var(--text-md);
+  line-height: var(--leading-ui);
 }
 
-button, input, select, textarea { font: inherit; color: inherit; }
-button { cursor: pointer; }
-:focus-visible { outline: 2px solid var(--color-brass); outline-offset: 1px; }
-
-.mono { font-family: var(--font-mono); }
-.visually-hidden {
-  position: absolute; width: 1px; height: 1px; overflow: hidden;
-  clip-path: inset(50%); white-space: nowrap;
-}
+#app { height: 100%; }

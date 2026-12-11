@@ -25,7 +25,10 @@ missing() {
 }
 
 # A Chrome case (plan m5) is cited as `<file>.spec.ts: <title>`, which may run across a
-# line break. It exists when ui/e2e/<file>.spec.ts holds `test("<title>"`.
+# line break. It exists when ui/e2e/<file>.spec.ts holds `test("<title>"`. The notes written
+# before milestone U's switch-over (plan mU, task S) cite the first interface's cases, which
+# went with it: theirs exist in ui/e2e/ as the switch-over found it, at the commit $OLD_UI,
+# which a clone of every commit holds (CI checks out every commit).
 
 # chrome_cited <file>: each Chrome case the file cites, one a line, each once.
 chrome_cited() {
@@ -33,6 +36,7 @@ chrome_cited() {
     { grep -o -E '`[a-z]+\.spec\.ts: [^`]+`' || true; } | tr -d '`' | sort -u
 }
 
+OLD_UI=184cd1584a4acb9a58ec214a47b23590369cccb0
 # chrome_missing <file> [<root>]: each cited Chrome case that is not under <root>/ui/e2e/.
 chrome_missing() {
   local span file title root=${2:-.}
@@ -43,6 +47,16 @@ chrome_missing() {
       grep -F -e "test(\"$title\"" "$root/ui/e2e/$file.spec.ts" >/dev/null; } || echo "$span"
   done
 }
+# chrome_missing_before <file>: the same, against ui/e2e/ at $OLD_UI.
+chrome_missing_before() {
+  local span file title
+  chrome_cited "$1" | while IFS= read -r span; do
+    file=${span%%.spec.ts: *}
+    title=${span#*.spec.ts: }
+    git show "$OLD_UI:ui/e2e/$file.spec.ts" 2>/dev/null | grep -F -e "test(\"$title\"" >/dev/null || echo "$span"
+  done
+}
+git cat-file -e "$OLD_UI^{commit}" 2>/dev/null || fail "the commit the switch-over found the first interface at, $OLD_UI, is not in this clone: fetch every commit"
 
 # The check of Chrome cases, on a tree and a note written here: one case that exists, cited
 # across a line, one whose title is not there, and one whose file is not there.
@@ -77,8 +91,11 @@ for note in docs/plans/*-note.md; do
   found=$((found + 1))
   gone=$(missing "$note")
   [ -z "$gone" ] || fail "$note cites tests that no file under crates/ defines: $(echo "$gone" | tr '\n' ' ')"
-  gone=$(chrome_missing "$note")
-  [ -z "$gone" ] || fail "$note cites Chrome cases that ui/e2e/ does not hold: $(echo "$gone" | tr '\n' '|')"
+  case "$note" in
+    docs/plans/m[1-7]*-note.md) gone=$(chrome_missing_before "$note"); where="ui/e2e/ at $OLD_UI" ;;
+    *) gone=$(chrome_missing "$note"); where="ui/e2e/" ;;
+  esac
+  [ -z "$gone" ] || fail "$note cites Chrome cases that $where does not hold: $(echo "$gone" | tr '\n' '|')"
 done
 [ "$found" -gt 0 ] || fail "no note under docs/plans"
 # The note of checkpoint 1A matches each clause of its row in the spec to tests: it cites many.
