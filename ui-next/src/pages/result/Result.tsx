@@ -9,11 +9,22 @@ import { artifactPath, IDENTITY, type Client } from "../../api/client";
 import type { RunRecordView } from "../../api/resume";
 import { Button } from "../../components/Button";
 import { COPY } from "../../copy/glossary";
-import { answerOf, editMain, plainShows } from "../../families/answers";
-import { familyOf, inputsOf, type Answer, type Main } from "../../families/family";
+import { AttemptsPanel } from "../../components/AttemptsPanel";
+import { figure, scaleWords, worstSpots } from "../../components/chart/chart";
+import { Findings } from "../../components/Findings";
+import { Legend, SpotNumber, termOf, type Series as LegendSeries } from "../../components/Legend";
+import { checkedOfRecord } from "../../families/checking/answer";
+import { attemptLines, attemptsOf } from "../../families/edit/attempts";
+import { measureName } from "../../families/measuring/answer";
+import { answerOf, editMain, plainShows, type Read } from "../../families/answers";
+import type { Band, ToneRamp } from "../../families/bands/answer";
+import { familyOf, inputsOf, numberArgument, outputPanes, outputsOf, type Answer, type Main, type Pane } from "../../families/family";
+import type { PlanData } from "../../families/geometry/answer";
+import { dataPath, maskDataPath, useReadings } from "../../families/read";
+import { useSeries } from "./Panes";
 import { locationOf, placeOf, type Place } from "../../families/places/answer";
 import { greyOf, weightOf } from "./maskview";
-import { pick, usePicked } from "./picked";
+import { pick, share, usePicked, useShared } from "./picked";
 import { readPlanes } from "./planes";
 import { Viewer } from "./Viewer";
 
@@ -51,12 +62,39 @@ function usePlace(client: Client, id: string | null): Place | null {
   return place;
 }
 
+/** What a B4b family reads beside its record (H1's routes): a band, a plan, a ramp's mask, a measure's series. */
+function readsOf(record: RunRecordView | null): { data: string[]; maskData: string | null; series: string[] } {
+  const none = { data: [], maskData: null, series: [] };
+  if (!record || record.outcome !== "completed") return none;
+  const family = familyOf(record.action);
+  if (family === "measuring") return { ...none, series: outputsOf(record, "series").map((one) => one.id) };
+  if (family === "bands") {
+    if (record.action === "ramp") return { ...none, maskData: outputsOf(record, "mask")[0]?.id ?? null };
+    return { ...none, data: [...outputsOf(record, "band_profile"), ...inputsOf(record, "band_profile")].map((one) => one.id).slice(0, 1) };
+  }
+  if (record.action === "cut") return { ...none, data: outputsOf(record, "plan").map((one) => one.id).slice(0, 1) };
+  return none;
+}
+
 /** What a result shows: its family's answer when it has one, and its place. */
 export function useResult(client: Client, record: RunRecordView | null): { answer: Answer | null; place: Place | null } {
   const family = familyOf(record?.action);
   const placeId = record ? (family === "places" ? locationOf(record) : (inputsOf(record, "location")[0]?.id ?? null)) : null;
   const place = usePlace(client, placeId);
-  return { answer: record ? answerOf(record, { place }) : null, place };
+  const reads = readsOf(record);
+  const readings = useReadings(client, [...reads.data.map(dataPath), ...(reads.maskData ? [maskDataPath(reads.maskData)] : [])]);
+  const { series } = useSeries(client, reads.series);
+  const data = reads.data.map((id) => readings[dataPath(id)]).find((one) => one && !(one instanceof Error)) as { type?: string } | undefined;
+  const maskData = reads.maskData ? (readings[maskDataPath(reads.maskData)] as { profile?: { band?: Band } | null; prescriptions?: Array<{ kind?: string }> } | Error | undefined) : undefined;
+  const read: Read = { place };
+  if (data?.type === "band_profile") read.band = data as Band;
+  if (data?.type === "plan") read.plan = data as PlanData;
+  if (maskData && !(maskData instanceof Error)) {
+    read.band = maskData.profile?.band ?? null;
+    read.ramp = (maskData.prescriptions?.find((one) => one.kind === "tone_ramp") as ToneRamp | undefined) ?? null;
+  }
+  if (reads.series.length > 0 && series.length > 0) read.spots = worstSpots(series);
+  return { answer: record ? answerOf(record, read) : null, place };
 }
 
 /** The main button of a result: its family's, or an edit task's Save picture. */
@@ -153,11 +191,20 @@ export function ResultViewer({ client, record }: { client: Client; record: RunRe
         place={place}
         layerKey={answer.key}
         tool={answer.tool}
+        panes={answer.views}
+        opens={answer.opens}
+        run={record.run}
       />
     );
   }
   const shows = plainShows(record);
-  return <Viewer key={record.run} client={client} shows={shows} place={place} layerKey={shows.key} tool={familyOf(record.action) === "edit" ? "edit" : ""} />;
+  return <Viewer key={record.run} client={client} shows={shows} place={place} layerKey={shows.key} tool={familyOf(record.action) === "edit" ? "edit" : ""} panes={madePanes(record, shows)} run={record.run} />;
+}
+
+/** Every picture and mask a run made beyond the viewer's own two, each labelled (O1-30). */
+export function madePanes(record: RunRecordView, shows: { after: string | null; mask: string | null }): Pane[] {
+  const made = record.outputs.filter((one) => !one.port.startsWith("until_") && (one.type === "image" || one.type === "mask"));
+  return made.length <= 1 ? [] : outputPanes(record, [shows.after, shows.mask]);
 }
 
 /** The right panel's facts of a result, and a finder's list: a row shows that one, the others faint. */
@@ -166,6 +213,9 @@ export function ResultFacts({ client, record }: { client: Client; record: RunRec
   const picked = usePicked(record.run);
   if (!answer) return null;
   const one = answer.tool === "labels";
+  const family = familyOf(record.action);
+  const extra =
+    family === "checking" ? <CheckedList record={record} /> : family === "edit" && attemptsOf(record) ? <AttemptsPanel {...attemptsPanelOf(record)} /> : family === "measuring" && outputsOf(record, "series").length > 0 ? <SeriesLegend client={client} record={record} /> : null;
   const current = one ? (picked ?? 0) : picked;
   return (
     <>
@@ -175,6 +225,7 @@ export function ResultFacts({ client, record }: { client: Client; record: RunRec
           <dd class={fact.weak ? "run-side__weak" : undefined}>{fact.value}</dd>
         </div>
       ))}
+      {extra}
       {answer.found.length > 0 || answer.missing.length > 0 ? (
         <div class="result-found">
           <div class="run-side__caption result-found__caption">
@@ -204,5 +255,59 @@ export function ResultFacts({ client, record }: { client: Client; record: RunRec
         </div>
       ) : null}
     </>
+  );
+}
+
+/** A loop's attempts for the right panel (D2.3, D2.4). */
+function attemptsPanelOf(record: RunRecordView): { ran: number; asked: number; lines: ReturnType<typeof attemptLines> } {
+  const attempts = attemptsOf(record)!;
+  const asked = numberArgument(record, "attempts") ?? attempts.list.length;
+  return { ran: attempts.list.length, asked, lines: attemptLines(record, attempts) };
+}
+
+/** What a check checked (06): each question with the judge's answer and how sure, and its places. */
+function CheckedList({ record }: { record: RunRecordView }) {
+  const checked = checkedOfRecord(record);
+  if (checked.length === 0) return null;
+  return (
+    <div class="result-checked">
+      <Findings findings={checked} title={COPY.result.checking.title(checked.length)} />
+    </div>
+  );
+}
+
+/** The measure chart's legend, which is its filter, and its worst spots (07b). */
+function SeriesLegend({ client, record }: { client: Client; record: RunRecordView }) {
+  const { series } = useSeries(client, outputsOf(record, "series").map((one) => one.id));
+  const on = useShared<boolean[]>(record.run, "series", []);
+  if (series.length === 0) return null;
+  const shown = series.map((_, index) => on[index] !== false);
+  const spots = worstSpots(series.filter((_, index) => shown[index]));
+  const rows: LegendSeries[] = series.map((one, index) => {
+    const spot = spots.find((s) => s.series === one.name);
+    return { name: measureName(one.name), term: termOf(one.name), typical: one.kind === "usual" ? figure(one.scale) : "0", worst: one.worst ? figure(one.worst.value) : "—", on: shown[index]!, ...(spot ? { spot: spot.number } : {}) };
+  });
+  // A series not measured against its usual says so under the legend (the 95th percentile is 0).
+  const notes = series.filter((one) => one.kind !== "usual").map((one) => `${measureName(one.name)}: ${scaleWords(one)}`);
+  return (
+    <div class="result-legend">
+      <Legend series={rows} onToggle={(name) => share(record.run, "series", series.map((one, index) => (measureName(one.name) === name ? !shown[index] : shown[index])))} />
+      {notes.map((note) => (
+        <p class="result-legend__note" key={note}>
+          {note}
+        </p>
+      ))}
+      {spots.length > 0 ? (
+        <ol class="result-spots" aria-label={COPY.result.measuring.spots}>
+          {spots.map((spot) => (
+            <li class="result-spots__one" key={spot.number}>
+              <SpotNumber number={spot.number} />
+              <span class="result-spots__said">{COPY.result.measuring.spot(measureName(spot.series), figure(spot.times), figure(spot.value))}</span>
+              <span class="result-spots__row">{COPY.chart.row(spot.row)}</span>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+    </div>
   );
 }

@@ -7,8 +7,8 @@ import { call } from "./models";
 import { picture } from "./png";
 
 /** A picture of this seed and size, stored as the page's upload stores one: its identity. */
-export async function stored(request: APIRequestContext, host: Host, name: string, seed: number, size: [number, number] = [64, 64]): Promise<string> {
-  const sent = await request.post(`${host.address}api/pictures?name=${encodeURIComponent(name)}&projection=flat`, {
+export async function stored(request: APIRequestContext, host: Host, name: string, seed: number, size: [number, number] = [64, 64], projection: "flat" | "equirectangular" = "flat"): Promise<string> {
+  const sent = await request.post(`${host.address}api/pictures?name=${encodeURIComponent(name)}&projection=${projection}`, {
     headers: { Authorization: `Bearer ${host.token}`, Origin: host.origin, "Content-Type": "image/png" },
     data: picture(seed, size[0], size[1]),
   });

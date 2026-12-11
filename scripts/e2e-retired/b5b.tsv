@@ -1,0 +1,16 @@
+# What task B5b of plan mU retires: each old browser case whose every assertion is in a
+# green case of the new tree. Fields, apart by tabs: the old file, the old title, the
+# replacement's file and its title. scripts/e2e.sh leaves these cases out of the old tree's
+# run; scripts/tests/test-e2e.sh holds every line to owners.tsv.
+# Where the new design differs, and the old assertion has no counterpart: the command is
+# read from Use it › In your app's tab Command line (frame 05b), not from Copy command in
+# the result's More menu; a check that passed is HELD and one unsure NOT SURE (the glossary's
+# badge words), where the old tag said PASS and UNSURE; the form is the run's call sequence,
+# so the check's command is its own line after the removal's, the run its job was taken
+# from; and a picture the person gave is a variable the form sets to the identity the run
+# was given (IMAGE=sha256:…, "a file you give"), so of the check's two --image flags one
+# names the identity and one the variable, where the old command wrote both identities:
+# the case reads the variable's identity from the form and holds both to be identities, and
+# apart. The form names the store and the config by variables ($WHIZBANG_STORE), never by
+# their paths (D-05), where the old command wrote the paths.
+ui/e2e/command.spec.ts	the command of a check sent from a removal carries its whole job	ui-next/e2e/command.spec.ts	a check sent from a removal carries its whole job

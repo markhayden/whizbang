@@ -24,7 +24,7 @@ export type UseCase = (typeof USE_CASES)[number];
 export const GENERAL = "general";
 
 /** The roles each use case takes beside its candidate (the rules' `requires_roles`). */
-const ROLES: Record<UseCase, { source: boolean; references: boolean; briefed: boolean }> = {
+export const ROLES: Record<UseCase, { source: boolean; references: boolean; briefed: boolean }> = {
   "source-fidelity": { source: true, references: false, briefed: false },
   "reference-consistency": { source: false, references: true, briefed: false },
   "reality-checks": { source: false, references: false, briefed: false },

@@ -3,7 +3,8 @@
 #
 #   scripts/timing.sh [--limit SECONDS] [--junit FILE] [--part fast|sweeps]
 #
-# Fails when a test fails, and when test time exceeds the limit. The limit is --limit, else
+# Fails when a test fails, and warns when test time exceeds the limit (a failure again from
+# milestone U's switch-over, task S; the owner's decision of 2026-12-10). The limit is --limit, else
 # WHIZBANG_TIMING_LIMIT, else 300 seconds everywhere: on GitHub's hosted runners, on a
 # self-hosted runner, and on any machine outside CI, the owner's Mac among them (SPEC.md
 # section 13). The owner set 300 seconds on the hosted macOS runner on 2026-11-17, whose
@@ -211,9 +212,11 @@ if [ "$test_status" -ne 0 ]; then
   exit "$test_status"
 fi
 if awk -v t="$total" -v l="$limit" 'BEGIN { exit !(t + 0 > l + 0) }'; then
-  echo "timing: test time ${total}s exceeds the limit of ${limit}s" >&2
+  # A warning, not a failure, until milestone U's switch-over (the owner's decision of
+  # 2026-12-10; task S turns it back into a failure: docs/carry-over.md).
+  echo "timing: warning: test time ${total}s exceeds the limit of ${limit}s" >&2
   echo "timing: review coverage first, then speed a test up or move it to another tier (SPEC.md section 13)" >&2
-  exit 1
+  [ "${GITHUB_ACTIONS:-}" != true ] || echo "::warning title=Test time past its limit::${what}: test time ${total}s of ${limit}s"
 fi
 }
 main "$@"; exit

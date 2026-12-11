@@ -29,9 +29,17 @@
 # limit is the Chrome tier's own, apart from the fast tier's 300 (SPEC.md section 13); it is
 # not raised without the owner, who raised it from 180 to 240 on 2026-11-22.
 #
-# WHIZBANG_E2E_SHARD=<k>/<n> runs only the k-th of n shards of each tree's cases
-# (Playwright's --shard, on each tree on its own, so each shard holds a share of both), as
-# CI's jobs `e2e (<runner>, shard <k>)` do; a shard's own test time, both trees summed, is
+# WHIZBANG_E2E_SHARD=<k>/<n> runs only the k-th of n shards of each tree's cases, as CI's
+# jobs `e2e (<runner>, shard <k>)` do. The cases are dealt round robin, not cut in blocks
+# (Playwright's own --shard gives each shard a run of cases in a row, which put every
+# screenshot case, the slowest, in the last shard): each tree's cases are listed
+# (`playwright test --list`), sorted by file and line, and the i-th, from 0, goes to shard
+# (i mod n) + 1; the shard's cases are then run by their file and line. So every case runs
+# in exactly one shard, a file's cases are spread over the shards, and a new case moves
+# the cases after it by one place, each shard taking every n-th of them, so the shards stay
+# within a case's seconds of each other as cases are added. `scripts/e2e.sh --shard-of
+# FILE` prints the locations a shard takes from a saved list (scripts/tests/test-e2e.sh).
+# A shard's own test time, both trees summed, is
 # then held to 120 seconds, the limit of one shard: half of the owner's 240 for the whole
 # tier, so two shards together stay within it. Unset, as `just e2e` runs locally, every
 # case runs and all of them are held to the 240.
@@ -55,7 +63,7 @@ die() {
   exit 1
 }
 usage() {
-  echo "usage: scripts/e2e.sh [--old-all] [--limit SECONDS] | --report FILE [--report FILE] [--limit SECONDS]" >&2
+  echo "usage: scripts/e2e.sh [--old-all] [--limit SECONDS] | --report FILE [--report FILE] [--limit SECONDS] | --shard-of FILE" >&2
   exit 2
 }
 limit=240
@@ -78,10 +86,26 @@ if [ -n "${WHIZBANG_E2E_LIMIT:-}" ]; then
   limit=$WHIZBANG_E2E_LIMIT
   why="from WHIZBANG_E2E_LIMIT${shard:+, shard $shard}"
 fi
+# located <list>: from a tree's cases as `playwright test --list --reporter=json` lists
+# them, the locations of those of shard $shard, one a line, as Playwright takes them on its
+# command line: the spec file's whole path as an anchored pattern, a colon and the case's
+# line. Every case of every group, sorted by file and line; the i-th, from 0, to shard
+# (i mod n) + 1. A shard runs a file's cases in their order, as the whole tier does; no
+# case reads what another case of its file left (each shard's run shows it).
+located() {
+  jq -r --argjson k "${shard%/*}" --argjson n "${shard#*/}" '
+    .config.rootDir as $root
+    | [.. | objects | select(has("specs")) | .specs[] | select((.tests | length) > 0) | {file, line}]
+    | unique_by([.file, .line]) | sort_by([.file, .line])
+    | to_entries[] | select(.key % $n == $k - 1) | .value
+    | "^" + (($root + "/" + .file) | gsub("(?<c>[.*+?^$(){}|\\[\\]\\\\])"; "\\\(.c)")) + "$:" + (.line | tostring)' "$1"
+}
 reports=()
 old_all=0
+shard_of=
 while [ $# -gt 0 ]; do
   case "$1" in
+    --shard-of) [ $# -ge 2 ] || die "--shard-of needs a file"; shard_of=$2; shift 2 ;;
     --limit) [ $# -ge 2 ] || die "--limit needs a number of seconds"; limit=$2; why="from --limit"; shift 2 ;;
     --report) [ $# -ge 2 ] || die "--report needs a file"; reports+=("$2"); shift 2 ;;
     --old-all) old_all=1; shift ;;
@@ -91,6 +115,11 @@ done
 [ "$old_all" = 0 ] || [ ${#reports[@]} -eq 0 ] || usage
 echo "$limit" | grep -E '^[0-9]+(\.[0-9]+)?$' >/dev/null || die "the limit must be a number of seconds: $limit"
 command -v jq >/dev/null || die "jq is not installed"
+if [ -n "$shard_of" ]; then
+  [ -n "$shard" ] || die "--shard-of needs WHIZBANG_E2E_SHARD"
+  located "$shard_of" || die "the list at $shard_of cannot be read"
+  exit 0
+fi
 
 status=0
 if [ ${#reports[@]} -eq 0 ]; then
@@ -111,8 +140,20 @@ if [ ${#reports[@]} -eq 0 ]; then
   cargo build --quiet -p whizbang --example play_fixture --features page-dir || die "the fixture host did not build"
   fixture=$(cargo metadata --format-version 1 --no-deps | jq -r .target_directory)/debug/examples/play_fixture
   [ -x "$fixture" ] || die "no fixture host at $fixture"
-  sharded=()
-  [ -z "$shard" ] || sharded=("--shard=$shard")
+  # in_shard <tree> <arguments…>: the arguments Playwright runs this shard's cases of the
+  # tree with, one a line: every location the shard takes (located, above), or none when
+  # nothing is sharded. A shard that takes no case of a tree prints `none`.
+  in_shard() {
+    local tree=$1
+    shift
+    [ -n "$shard" ] || return 0
+    (cd "$tree" && WHIZBANG_PLAY_FIXTURE="$fixture" node_modules/.bin/playwright test --list --reporter=json "$@") >"target/e2e/$tree-list.json" ||
+      die "the cases of $tree/ could not be listed"
+    local taken
+    taken=$(located "target/e2e/$tree-list.json") || die "the list of $tree/'s cases cannot be read"
+    [ -n "$taken" ] || { echo none; return 0; }
+    printf '%s\n' "$taken"
+  }
 
   # The old tree, but its retired cases: each title, escaped, at the end of a full title.
   left_out=()
@@ -127,19 +168,34 @@ if [ ${#reports[@]} -eq 0 ]; then
       echo "e2e: the old tree's cases but the $(printf '%s\n' "$titles" | tr '|' '\n' | wc -l | tr -d ' ') that scripts/e2e-retired/ retires"
     fi
   fi
-  (cd ui && WHIZBANG_PLAY_FIXTURE="$fixture" "$OLDPWD/scripts/thread-guard.sh" node_modules/.bin/playwright test ${sharded[@]+"${sharded[@]}"} ${left_out[@]+"${left_out[@]}"}) || status=$?
-  # The old tree's configuration writes its report to target/e2e/report.json: kept as its tree's.
-  [ ! -e target/e2e/report.json ] || mv target/e2e/report.json target/e2e/ui/report.json
-  reports=(target/e2e/ui/report.json)
+  in_shard ui ${left_out[@]+"${left_out[@]}"} >target/e2e/ui-shard.txt || exit 1
+  sharded=()
+  while IFS= read -r one; do sharded+=("$one"); done <target/e2e/ui-shard.txt
+  if [ "${sharded[*]-}" = none ]; then
+    echo "e2e: shard $shard takes no case of the old tree"
+  else
+    (cd ui && WHIZBANG_PLAY_FIXTURE="$fixture" "$OLDPWD/scripts/thread-guard.sh" node_modules/.bin/playwright test ${sharded[@]+"${sharded[@]}"} ${left_out[@]+"${left_out[@]}"}) || status=$?
+    # The old tree's configuration writes its report to target/e2e/report.json: kept as its tree's.
+    [ ! -e target/e2e/report.json ] || mv target/e2e/report.json target/e2e/ui/report.json
+    reports=(target/e2e/ui/report.json)
+  fi
 
   if [ "$old_all" = 0 ] && [ "$trees" = both ]; then
     scripts/ui.sh build next
     scripts/ui.sh build next --gallery
-    (cd ui-next && WHIZBANG_PLAY_FIXTURE="$fixture" "$OLDPWD/scripts/thread-guard.sh" node_modules/.bin/playwright test ${sharded[@]+"${sharded[@]}"}) || status=$?
-    reports+=(target/e2e/ui-next/report.json)
+    in_shard ui-next >target/e2e/ui-next-shard.txt || exit 1
+    sharded=()
+    while IFS= read -r one; do sharded+=("$one"); done <target/e2e/ui-next-shard.txt
+    if [ "${sharded[*]-}" = none ]; then
+      echo "e2e: shard $shard takes no case of the new tree"
+    else
+      (cd ui-next && WHIZBANG_PLAY_FIXTURE="$fixture" "$OLDPWD/scripts/thread-guard.sh" node_modules/.bin/playwright test ${sharded[@]+"${sharded[@]}"}) || status=$?
+      reports+=(target/e2e/ui-next/report.json)
+    fi
   fi
 fi
 
+[ ${#reports[@]} -gt 0 ] || die "no tree ran a case"
 total=0
 cases=0
 passed=0
@@ -170,8 +226,10 @@ if [ "$status" -ne 0 ] || [ "$passed" -ne "$cases" ]; then
   exit 1
 fi
 if awk -v t="$total" -v l="$limit" 'BEGIN { exit !(t + 0 > l + 0) }'; then
-  echo "e2e: test time ${total}s exceeds the limit of ${limit}s; merge or move cases before anything is raised (plan m5, Risks)" >&2
-  exit 1
+  # A warning, not a failure, until milestone U's switch-over (the owner's decision of
+  # 2026-12-10; task S turns it back into a failure: docs/carry-over.md).
+  echo "e2e: warning: test time ${total}s exceeds the limit of ${limit}s; merge or move cases before anything is raised (plan m5, Risks)" >&2
+  [ "${GITHUB_ACTIONS:-}" != true ] || echo "::warning title=Chrome tier past its limit::test time ${total}s of ${limit}s"
 fi
 }
 main "$@"; exit
