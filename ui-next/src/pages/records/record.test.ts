@@ -10,10 +10,13 @@ const RECORDS = resolve(__dirname, "../../../../docs/reference/tools");
 const read = (name: string) => readRecord(name, readFileSync(resolve(RECORDS, `${name}.md`), "utf8"));
 
 /** What a person's page never shows: the developer file's commands, sources and paths. */
+/** The script tests copy the two trees alone, without docs/, and say so: there the records aren't read. */
+const ALONE = process.env.WHIZBANG_UI_TREES_ALONE === "1";
+
 const DEVELOPER = /SPEC\.md|crates\/|whizbang_squint|::|--store|ADR \d|`/;
 
 describe("a tool's page", () => {
-  it("reads change_map as the frame does: use it and don't, two examples with their pictures, one a blind spot, what it takes, how well it works, how fast, its limits", () => {
+  it.skipIf(ALONE)("reads change_map as the frame does: use it and don't, two examples with their pictures, one a blind spot, what it takes, how well it works, how fast, its limits", () => {
     const record = read("change_map");
     expect(record.use).toMatch(/^After align, over the source/);
     expect(record.dont).toMatch(/^Between images that are not in one grid/);
@@ -42,7 +45,7 @@ describe("a tool's page", () => {
     expect(record.limits).toHaveLength(4);
   });
 
-  it("shows none of the developer's material", () => {
+  it.skipIf(ALONE)("shows none of the developer's material", () => {
     for (const name of ["change_map", "remove_prompt", "grow", "measure"]) {
       const record = read(name);
       const shown = [record.use, record.dont, ...record.examples.map((one) => one.look), ...record.limits, ...record.takes.map((one) => one.said)];
@@ -53,7 +56,7 @@ describe("a tool's page", () => {
     expect(DEVELOPER.test("crates/whizbang-squint")).toBe(true);
   });
 
-  it("reads a task's record too, remove_prompt, with its examples' pictures and limits", () => {
+  it.skipIf(ALONE)("reads a task's record too, remove_prompt, with its examples' pictures and limits", () => {
     const record = read("remove_prompt");
     expect(record.use).toMatch(/^To remove a thing you can name in words/);
     expect(record.dont).toMatch(/^When you know where the thing is/);
