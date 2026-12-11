@@ -441,6 +441,27 @@ export const COPY = {
     language: "Language",
     guide: "Engine API guide",
     copy: "Copy code",
+    // In your app (frame 05b; plan mU, task B5b): the five forms of a run's calls.
+    forms: { cli: "Command line", python: "Python", typescript: "TypeScript", curl: "curl", mcp: "MCP" },
+    reach: { cli: "Your shell", python: "HTTP server", typescript: "HTTP server", curl: "HTTP server", mcp: "MCP over stdio" },
+    needs: {
+      cli: "Needs WHIZBANG_STORE set to your store, with the playground quit first: a store has one writer",
+      python: "Needs whizbang serve --http, with WHIZBANG_URL and WHIZBANG_TOKEN set",
+      typescript: "Needs whizbang serve --http, with WHIZBANG_URL and WHIZBANG_TOKEN set",
+      curl: "Needs whizbang serve --http, with WHIZBANG_URL and WHIZBANG_TOKEN set, and jq",
+      mcp: "Each line is one message to whizbang serve over stdio, on the same store",
+    },
+    calls: (count: number) => (count === 1 ? "1 call" : `${count} calls`),
+    given: (names: string) => `${names}: a file you give`,
+    several: (name: string) => `${name}: this input could come from more than one run`,
+    notSaid: "No command line says these calls",
+    cutShort: "cut short: the runs before the first call are not said",
+    loading: "Writing the calls…",
+    copied: "Copied",
+    notCopied: "Select the code and copy it: the page could not reach the clipboard",
+    shapeTitle: "Each call answers result/1",
+    shape:
+      "{ format, run, action, outcome, error,\n  outputs: [{ port, type, id, fetch }],\n  measurements: [{ name, value, unit }],\n  verdict: { decision, reasons, findings } | null,\n  painted_share, cost: { total, unresolved, lines }, evidence }",
   },
 
   // The words of Home, a kit's page and search (plan mU, task B6), as frames D3.1, D3.2,
