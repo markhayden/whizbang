@@ -240,3 +240,158 @@ fn a_chain_is_checked_from_its_records_without_being_written() {
     assert!(refused.text().contains("given twice"), "{}", refused.text());
     assert!(held(&kitted).is_empty());
 }
+
+#[test]
+fn a_link_whose_counts_differ_stops_the_chain_naming_both_counts() {
+    let outputs =
+        |count: usize| -> Vec<String> { (0..count).map(|at| format!("sha256:{at}")).collect() };
+    // Two recorded and three made; two recorded and one made; one recorded and two made:
+    // the place among another number of outputs may not be the same output, so the chain
+    // stops, and says both counts.
+    for (recorded, made) in [(2, 3), (2, 1), (1, 2)] {
+        for place in 0..recorded as u32 {
+            let why = whizbang::play_bundles::bind(place, recorded, &outputs(made)).unwrap_err();
+            assert!(
+                why.contains(&format!("made {made} output"))
+                    && why.contains(&format!("the recorded run made {recorded}")),
+                "{recorded} recorded, {made} made: {why}"
+            );
+        }
+    }
+    // None made, where one was recorded: said as none.
+    let none = whizbang::play_bundles::bind(0, 1, &[]).unwrap_err();
+    assert!(
+        none.contains("made no output there, where the recorded run made 1"),
+        "{none}"
+    );
+    // As many as were recorded: each place binds its own.
+    assert_eq!(
+        whizbang::play_bundles::bind(1, 2, &outputs(2)).unwrap(),
+        "sha256:1"
+    );
+    assert_eq!(
+        whizbang::play_bundles::bind(0, 1, &outputs(1)).unwrap(),
+        "sha256:0"
+    );
+}
+
+/// Every file under a folder, by its path, with the folder's own store left out.
+fn files_beside(dir: &std::path::Path, store: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut found = Vec::new();
+    let mut walking = vec![dir.to_path_buf()];
+    while let Some(at) = walking.pop() {
+        for entry in std::fs::read_dir(&at).unwrap() {
+            let path = entry.unwrap().path();
+            if path.starts_with(store) {
+                continue;
+            }
+            if path.is_dir() {
+                walking.push(path.clone());
+            }
+            found.push(path);
+        }
+    }
+    found.sort();
+    found
+}
+
+#[test]
+fn an_import_never_writes_outside_the_store_or_follows_a_path_out_of_it() {
+    let kitted = Kitted::new("bundles-out");
+    let chain = chain_in(&kitted, 84);
+    let bytes = bundled(&kitted, &[&chain.removal]);
+    let root = kitted.root();
+    let beside = root.parent().unwrap().to_path_buf();
+    let before = files_beside(&beside, &root);
+    let members = crate::bundle::Members::of(&bytes);
+    let any = members.members.keys().next().unwrap().clone();
+    // A member named out of the store, up, absolutely, or as a link to a file outside it.
+    let mut up = members.clone();
+    up.members
+        .insert("../../escaped".to_owned(), b"out".to_vec());
+    let mut absolute = members.clone();
+    absolute.members.insert(
+        format!("{}/escaped", beside.display()),
+        members.members[&any].clone(),
+    );
+    let mut linked = members.bytes();
+    linked.truncate(linked.len() - 1024);
+    let mut header = whizbang_core::bundle::tar::header("files/link", 0, 0).unwrap();
+    header[156] = b'2';
+    header[157..157 + 11].copy_from_slice(b"/etc/passwd");
+    header[148..156].copy_from_slice(b"        ");
+    let sum: u32 = header.iter().map(|b| u32::from(*b)).sum();
+    header[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+    linked.extend_from_slice(&header);
+    linked.extend(std::iter::repeat_n(0u8, 1024));
+    let generation = kitted.generation().number();
+    for broken in [up.bytes(), absolute.bytes(), linked] {
+        let refused = kitted.send_bytes("/api/bundles", "application/x-tar", &broken);
+        assert_eq!(refused.status, 422, "{}", refused.text());
+        assert!(
+            refused
+                .text()
+                .contains("nothing was imported and nothing ran"),
+            "{}",
+            refused.text()
+        );
+        assert_eq!(kitted.generation().number(), generation);
+        assert!(held(&kitted).is_empty());
+    }
+    // Nothing was written beside the store, and nothing named by the bundle anywhere.
+    assert_eq!(files_beside(&beside, &root), before);
+    assert!(!beside.join("escaped").exists());
+    assert!(!root.join("escaped").exists());
+}
+
+#[test]
+fn an_import_and_a_steps_draft_run_nothing_and_send_nothing() {
+    let first = Kitted::new("bundles-quiet-made");
+    let chain = chain_in(&first, 85);
+    let bytes = bundled(&first, &[&chain.removal, &chain.check]);
+    drop(first);
+    let kitted = Kitted::new("bundles-quiet");
+    let runs = || kitted.generation().runs().len();
+    let (ran_before, sent_before) = (runs(), kitted.kit().requests());
+    let spend_before = kitted.api("GET", "/api/spend", None).json();
+    let digest = imported(&kitted, &bytes);
+    // Opening each step gives a draft; nothing runs, nothing is sent to a backend, and
+    // nothing is spent, until a person presses Run.
+    let draft = opened(&kitted, &digest, 0, &[]);
+    assert!(draft["values"].is_object(), "{draft}");
+    let open = kitted.api("GET", "/api/runs?open=1", None).json();
+    assert_eq!(open["runs"], json!([]), "{open}");
+    assert_eq!(runs(), ran_before);
+    assert_eq!(kitted.kit().requests(), sent_before);
+    assert_eq!(kitted.api("GET", "/api/spend", None).json(), spend_before);
+}
+
+#[test]
+fn a_bundle_the_playground_writes_holds_no_token_key_or_path() {
+    let kitted = Kitted::new("bundles-secret");
+    let chain = chain_in(&kitted, 86);
+    let one = kitted.api("GET", &format!("/api/runs/{}/bundle", chain.removal), None);
+    assert_eq!(one.status, 200, "{}", one.text());
+    let both = bundled(&kitted, &[&chain.removal, &chain.check]);
+    let root = kitted.root().display().to_string();
+    let scratch = kitted.root().parent().unwrap().display().to_string();
+    let token = kitted.token();
+    // The config names a judge's key by its variable; neither it nor the config's file
+    // travels.
+    for bytes in [&one.body, &both] {
+        for absent in [
+            token.as_str(),
+            "PLAYKIT_TEST_KEY",
+            "key_env",
+            "whizbang.toml",
+            root.as_str(),
+            scratch.as_str(),
+            "Bearer",
+        ] {
+            let found = bytes
+                .windows(absent.len())
+                .any(|window| window == absent.as_bytes());
+            assert!(!found, "the bundle holds {absent}");
+        }
+    }
+}

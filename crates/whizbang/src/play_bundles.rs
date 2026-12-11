@@ -11,7 +11,8 @@
 //! the store's ordinary names as an import, so the draft prepares and runs as any; each
 //! input linked to an earlier step's output is bound to the output of the new run of that
 //! step at the link's port and place, and the identity it has now is shown beside the one
-//! recorded. A link that finds no output, or two that could be it, stops the chain there.
+//! recorded. A link whose new run made another number of outputs at its port than the
+//! recorded run did (none among them) stops the chain there, naming both counts.
 //! Nothing is started here: a step runs when the person presses Run.
 //!
 //! Everything said that came from a store or a bundle is escaped here.
@@ -156,15 +157,22 @@ fn decided(
 }
 
 /// The output of a new run a link binds to: the one at the link's place among the run's
-/// outputs at its port. None found, or two that could be it (the step made one output at
-/// that port when it was recorded, and its new run made more), stops the chain there,
-/// with why.
+/// outputs at its port. The new run must have made as many outputs there as the recorded
+/// run did: none, or another number of them (two recorded and three made, two recorded and
+/// one made, one recorded and two made), stops the chain there, naming both counts, since a
+/// place among outputs of another number may not be the same output (plan mU, task B9a).
 pub fn bind(place: u32, recorded: usize, outputs: &[String]) -> Result<String, String> {
-    if recorded == 1 && outputs.len() > 1 {
+    let made = outputs.len();
+    if made == 0 {
         return Err(format!(
-            "made {} outputs there where the recorded run made one, so the chain cannot \
-             tell which to take",
-            outputs.len()
+            "made no output there, where the recorded run made {recorded}"
+        ));
+    }
+    if made != recorded {
+        return Err(format!(
+            "made {made} {} there, where the recorded run made {recorded}, so the chain \
+             cannot tell which to take",
+            if made == 1 { "output" } else { "outputs" }
         ));
     }
     outputs
