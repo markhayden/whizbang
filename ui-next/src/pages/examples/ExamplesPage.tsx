@@ -100,10 +100,13 @@ export function ExamplesPage({ client, hello, go = go_ }: ExamplesProps) {
 /** One example's card: Open, its in-place question, or that its task is gone. */
 function Card({ client, example, go, onGone }: { client: Client; example: Example; go: (hash: string) => void; onGone: () => void }) {
   const [asking, setAsking] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const picture = useStored(client, example.picture ?? null, 512);
   const formOf = () => hrefOf({ name: "kit", kit: example.kit || "tools", task: example.task });
   const open = (sure: boolean) => {
+    if (busy) return;
     const store = localStore();
     const how = openingOf(example, store);
     if (how === "gone") return;
@@ -112,6 +115,7 @@ function Card({ client, example, go, onGone }: { client: Client; example: Exampl
       return;
     }
     setProblem(null);
+    setBusy(true);
     openExample(client, example.id).then(
       (opened) => {
         const draft = draftOfExample(opened, Date.now());
@@ -119,6 +123,7 @@ function Card({ client, example, go, onGone }: { client: Client; example: Exampl
         go(hrefOf({ name: "kit", kit: draft.kit || "tools", task: draft.task }));
       },
       (error: unknown) => {
+        setBusy(false);
         setAsking(false);
         setProblem(error instanceof ApiError ? error.message : String(error));
       },
@@ -133,16 +138,36 @@ function Card({ client, example, go, onGone }: { client: Client; example: Exampl
             <span class="example__name">{example.name}</span>
             <span class="example__line">{COPY.examples.gone(example.task)}</span>
           </div>
-          <button
-            type="button"
-            class="example__open"
-            onClick={() =>
-              deleteExample(client, example.id).then(onGone, (error: unknown) => setProblem(error instanceof ApiError ? error.message : String(error)))
-            }
-          >
-            {COPY.examples.remove}
-          </button>
+          {deleting ? null : (
+            <button type="button" class="example__open" onClick={() => setDeleting(true)}>
+              {COPY.examples.remove}
+            </button>
+          )}
         </div>
+        {deleting ? (
+          <div class="example__ask" role="group" aria-label={example.name}>
+            <p class="example__question">{COPY.examples.removeAsk}</p>
+            <div class="example__buttons">
+              <button
+                type="button"
+                class="example__button example__button--main"
+                disabled={busy}
+                onClick={() => {
+                  setBusy(true);
+                  deleteExample(client, example.id).then(onGone, (error: unknown) => {
+                    setBusy(false);
+                    setProblem(error instanceof ApiError ? error.message : String(error));
+                  });
+                }}
+              >
+                {COPY.examples.remove}
+              </button>
+              <button type="button" class="example__button" onClick={() => setDeleting(false)}>
+                {COPY.examples.keep}
+              </button>
+            </div>
+          </div>
+        ) : null}
         {problem ? (
           <p class="examples-main__problem" role="alert">
             {problem}

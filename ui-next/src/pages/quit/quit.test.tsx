@@ -7,9 +7,9 @@ import { act } from "preact/test-utils";
 import { describe, expect, it, vi } from "vitest";
 import type { Client } from "../../api/client";
 import type { Hello, Polled } from "../../api/types";
-import { render } from "../../test/render";
+import { click, render } from "../../test/render";
 import { accountingOf, goingOf, readGoing, type Accounting } from "./quit";
-import { QuitDialog, Stopped } from "./QuitDialog";
+import { QuitDialog, Stopped, useQuit } from "./QuitDialog";
 
 const IMAGE = `sha256:${"ab".repeat(32)}`;
 const HELLO: Hello = { version: "0.1.0", kits: [{ id: "squint", name: "Squint", tasks: [{ name: "check", title: "Check an edit", kind: "loop" }] }] };
@@ -113,5 +113,93 @@ describe("Quit", () => {
     expect(view.text()).toContain("charged at its most; what was billed isn't known");
     expect(view.text()).toContain("whizbang play");
     view.unmount();
+  });
+
+  it("is not pressed before what it would cancel has been read, and a second press sends nothing more", async () => {
+    let listed: (runs: unknown[]) => void = () => undefined;
+    let answer: (value: { stopping: boolean }) => void = () => undefined;
+    const client = {
+      openRuns: () => new Promise((done) => (listed = done)),
+      request: () => Promise.resolve(POLLED),
+      quit: vi.fn(() => new Promise((done) => (answer = done))),
+      hello: vi.fn(() => Promise.resolve(HELLO)),
+      blobUrl: vi.fn(() => Promise.resolve("blob:x")),
+    } as unknown as Client & { quit: ReturnType<typeof vi.fn> };
+    function Harness() {
+      const quit = useQuit(client, HELLO);
+      return (
+        <div>
+          <button type="button" class="ask" onClick={quit.ask}>
+            ask
+          </button>
+          {quit.dialog}
+          {quit.stopped}
+        </div>
+      );
+    }
+    const view = render(<Harness />);
+    click(view.get(".ask"));
+    // Not read yet: Quit is off, and a press does nothing.
+    const button = () => view.get<HTMLButtonElement>(".quit-dialog__quit");
+    expect(view.text()).toContain("Reading what is running…");
+    expect(button().disabled).toBe(true);
+    click(button());
+    expect(client.quit).not.toHaveBeenCalled();
+    // Read: one run going. Two presses send one quit.
+    await act(async () => {
+      listed([{ run: "r1", action: "check", started_ms: 0, state: "running" }]);
+      await new Promise((done) => setTimeout(done, 0));
+    });
+    expect(button().disabled).toBe(false);
+    act(() => {
+      button().click();
+      button().click();
+    });
+    expect(client.quit).toHaveBeenCalledTimes(1);
+    expect(button().disabled).toBe(true);
+    expect(button().textContent).toBe("Quitting…");
+    await act(async () => {
+      answer({ stopping: true });
+      await new Promise((done) => setTimeout(done, 0));
+    });
+    expect(view.text()).toContain("Stopped. You can close this tab.");
+    view.unmount();
+  });
+
+  it("takes a host that never answers Quit, nor hello, as gone", async () => {
+    vi.useFakeTimers();
+    try {
+      const client = {
+        openRuns: () => Promise.resolve([]),
+        request: () => Promise.resolve(POLLED),
+        quit: vi.fn(() => new Promise(() => undefined)),
+        hello: vi.fn(() => new Promise(() => undefined)),
+      } as unknown as Client;
+      function Harness() {
+        const quit = useQuit(client, HELLO, 1_000);
+        return (
+          <div>
+            <button type="button" class="ask" onClick={quit.ask}>
+              ask
+            </button>
+            {quit.dialog}
+            {quit.stopped}
+          </div>
+        );
+      }
+      const view = render(<Harness />);
+      click(view.get(".ask"));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      click(view.get(".quit-dialog__quit"));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2_100);
+      });
+      expect(view.text()).toContain("Stopped. You can close this tab.");
+      view.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

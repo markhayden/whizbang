@@ -31,6 +31,8 @@ export interface Accounting {
   charged: number;
   answered: number;
   held: number;
+  /** What is going could not be read: the dialog says so rather than "nothing is running". */
+  unread?: boolean;
 }
 
 /** A run going, from its listing and its poll. */

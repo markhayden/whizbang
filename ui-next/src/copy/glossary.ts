@@ -353,6 +353,7 @@ export const COPY = {
     stops: "This stops the playground on this Mac and frees the store.",
     going: (count: number) => (count === 0 ? "Nothing is running." : count === 1 ? "One run is still going; quitting cancels it." : `${count} runs are still going; quitting cancels them.`),
     reading: "Reading what is running…",
+    unread: "What is running couldn't be read; quitting cancels any run still going.",
     runs: (count: number) => (count === 1 ? "The run" : `The ${count} runs`),
     calls: (count: number) => `${count} ${count === 1 ? "call" : "calls"} answered`,
     soFar: (time: string) => `${time} so far`,
@@ -431,6 +432,8 @@ export const COPY = {
     noneMatch: "No example matches.",
     gone: (task: string) => `This build has no task ${task}; the example can't be opened.`,
     remove: "Delete",
+    removeAsk: "Delete this example?",
+    keep: "Keep it",
     menu: "Saved examples",
     from: (name: string) => `From the example “${name}”. Nothing has run.`,
     fellBack: {

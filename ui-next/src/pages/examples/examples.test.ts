@@ -79,6 +79,11 @@ describe("a saved example", () => {
     expect(view.all("button").some((button) => button.textContent === "Open ›")).toBe(false);
     expect(fake.request.mock.calls.some(([method]) => method === "POST")).toBe(false);
     expect(go).not.toHaveBeenCalled();
+    // Delete asks first, on the card; Keep it deletes nothing.
+    click(view.all("button").find((button) => button.textContent === "Delete")!);
+    expect(view.text()).toContain("Delete this example?");
+    click(view.all("button").find((button) => button.textContent === "Keep it")!);
+    expect(fake.request.mock.calls.some(([method]) => method === "DELETE")).toBe(false);
     view.unmount();
   });
 
@@ -96,8 +101,12 @@ describe("a saved example", () => {
     click(view.all(".example__button").find((button) => button.textContent === "Open my draft")!);
     expect(go).toHaveBeenLastCalledWith("#/k/rascal/remove_prompt");
     expect(draftOf(localStore(), "remove_prompt")?.values.prompt).toBe("mine");
-    click(view.all(".example__button").find((button) => button.textContent === "Replace draft")!);
+    // Replace draft pressed twice opens it once.
+    const replace = view.all(".example__button").find((button) => button.textContent === "Replace draft")!;
+    click(replace);
+    click(replace);
     await settle();
+    expect(fake.request.mock.calls.filter(([method]) => method === "POST")).toHaveLength(1);
     expect(draftOf(localStore(), "remove_prompt")?.values.prompt).toBe("the garden hose");
     expect(go).toHaveBeenLastCalledWith("#/k/rascal/remove_prompt");
     view.unmount();

@@ -8,8 +8,8 @@
 // page says it stopped, what it cancelled, and the command that starts it again, and asks the
 // host nothing more. The host's own grace and books do the cancelling and the accounting; a
 // terminal's interrupt does the same without the page.
-import { useCallback, useRef, useState } from "preact/hooks";
-import { ApiError, type Client } from "../../api/client";
+import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { ApiError, sentenceFor, type Client } from "../../api/client";
 import type { Hello } from "../../api/types";
 import { Badge } from "../../components/Badge";
 import { useModal } from "../../components/modal";
@@ -53,7 +53,9 @@ function GoingRow({ client, one, now }: { client: Client; one: Going; now: numbe
 export function QuitDialog({ client, accounting, quitting = false, problem, now = Date.now(), onQuit, onCancel }: QuitDialogProps) {
   const root = useRef<HTMLElement>(null);
   useModal(root, quitting ? undefined : onCancel, true, ".quit-dialog__safe");
-  const count = accounting?.going.length ?? null;
+  const count = accounting && !accounting.unread ? accounting.going.length : null;
+  // Quit is pressed once, and only once what it would cancel has been read and shown.
+  const ready = accounting !== null && !quitting;
   return (
     <div class="quit-dialog__scrim" onClick={quitting ? undefined : onCancel}>
       <section
@@ -71,7 +73,7 @@ export function QuitDialog({ client, accounting, quitting = false, problem, now 
             {COPY.quit.ask}
           </h2>
           <p id="quit-dialog-said" class="quit-dialog__said">
-            {`${COPY.quit.stops} ${count === null ? COPY.quit.reading : COPY.quit.going(count)}`}
+            {`${COPY.quit.stops} ${accounting === null ? COPY.quit.reading : accounting.unread ? COPY.quit.unread : COPY.quit.going(count ?? 0)}`}
           </p>
         </div>
         {accounting && accounting.going.length > 0 ? (
@@ -95,7 +97,7 @@ export function QuitDialog({ client, accounting, quitting = false, problem, now 
           <button type="button" class="button button--second quit-dialog__safe" onClick={onCancel} disabled={quitting}>
             {count ? COPY.quit.wait : COPY.quit.keep}
           </button>
-          <button type="button" class="button quit-dialog__quit" onClick={onQuit} aria-disabled={quitting ? "true" : undefined}>
+          <button type="button" class="button quit-dialog__quit" disabled={!ready} onClick={() => ready && onQuit()}>
             {quitting ? COPY.quit.quitting : count ? COPY.quit.cancelAndQuit(count) : COPY.quit.quitNow}
           </button>
         </div>
@@ -151,28 +153,59 @@ export function Stopped({ accounting }: { accounting: Accounting | null }) {
   );
 }
 
+/** How long the page waits for the host to answer Quit, then for hello, before it asks no more. */
+export const QUIT_WAIT_MS = 10_000;
+
+/** A call that has not answered within `ms` is taken as not answered: the host is not there. */
+export function within<T>(call: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((done, fail) => {
+    const timer = setTimeout(() => fail(new ApiError(0, sentenceFor(0))), ms);
+    call.then(
+      (value) => {
+        clearTimeout(timer);
+        done(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        fail(error);
+      },
+    );
+  });
+}
+
 type Stage = { stage: "asking" | "quitting" | "quit"; accounting: Accounting | null; problem?: string | null };
 
 /**
  * Quit's state for the app: `ask` opens the dialog and reads what is going; the dialog to lay
  * over the page; and, once the host has gone, the page that says so in place of everything.
  */
-export function useQuit(client: Client, hello: Hello | null): { ask: () => void; dialog: preact.ComponentChildren; stopped: preact.ComponentChildren } {
+export function useQuit(client: Client, hello: Hello | null, waitMs = QUIT_WAIT_MS): { ask: () => void; dialog: preact.ComponentChildren; stopped: preact.ComponentChildren } {
   const [quit, setQuit] = useState<Stage | null>(null);
+  // The stage as last set, read by a press before the page has drawn it: a second press does nothing.
+  const now = useRef<Stage | null>(null);
+  useEffect(() => {
+    now.current = quit;
+  }, [quit]);
   const ask = useCallback(() => {
     setQuit({ stage: "asking", accounting: null });
     readGoing(client, hello).then(
       (accounting) => setQuit((now) => (now?.stage === "asking" || now?.stage === "quitting" ? { ...now, accounting } : now)),
-      () => setQuit((now) => (now && now.accounting === null ? { ...now, accounting: { going: [], charged: 0, answered: 0, held: 0 } } : now)),
+      () => setQuit((now) => (now && now.accounting === null ? { ...now, accounting: { going: [], charged: 0, answered: 0, held: 0, unread: true } } : now)),
     );
   }, [client, hello]);
   const go = () => {
-    setQuit((now) => ({ stage: "quitting", accounting: now?.accounting ?? null }));
-    const quitted = () => setQuit((now) => ({ stage: "quit", accounting: now?.accounting ?? null }));
-    const failed = (error: unknown) => setQuit((now) => ({ stage: "asking", accounting: now?.accounting ?? null, problem: error instanceof ApiError ? error.message : String(error) }));
-    client.quit().then(quitted, (error: unknown) => {
+    const at = now.current;
+    if (!at || at.stage !== "asking" || at.accounting === null) return;
+    const quitting: Stage = { stage: "quitting", accounting: at.accounting };
+    now.current = quitting;
+    setQuit(quitting);
+    // Once it has quit, nothing said later puts the dialog back.
+    const quitted = () => setQuit((was) => (was?.stage === "quitting" ? { stage: "quit", accounting: was.accounting } : was));
+    const failed = (error: unknown) =>
+      setQuit((was) => (was?.stage === "quitting" ? { stage: "asking", accounting: was.accounting, problem: error instanceof ApiError ? error.message : String(error) } : was));
+    within(client.quit(), waitMs).then(quitted, (error: unknown) => {
       // It has quit when it no longer answers hello either, or answers that it is stopping.
-      client.hello().then(
+      within(client.hello(), waitMs).then(
         () => failed(error),
         (again: unknown) => (again instanceof ApiError && (again.status === 0 || again.status === 503) ? quitted() : failed(error)),
       );
