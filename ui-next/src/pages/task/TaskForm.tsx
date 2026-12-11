@@ -15,6 +15,7 @@ import { ApiError, artifactPath, IDENTITY, nameOf, overlayPath, type Client } fr
 import { dropMask, uploadAs, type Projection } from "../../api/data";
 import { afterChange, continuedOf } from "../../api/resume";
 import { draftOf, dropDraft, localStore, saveDraft, type Draft } from "../../api/drafts";
+import { chainOfDraft, keepStepRun } from "../bundles/bundling";
 import { fetchCard } from "../../api/library";
 import { callKey, createPreparer, type Preparer } from "../../api/preparer";
 import { backendsOf, type Hello, type Picture, type Prepared, type Task, type TaskField } from "../../api/types";
@@ -25,6 +26,8 @@ import { kitTone } from "../../components/kitTone";
 import { NotReady } from "../../components/NotReady";
 import { fits } from "../../components/RunDockCost";
 import { SentFrom } from "../../components/SentFrom";
+import { FromExample } from "../examples/FromExample";
+import { fromExampleOf } from "../examples/examples";
 import { COPY } from "../../copy/glossary";
 import { ago } from "../../format";
 import { actionOf } from "../../shell/keys";
@@ -164,9 +167,12 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
   const [corner, setCorner] = useState<"read" | "dragged" | "ask" | null>(null);
   const latest = useRef<Record<string, number>>({});
   const sent = sentOf(carried);
+  const fromExample = fromExampleOf(carried);
   const kept = keptOf(carried);
   const continued = continuedOf(carried);
   const jobOf = carried.jobOf ?? sent?.jobOf;
+  // A chain's step (task B9a): run as that step, and kept as the chain's run of it.
+  const chained = chainOfDraft(carried);
 
   const fields = shownFields(task, checking);
   const formTask: Task = { ...task, fields };
@@ -371,9 +377,10 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
     if (why !== null || over || starting || !forScreen?.handle) return;
     setStarting(true);
     setProblem(null);
-    client.start({ action: task.name, arguments: args, handle: forScreen.handle, ...(continued ? { continues: continued.continues } : {}) }).then(
+    client.start({ action: task.name, arguments: args, handle: forScreen.handle, ...(continued ? { continues: continued.continues } : {}), ...(chained ? { replay: { bundle: chained.digest, step: chained.step } } : {}) }).then(
       (started) => {
         dropDraft(store, task.name);
+        if (chained) keepStepRun(store, chained, started.run, now());
         go(hrefOf({ name: "run", id: started.run }));
       },
       (error: unknown) => {
@@ -657,6 +664,7 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
             onBack={() => go(hrefOf({ name: "run", id: sent.run }))}
           />
         ) : null}
+        {fromExample ? <FromExample example={fromExample} /> : null}
         <header class="task-form__intro">
           <div class={`task-form__kit tone-text--${tone}`}>
             {`${task.kit ?? COPY.form.kind.tool} · ${kindWord(task)}`.toUpperCase()}
@@ -706,6 +714,11 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
         ) : kept ? (
           <p class="task-form__kept" role="note">
             {COPY.inputs.kept(Object.keys(kept).join(", "))}
+          </p>
+        ) : null}
+        {chained ? (
+          <p class="task-form__kept task-form__chain" role="note">
+            {COPY.chainReplay.draft(chained.step + 1, chained.titles?.[0] ?? chained.digest.slice(7, 19))}
           </p>
         ) : null}
         {jobOf !== undefined && jobOf !== null ? (

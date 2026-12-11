@@ -11,6 +11,8 @@ import type { Hello } from "../api/types";
 import { kitTone } from "../components/kitTone";
 import type { Reach } from "../components/StatusBar";
 import { Search } from "../pages/search/Search";
+import { useQuit } from "../pages/quit/QuitDialog";
+import { COPY } from "../copy/glossary";
 import { linksOf, pageFor, type PageEntry } from "../pages/route-registry";
 import { actionOf, isEditing } from "./keys";
 import { meterOf, type Meter, type SpendAnswer } from "./money";
@@ -143,6 +145,7 @@ export function App({ client, pages, refused, asked, storage }: AppProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, [kits, storage]);
 
+  const quit = useQuit(client, hello);
   const route = useMemo(() => parseRoute(hash), [hash]);
   const page = pageFor(pages, route);
   const view = page && reach !== "asking" ? page.view({ route, client, hello }) : null;
@@ -157,6 +160,7 @@ export function App({ client, pages, refused, asked, storage }: AppProps) {
     onHome: () => go(hrefOf({ name: "home" })),
   };
   const backends = (hello?.backends ?? []).map((backend) => ({ name: backend.name, ready: Boolean(backend.ready) }));
+  if (quit.stopped) return quit.stopped;
   return (
     <Shell
       reach={reach}
@@ -166,12 +170,13 @@ export function App({ client, pages, refused, asked, storage }: AppProps) {
       view={view}
       links={current(linksOf(pages, "bar"))}
       menu={linksOf(pages, "menu")}
+      actions={reach === "ready" ? [{ label: COPY.quit.menu, onPick: quit.ask }] : []}
       meter={meter}
       panels={panels}
       onPanels={onPanels}
       onSearch={() => setSearching(true)}
       kitMenu={kitMenu}
-      overlay={searching && reach === "ready" ? <Search hello={hello} client={client} go={go} onClose={() => setSearching(false)} /> : null}
+      overlay={quit.dialog ?? (searching && reach === "ready" ? <Search hello={hello} client={client} go={go} onClose={() => setSearching(false)} /> : null)}
       status={route.name === "home" || route.name === "models" || route.name === "history" ? { store: hello?.store, version: hello?.version, backends } : undefined}
     />
   );

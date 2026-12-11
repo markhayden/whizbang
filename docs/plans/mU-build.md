@@ -1430,7 +1430,7 @@ guard.
    differ (two recorded and three made; two recorded and one made), and the step says why;
    plan m7's carry-over row closed with that line.
 
-- [ ] Done when: `play_bundles::a_link_whose_counts_differ_stops_the_chain_naming_both_counts`
+- [x] Done when: `play_bundles::a_link_whose_counts_differ_stops_the_chain_naming_both_counts`
   (two and three; two and one; one and two), `bundles.test.tsx` (size estimate then exact,
   chain links, step drafts), `replay.test.tsx` (outcome words, markup as text, live review,
   refused cost never starts), screenshots of Bundles, Replay and Chain replay (Ubuntu,
@@ -1454,7 +1454,7 @@ Files likely touched: `crates/whizbang/src/play_bundles.rs`, `crates/whizbang/te
 
 **Goal.** Frames D3.7, D3b.1, D3b.2, D3b.3, D3b.3b.
 
-- [ ] Done when: `compare.test.ts` (addressed by baseline and attempt; what differs; the
+- [x] Done when: `compare.test.ts` (addressed by baseline and attempt; what differs; the
   pin kept), `examples.test.ts` (opens as a draft naming what fell back; a gone task not
   opened), `quit.test.tsx` (dialog keys and focus), screenshots of Compare, Saved examples,
   a tool page and Quit (Ubuntu, 1440), and the Chrome cases
