@@ -11,7 +11,8 @@ export interface RunRowProps {
   /** The address of its picture's thumbnail, if it has one. */
   picture?: string;
   task: string;
-  tone: Tone;
+  /** Its kit's tone; a tool's run, under no kit, has a grey ring. */
+  tone?: Tone;
   /** What was asked: "bicycle · brick-house-original". */
   asked: string;
   outcome: BadgeKind;
@@ -33,7 +34,7 @@ export function RunRow({ picture, task, tone, asked, outcome, said, ms, cost, wh
       <a class="run-row__open" href={href} aria-current={selected ? "true" : undefined}>
         {picture ? <img class="run-row__picture" src={picture} alt="" /> : <span class="run-row__picture" />}
         <span class="run-row__task">
-          <span class={`run-row__tone tone--${tone}`} />
+          <span class={tone ? `run-row__tone tone--${tone}` : "run-row__tone run-row__tone--tool"} />
           {task}
         </span>
         <span class="run-row__asked">{asked}</span>

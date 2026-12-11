@@ -1369,7 +1369,7 @@ D3.4.
    frame).
 3. **Export**: page file and run bundle; squint's as one offline document.
 
-- [ ] Done when: `isolated.test.tsx` (the ten carried cases), `history.test.tsx`,
+- [x] Done when: `isolated.test.tsx` (the ten carried cases), `history.test.tsx`,
   screenshots of History and a Report of each kit (Ubuntu, 1440), and the Chrome cases
   `history.spec.ts: listed after a restart with result, cost and time`,
   `history.spec.ts: filters by kit, result and words`,

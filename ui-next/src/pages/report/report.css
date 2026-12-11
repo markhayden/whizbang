@@ -1,0 +1,42 @@
+/* A run's report (frame D3.4): its head, what the page keeps beside the evidence, and the
+   evidence in the isolated frame, on a column 1000 px wide. */
+.report { display: flex; flex-direction: column; align-items: center; gap: 24px; padding: 40px 16px 56px; box-sizing: border-box; }
+.report > * { box-sizing: border-box; width: min(1000px, 100%); }
+.report__head { display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; }
+.report__lead { display: flex; flex-direction: column; gap: 10px; min-width: 0; max-width: 680px; }
+.report__eyebrow { margin: 0; color: var(--color-muted); font: var(--text-xs)/14px var(--font-mono); letter-spacing: var(--tracking-caps); text-transform: uppercase; }
+.report__names { display: flex; align-items: center; gap: 12px; }
+.report__tone { flex-shrink: 0; width: 14px; height: 14px; border-radius: 3px; }
+.report__tone--tool { border-radius: 50%; background: var(--color-faint); }
+.report__title { margin: 0; color: var(--color-ink); font: 800 var(--text-3xl)/40px var(--font-display); letter-spacing: var(--tracking-tight); }
+.report__said { margin: 0; color: var(--color-ink-2); font-size: var(--text-xl); line-height: 26px; }
+.report__links { margin: 0; color: var(--color-muted); font-size: var(--text-sm); line-height: 16px; }
+.report__links a { color: inherit; }
+.report__links a:hover { color: var(--color-ink); }
+.report__actions { display: flex; flex-shrink: 0; gap: var(--spacing-2); }
+.report__export { position: relative; }
+.report__export .export { position: absolute; z-index: 20; top: 40px; right: 0; width: 300px; }
+.report__command { padding: 12px; border-radius: var(--radius-md); background: var(--color-raised); box-shadow: 0 0 0 1px var(--color-line); }
+.report__saved { margin: 0; color: var(--color-muted); font-size: var(--text-sm); }
+.report__problem { margin: 0; color: var(--color-lacquer); font-size: var(--text-sm); }
+.report__making { margin: 0; color: var(--color-muted); font-size: var(--text-md); }
+
+.report__beside { display: flex; gap: 40px; }
+.report__section { display: flex; flex: 1 1 0; flex-direction: column; min-width: 0; }
+.report__caption { margin: 0; padding-bottom: 10px; border-bottom: 1px solid var(--color-line); color: var(--color-muted); font: 400 var(--text-xs)/14px var(--font-mono); letter-spacing: var(--tracking-caps); }
+.report__inputs { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.report__kept { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--color-line); }
+.report__kept-picture { flex-shrink: 0; width: 44px; height: 32px; overflow: hidden; border-radius: var(--radius-xs); background: var(--color-line-strong); }
+.report__kept-picture img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.report__kept-words { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.report__kept-port { color: var(--color-ink); font-size: var(--text-md); line-height: 16px; }
+.report__kept-id { color: var(--color-muted); font: var(--text-xs)/14px var(--font-mono); }
+.report__measured { margin: 0; }
+.report__measure { display: flex; justify-content: space-between; gap: 24px; padding: 9px 0; border-bottom: 1px solid var(--color-line); font-size: var(--text-md); line-height: 16px; }
+.report__measure dt { color: var(--color-muted); }
+.report__measure dd { margin: 0; color: var(--color-ink); font-family: var(--font-mono); }
+.report__continued { margin: 0; padding: 9px 0; color: var(--color-ink); font-size: var(--text-md); line-height: 18px; }
+.report__continued a { color: inherit; }
+
+.report .isolated-frame { display: block; height: max(720px, calc(100vh - 160px)); border: 0; border-radius: var(--radius-md); background: var(--color-panel); box-shadow: 0 0 0 1px var(--color-line); }
+.report__links a:focus-visible, .report__continued a:focus-visible { outline: 2px solid var(--color-brass); outline-offset: 2px; }
