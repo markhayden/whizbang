@@ -31,6 +31,7 @@ import { hrefOf } from "../../shell/routes";
 import { followers, going as goingOf, START, type Followed, type Follower } from "./follow";
 import { endBadge, failedStep, lastStep, nothingFound, progressOf, stepsOf, type StepEntry, type StepRow } from "./steps";
 import { destinationsOf } from "./useit";
+import { RunMore } from "./RunMore";
 import { selectDraft } from "../../families/finding/answer";
 import { mainOf, ResultFacts, ResultViewer, SaveButton, useResult } from "../result/Result";
 import { Viewer } from "../result/Viewer";
@@ -471,6 +472,7 @@ function Ended(props: RunProps & { seen: Seen; follower: Follower | null }) {
                 {`${COPY.useIt.label} ▾`}
               </Button>
             ) : null}
+            <RunMore client={props.client} run={record.run} action={record.action} title={record.title ?? record.action ?? COPY.run.title} />
           </>
         }
       />

@@ -19,6 +19,7 @@ export type Route =
   | { name: "compare"; baseline: string; attempt?: string }
   | { name: "bundles"; digest?: string }
   | { name: "chain"; digest: string }
+  | { name: "examples" }
   | { name: "unknown"; hash: string };
 
 /**
@@ -74,6 +75,7 @@ export function parseRoute(hash: string): Route {
   if (head === "bundles" && parts.length === 1) return { name: "bundles" };
   if (head === "bundles" && a && PICTURE.test(a) && parts.length === 2) return { name: "bundles", digest: a };
   if (head === "chain" && a && PICTURE.test(a) && parts.length === 2) return { name: "chain", digest: a };
+  if (head === "examples" && parts.length === 1) return { name: "examples" };
   return { name: "unknown", hash };
 }
 
@@ -105,6 +107,8 @@ export function hrefOf(route: Route): string {
       return route.digest ? `#/bundles/${route.digest}` : "#/bundles";
     case "chain":
       return `#/chain/${route.digest}`;
+    case "examples":
+      return "#/examples";
     case "unknown":
       return route.hash || "#/";
   }

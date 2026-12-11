@@ -25,6 +25,8 @@ export interface ShellProps {
   view: PageView | null;
   links: TopLink[];
   menu: TopLink[];
+  /** What ⋯ does beside its pages: Quit (task B9b). */
+  actions?: Array<{ label: string; onPick: () => void }>;
   meter: Meter | null;
   panels: Record<Side, Panel>;
   onPanels: (side: Side, panel: Panel) => void;
@@ -61,6 +63,7 @@ export function Shell(props: ShellProps) {
         meter={props.meter}
         meterHref="#/models"
         menu={props.menu}
+        actions={props.actions}
         onSearch={props.onSearch}
       />
       {reach === "offline" ? <OfflineBand seconds={props.retryIn ?? null} onTry={() => props.onRetry?.()} /> : null}

@@ -1454,7 +1454,7 @@ Files likely touched: `crates/whizbang/src/play_bundles.rs`, `crates/whizbang/te
 
 **Goal.** Frames D3.7, D3b.1, D3b.2, D3b.3, D3b.3b.
 
-- [ ] Done when: `compare.test.ts` (addressed by baseline and attempt; what differs; the
+- [x] Done when: `compare.test.ts` (addressed by baseline and attempt; what differs; the
   pin kept), `examples.test.ts` (opens as a draft naming what fell back; a gone task not
   opened), `quit.test.tsx` (dialog keys and focus), screenshots of Compare, Saved examples,
   a tool page and Quit (Ubuntu, 1440), and the Chrome cases

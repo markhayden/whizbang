@@ -27,6 +27,8 @@ export interface TopBarProps {
   meter: Meter | null;
   meterHref?: string;
   menu: TopLink[];
+  /** What ⋯ does beside its pages: Quit (task B9b). */
+  actions?: Array<{ label: string; onPick: () => void }>;
   onSearch?: () => void;
   /** The wordmark's art, once it is committed; the name in type until then. */
   wordmark?: string;
@@ -40,7 +42,7 @@ export function onMac(nav: Pick<Navigator, "platform" | "userAgent"> | undefined
   return /Mac|iPhone|iPad/.test(nav.platform || nav.userAgent || "");
 }
 
-export function TopBar({ homeHref, wordmark, where, links, toggles, meter, meterHref, menu, onSearch, mac = onMac() }: TopBarProps) {
+export function TopBar({ homeHref, wordmark, where, links, toggles, meter, meterHref, menu, actions = [], onSearch, mac = onMac() }: TopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const wrap = useRef<HTMLSpanElement>(null);
   const more = useRef<HTMLButtonElement>(null);
@@ -84,12 +86,26 @@ export function TopBar({ homeHref, wordmark, where, links, toggles, meter, meter
         <button type="button" ref={more} class="top-bar__more" aria-label={COPY.more} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
           ⋯
         </button>
-        {menuOpen && menu.length > 0 ? (
+        {menuOpen && menu.length + actions.length > 0 ? (
           <span class="menu" role="menu">
             {menu.map((item) => (
               <a class="menu__item" role="menuitem" href={item.href} key={item.href} onClick={() => setMenuOpen(false)}>
                 {item.label}
               </a>
+            ))}
+            {actions.map((item) => (
+              <button
+                type="button"
+                class="menu__item menu__item--action"
+                role="menuitem"
+                key={item.label}
+                onClick={() => {
+                  setMenuOpen(false);
+                  item.onPick();
+                }}
+              >
+                {item.label}
+              </button>
             ))}
           </span>
         ) : null}
