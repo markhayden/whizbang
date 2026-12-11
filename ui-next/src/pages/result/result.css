@@ -50,3 +50,51 @@
 .result-found__figures { color: var(--color-muted); font-size: var(--text-xs); }
 .result-found__figures--weak { color: var(--color-brass); }
 .viewer__figure--alone { background: var(--color-canvas); }
+
+/* Task B4b's views (frames 07b, D1.6–D1.8, D2.1–D2.4, 06). */
+.viewer__legend { display: inline-flex; margin: 0; padding: 6px 12px; border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--color-line-strong); color: var(--color-ink-2); font-size: var(--text-sm); line-height: 16px; }
+.chart-pane { display: flex; flex-direction: column; gap: 8px; margin: auto; }
+.chart-head { display: flex; justify-content: space-between; gap: 24px; padding-left: 28px; color: var(--color-ink); font-size: var(--text-sm); font-weight: 600; line-height: 16px; }
+.chart-head__lines { color: var(--color-faint); font: var(--text-xs)/16px var(--font-mono); font-weight: 400; }
+.chart-pane__row { position: relative; display: flex; gap: 32px; padding-left: 28px; }
+.chart-pane__picture { margin: 0; }
+.chart-pane__rules { position: absolute; inset: 0 0 0 28px; pointer-events: none; }
+.chart-pane__rule { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--color-brass); opacity: 0.8; }
+.chart-marks { position: absolute; top: 0; left: 0; width: 18px; }
+.chart-marks__one { position: absolute; left: 0; transform: translateY(-50%); }
+.chart { flex-shrink: 0; overflow: visible; }
+.chart__ground { fill: var(--color-panel); }
+.chart__times { stroke: var(--color-line-strong); stroke-dasharray: 2 4; }
+.chart__zero { stroke: var(--color-line-strong); }
+.chart__line { fill: none; stroke-width: 1.2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.chart__line--volt { stroke: var(--color-volt); }
+.chart__line--copper { stroke: var(--color-copper); }
+.chart__line--unsure { stroke: var(--color-unsure); }
+.chart__line--pass { stroke: var(--color-pass); }
+.chart__spot { stroke: transparent; }
+.band-pane { display: flex; gap: 24px; margin: auto; }
+.band-pane .viewer__figure { margin: 0; }
+.band-pane__band polygon { fill: var(--color-brass); fill-opacity: 0.35; stroke: var(--color-brass); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.band-pane__band line { stroke: var(--color-ink); stroke-dasharray: 3 3; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.band-pane__widths { align-self: stretch; width: 160px; background: var(--color-panel); }
+.band-pane__widths path { fill: none; stroke: var(--color-brass); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+.where-pane__box { border-width: 1.5px; }
+.seam-pane { gap: 8px; }
+.seam-strip { display: flex; margin: 0; }
+.seam-strip__half { position: relative; flex: 1 1 0; overflow: hidden; }
+.seam-strip__half img { position: absolute; top: 0; max-width: none; image-rendering: auto; }
+.seam-strip__tick { position: absolute; top: 0; left: 50%; width: 1px; height: 10px; background: var(--color-ink); }
+.check-place { position: absolute; box-sizing: border-box; border: 1.5px solid var(--color-unsure); }
+.check-place__number { position: absolute; top: -9px; left: -9px; }
+.attempt-pane { display: flex; gap: 8px; margin: auto; }
+.attempt-pane__one { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.attempt-pane__one .viewer__figure { margin: 0; }
+.attempt-pane__label { color: var(--color-muted); font-size: var(--text-sm); }
+.attempt-pane__one--kept .attempt-pane__label { color: var(--color-ink); font-weight: 600; }
+.result-legend, .result-checked { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; }
+.result-legend .legend { width: 100%; padding: 0; background: none; }
+.result-spots { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.result-spots__one { display: grid; grid-template-columns: 18px 1fr auto; gap: 8px; align-items: center; color: var(--color-ink); font-size: var(--text-sm); }
+.result-spots__row { color: var(--color-faint); font: var(--text-xs)/14px var(--font-mono); }
+.result-side-panel .attempts { padding: 0; box-shadow: none; background: none; }
+.result-legend__note { margin: 0; color: var(--color-muted); font-size: var(--text-xs); line-height: 14px; }

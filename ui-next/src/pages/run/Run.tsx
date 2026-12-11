@@ -431,10 +431,11 @@ function Ended(props: RunProps & { seen: Seen; follower: Follower | null }) {
   if (record.outcome !== "completed" && record.outcome !== "cancelled") {
     return <ErrorCallout facts={`${stepAt || record.action} · ${costWords(record)}`} said={stepAt ? COPY.run.said.error(stepAt) : COPY.run.said.errorRun} details={record.error?.message ?? record.invalid ?? undefined} action={proceed ?? again} />;
   }
-  const badge = endBadge(record.outcome, record.verdict?.word);
+  // A family of task B4b says its own badge: MEASURED, NOT CHECKED, or its verdict's.
+  const badge = answer?.badge ?? endBadge(record.outcome, record.verdict?.word);
   const stopped = record.continue?.case === "stopped";
   const said =
-    answer && badge === "done" && !stopped
+    answer && (badge === "done" || badge === answer.badge) && !stopped
       ? answer.said
       : badge === "held"
       ? COPY.run.said.held

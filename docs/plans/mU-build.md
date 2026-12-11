@@ -1269,7 +1269,7 @@ Frames 07b (one chart, × its usual), D1.6, D1.7, D1.8, D1.9, D1.10, D2.1, D2.2,
    comparison marked EXPERIMENTAL. **The loop** (D2.3 not checked, "1 of 3 · enough"; D2.4
    attempts with each share repainted).
 
-- [ ] Done when: `chart.test.ts` (an all-zero series, one spike among zeros, a negative
+- [x] Done when: `chart.test.ts` (an all-zero series, one spike among zeros, a negative
   series, missing rows, the key's words), `measuring.test.ts`, `checking.test.ts` (not
   checked said once; verdict wording), `attempts.test.ts`, screenshots of each family's
   result (Ubuntu, 1440), and the Chrome cases

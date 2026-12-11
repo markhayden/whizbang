@@ -13,8 +13,9 @@ import { LayerKey, ViewSwitch, Zoom, type Layer, type LayerLook } from "../../co
 import { FoundChip } from "../../components/FoundPicker";
 import { cssUrl } from "../../components/MaskView";
 import { COPY } from "../../copy/glossary";
-import type { Found, KeyItem } from "../../families/family";
+import type { Found, KeyItem, Pane } from "../../families/family";
 import { boundsOf, type Place } from "../../families/places/answer";
+import { Decoding, PaneBody } from "./Panes";
 import { maskImages, type LayerImages } from "./planes";
 import { COMPARES, differenceOf, drawnSize, stepZoom, swipeClip, viewsOf, zoomOf, type Compare, type Room, type Shows, type View, type ZoomAt } from "./views";
 
@@ -39,6 +40,11 @@ export interface ViewerProps {
   drawMask?: DrawMask;
   /** How a picture's size is read; a test gives its own. */
   decode?: (src: string) => Promise<{ width: number; height: number }>;
+  /** Task B4b's views of its families, after the viewer's own, and the run they are of. */
+  panes?: Pane[];
+  run?: string;
+  /** The view it opens on, when one of `panes`. */
+  opens?: string;
 }
 
 /** The room the stage gives, measured as it changes. */
@@ -242,15 +248,20 @@ function ViewerBody(props: ViewerProps) {
   const { client, shows } = props;
   const key = props.layerKey ?? [];
   const found = props.found ?? [];
-  const { views, first } = useMemo(() => viewsOf(shows), [shows.before, shows.after, shows.mask, shows.maskBefore, shows.kind]);
-  const [view, setView] = useState<View | null>(null);
+  const { views, first: own } = useMemo(() => viewsOf(shows), [shows.before, shows.after, shows.mask, shows.maskBefore, shows.kind]);
+  const panes = props.panes ?? [];
+  // A family of task B4b opens on its first view of its own, unless the viewer's are its answer.
+  const first: string = props.opens && panes.some((one) => one.id === props.opens) ? props.opens : panes.length > 0 && (views.length === 0 || shows.kind === "other") ? panes[0]!.id : own;
+  const [view, setView] = useState<string | null>(null);
   const [compare, setCompare] = useState<Compare>("swipe");
   const [menu, setMenu] = useState(false);
   const [zoom, setZoom] = useState<ZoomAt>("fit");
   const [swipe, setSwipe] = useState(50);
   const [toggled, setToggled] = useState<Partial<Record<KeyItem, boolean>>>({});
   const [stage, room] = useRoom(props.room);
-  const current = view && views.includes(view) ? view : first;
+  const chosen = view && (views.includes(view as View) || panes.some((one) => one.id === view)) ? view : first;
+  const pane = panes.find((one) => one.id === chosen) ?? null;
+  const current = (pane ? "pane" : chosen) as View;
   const on = (item: KeyItem) => toggled[item] ?? SHOWN_FIRST[item] ?? true;
   const before = usePicture(client, shows.before, props.decode);
   const after = usePicture(client, shows.after, props.decode);
@@ -306,7 +317,13 @@ function ViewerBody(props: ViewerProps) {
   );
 
   let body: preact.ComponentChildren;
-  if (views.length === 0) body = <p class="viewer__nothing">{COPY.run.nothingToShow}</p>;
+  if (pane)
+    body = (
+      <Decoding.Provider value={props.decode ?? decodeSize}>
+        <PaneBody key={pane.id} client={client} run={props.run ?? ""} pane={pane} room={room} />
+      </Decoding.Provider>
+    );
+  else if (views.length === 0) body = <p class="viewer__nothing">{COPY.run.nothingToShow}</p>;
   else if (current === "compare") {
     if (!before.src || !after.src) body = loading(before.problem ?? after.problem);
     else if (compare === "side") {
@@ -414,14 +431,14 @@ function ViewerBody(props: ViewerProps) {
   });
 
   const switcher =
-    views.length > 1 ? (
+    views.length + panes.length > 1 ? (
       <div class="viewer__views">
         <ViewSwitch
-          views={views.map((one) => ({ id: one, label: label(one), ...(one === "compare" ? { more: true } : {}) }))}
-          current={current}
+          views={[...views.map((one) => ({ id: one as string, label: label(one), ...(one === "compare" ? { more: true } : {}) })), ...panes.map((one) => ({ id: one.id, label: one.label }))]}
+          current={pane ? pane.id : current}
           onPick={(id) => {
             setMenu(id === "compare" ? (current === "compare" ? !menu : true) : false);
-            setView(id as View);
+            setView(id);
           }}
         />
         {menu && current === "compare" ? (
@@ -449,15 +466,21 @@ function ViewerBody(props: ViewerProps) {
     );
 
   return (
-    <div class="viewer" data-view={current} data-compare={current === "compare" ? compare : undefined}>
+    <div class="viewer" data-view={pane ? pane.id : current} data-compare={current === "compare" ? compare : undefined}>
       <div class="viewer__bar">
         {switcher}
-        {width > 0 ? <Zoom width={width} height={height} zoom={z} fit={zoom === "fit"} onOut={() => setZoom(stepZoom(z, -1))} onIn={() => setZoom(stepZoom(z, 1))} onFit={() => setZoom("fit")} onActual={() => setZoom(1)} /> : null}
+        {width > 0 && !pane ? <Zoom width={width} height={height} zoom={z} fit={zoom === "fit"} onOut={() => setZoom(stepZoom(z, -1))} onIn={() => setZoom(stepZoom(z, 1))} onFit={() => setZoom("fit")} onActual={() => setZoom(1)} /> : null}
       </div>
       <div class={`viewer__stage${zoom === "fit" ? " viewer__stage--fit" : ""}`} ref={stage}>
         {body}
       </div>
-      {layers.length > 0 ? (
+      {pane ? (
+        pane.legend ? (
+          <div class="viewer__key">
+            <p class="viewer__legend">{pane.legend}</p>
+          </div>
+        ) : null
+      ) : layers.length > 0 ? (
         <div class="viewer__key">
           <LayerKey layers={layers} onToggle={(look) => {
             const item = key.find((one) => LOOK[one] === look);

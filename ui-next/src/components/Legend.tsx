@@ -20,8 +20,8 @@ const TIPS = {
 
 export interface Series {
   name: string;
-  /** The glossary's term for the (i). */
-  term: keyof typeof TIPS;
+  /** The glossary's term for the (i), when it has one. */
+  term?: keyof typeof TIPS;
   typical: string;
   worst: string;
   on: boolean;
@@ -32,6 +32,12 @@ export interface Series {
 
 export function SpotNumber({ number }: { number: number }) {
   return <span class="spot-number">{number}</span>;
+}
+
+/** The (i) of a measure's code name, when the glossary has a term for it. */
+export function termOf(name: string): Series["term"] {
+  const term = ({ continuity: "continuity", tone_step: "tone step", tone_step_dl: "tone step", "tone_step.dL": "tone step", transition: "edges", texture_match: "texture", drift: "drift" } as const)[name as "continuity"];
+  return term;
 }
 
 export function Legend({ series, onToggle }: { series: Series[]; onToggle?: (name: string) => void }) {
@@ -52,7 +58,7 @@ export function Legend({ series, onToggle }: { series: Series[]; onToggle?: (nam
             {one.name}
             {one.noChart ? <span class="legend__no-chart"> {COPY.evidence.noChart}</span> : null}
           </span>
-          {TIPS[one.term]}
+          {one.term ? TIPS[one.term] : <span />}
           <span class="legend__typical">{one.typical}</span>
           <span class="legend__worst">{one.worst}</span>
           <span class="legend__spot">{one.spot !== undefined ? <SpotNumber number={one.spot} /> : null}</span>

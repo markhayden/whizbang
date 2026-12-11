@@ -28,10 +28,10 @@ export function findingTone(finding: Pick<Finding, "verdict" | "sure">): "pass" 
   return finding.verdict === "held" && finding.sure === "sure" ? "pass" : "unsure";
 }
 
-export function Findings({ findings }: { findings: Finding[] }) {
+export function Findings({ findings, title = COPY.findings }: { findings: Finding[]; title?: string }) {
   return (
-    <section class="findings" aria-label={COPY.findings}>
-      <h3 class="board-caption">{COPY.findings}</h3>
+    <section class="findings" aria-label={title}>
+      <h3 class="board-caption">{title}</h3>
       <ul class="findings__list">
         {findings.map((finding, index) => (
           <li class="findings__row" key={index}>
