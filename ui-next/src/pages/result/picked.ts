@@ -22,3 +22,25 @@ export function usePicked(run: string): number | null {
   }, [run]);
   return value;
 }
+
+// What else the two places of a result share (plan mU, task B4b): the series shown on a
+// measure's chart, a check's place picked, which the right panel sets and the main column
+// draws. One value a run and a name, kept while the page is open.
+const shared = new Map<string, unknown>();
+
+export function share(run: string, name: string, value: unknown): void {
+  shared.set(`${run}\n${name}`, value);
+  for (const listener of [...listeners]) listener();
+}
+
+export function useShared<T>(run: string, name: string, initial: T): T {
+  const key = `${run}\n${name}`;
+  const [value, setValue] = useState<T>((shared.has(key) ? shared.get(key) : initial) as T);
+  useEffect(() => {
+    const listen = () => setValue((shared.has(key) ? shared.get(key) : initial) as T);
+    listen();
+    listeners.add(listen);
+    return () => void listeners.delete(listen);
+  }, [key]);
+  return value;
+}

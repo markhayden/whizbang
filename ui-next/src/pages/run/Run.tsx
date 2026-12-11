@@ -31,6 +31,7 @@ import { hrefOf } from "../../shell/routes";
 import { followers, going as goingOf, START, type Followed, type Follower } from "./follow";
 import { endBadge, failedStep, lastStep, nothingFound, progressOf, stepsOf, type StepEntry, type StepRow } from "./steps";
 import { destinationsOf } from "./useit";
+import { InYourApp } from "./useit/InYourApp";
 import { selectDraft } from "../../families/finding/answer";
 import { mainOf, ResultFacts, ResultViewer, SaveButton, useResult } from "../result/Result";
 import { Viewer } from "../result/Viewer";
@@ -433,10 +434,11 @@ function Ended(props: RunProps & { seen: Seen; follower: Follower | null }) {
   if (record.outcome !== "completed" && record.outcome !== "cancelled") {
     return <ErrorCallout facts={`${stepAt || record.action} · ${costWords(record)}`} said={stepAt ? COPY.run.said.error(stepAt) : COPY.run.said.errorRun} details={record.error?.message ?? record.invalid ?? undefined} action={proceed ?? again} />;
   }
-  const badge = endBadge(record.outcome, record.verdict?.word);
+  // A family of task B4b says its own badge: MEASURED, NOT CHECKED, or its verdict's.
+  const badge = answer?.badge ?? endBadge(record.outcome, record.verdict?.word);
   const stopped = record.continue?.case === "stopped";
   const said =
-    answer && badge === "done" && !stopped
+    answer && (badge === "done" || badge === answer.badge) && !stopped
       ? answer.said
       : badge === "held"
       ? COPY.run.said.held
@@ -449,7 +451,6 @@ function Ended(props: RunProps & { seen: Seen; follower: Follower | null }) {
             : stopped && record.continue
               ? COPY.run.said.stoppedAt(record.continue.kept_steps.at(-1) ?? "", record.continue.runs.join(", "))
               : COPY.run.said.done(madeWords(record));
-  const destinations = record.send_to ?? [];
   // Pick what to keep opens select on every mask found (frame D1.4), through the same opener
   // as Use it, so an unrun draft of select is asked about before it is replaced.
   const pickDraft = main?.kind === "pick" ? selectDraft(record, tasksOf(props.hello)) : null;
@@ -469,11 +470,10 @@ function Ended(props: RunProps & { seen: Seen; follower: Follower | null }) {
                 {main.label}
               </Button>
             ) : null}
-            {destinations.length > 0 ? (
-              <Button kind={main?.kind === "use-it" ? "main" : "second"} pressed={using} onClick={() => setUsing(!using)}>
-                {`${COPY.useIt.label} ▾`}
-              </Button>
-            ) : null}
+            {/* Use it on every ended run: In your app applies to any run (task B5b). */}
+            <Button kind={main?.kind === "use-it" ? "main" : "second"} pressed={using} onClick={() => setUsing(!using)}>
+              {`${COPY.useIt.label} ▾`}
+            </Button>
             <RunMore client={props.client} record={record} title={seen.task?.title ?? record.title ?? record.action ?? ""} go={goOf(props)} />
           </>
         }
@@ -483,8 +483,10 @@ function Ended(props: RunProps & { seen: Seen; follower: Follower | null }) {
   );
 }
 
-/** Use it › In whizbang (frame 05a): where the result can go, the suggested first. In your app is task B5b's. */
+/** Use it › In whizbang (frame 05a): where the result can go, the suggested first; In your app (05b), its calls as code (./useit/). */
 function UseItPopover(props: RunProps & { record: RunRecordView; onPick: (draft: OpenDraft) => void }) {
+  // With nowhere to send the result, In your app is what Use it offers first.
+  const [side, setSide] = useState<"whizbang" | "app">((props.record.send_to ?? []).length > 0 ? "whizbang" : "app");
   const [query, setQuery] = useState("");
   const [chip, setChip] = useState<"all" | "tasks" | "tools">("all");
   const drafts = props.record.send_to ?? [];
@@ -500,9 +502,16 @@ function UseItPopover(props: RunProps & { record: RunRecordView; onPick: (draft:
       props.onPick(one.draft);
     },
   });
+  if (side === "app") {
+    return (
+      <div class="run-use-it">
+        <InYourApp client={props.client} run={props.record.run} onSide={setSide} />
+      </div>
+    );
+  }
   return (
     <div class="run-use-it">
-      <UseIt side="whizbang" query={query} onQuery={setQuery} chip={chip} onChip={setChip} counts={{ tasks: drafts.length, tools: 0 }} suggested={suggested.map(step)} others={others.map(step)} />
+      <UseIt side="whizbang" onSide={setSide} query={query} onQuery={setQuery} chip={chip} onChip={setChip} counts={{ tasks: drafts.length, tools: 0 }} suggested={suggested.map(step)} others={others.map(step)} />
     </div>
   );
 }

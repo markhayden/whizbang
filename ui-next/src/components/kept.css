@@ -404,6 +404,12 @@
 .use-it__acts { display: flex; align-items: center; justify-content: space-between; }
 .use-it__guide { color: var(--color-ink-2); font-size: var(--text-xs); text-decoration: underline 1px; text-underline-position: from-font; }
 .use-it__key { font: var(--text-xs)/14px var(--font-mono); opacity: 0.7; }
+.use-it__shape { display: flex; flex-direction: column; gap: 4px; }
+.use-it__shape-title { color: var(--color-muted); font-size: var(--text-xs); line-height: 14px; }
+.use-it__shape-code { margin: 0; overflow: auto; padding: 6px 8px; border-radius: var(--radius-sm); background: var(--color-raised); color: var(--color-ink-2); font: 10px/15px var(--font-mono); white-space: pre; }
+.use-it__acts > :last-child { margin-left: auto; }
+.use-it__copied + :last-child { margin-left: 0; }
+.use-it__copied { margin-left: auto; margin-right: 8px; color: var(--color-muted); font-size: var(--text-xs); line-height: 14px; }
 
 .kit-menu__item:focus-visible, .segmented__one:focus-visible, .intro__about:focus-visible, .chain__open:focus-visible, .step-failed__action:focus-visible, .palette__tool:focus-visible, .place-field__edit:focus-visible, .place-field__clear:focus-visible, .place-chip:focus-visible, .views__view:focus-visible, .zoom__button:focus-visible, .layer-key__item:focus-visible, .stepper__step:focus-visible, .tabs__tab:focus-visible, .icon-button:focus-visible, .search__row:focus-visible, .search__picture:focus-visible, .search__more:focus-visible, .send-to__next:focus-visible, .send-to__kit:focus-visible, .send-to__act:focus-visible, .found__pick-all:focus-visible, .use-it__chip:focus-visible, .use-it__guide:focus-visible { outline: 2px solid var(--color-brass); outline-offset: 2px; }
 

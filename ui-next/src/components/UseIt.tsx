@@ -2,7 +2,8 @@
 // narrowed by a row of chips, the suggested ones first, each saying whether it is ready or
 // what it still needs. In your app: the code that makes the same call, by language, for the
 // way the engine is reached, what it needs and costs, and a button that copies it. The code
-// itself is written by task B5b; here it is given.
+// itself is written by task B5b (pages/run/useit/); here it is given, with the languages to
+// pick from, the structured result's shape and what a copy did.
 import { COPY } from "../copy/glossary";
 import { Button } from "./Button";
 import type { Tone } from "./kitTone";
@@ -35,9 +36,18 @@ export interface UseItProps {
   counts?: { tasks: number; tools: number };
   suggested?: NextStep[];
   others?: NextStep[];
-  /** In your app. */
+  /** In your app: the language shown, and those to pick from (by default the five, by name). */
   language?: string;
+  languages?: Array<{ id: string; label: string }>;
+  onLanguage?: (id: string) => void;
+  /** The structured result each call answers, and its title. */
+  shape?: string;
+  shapeTitle?: string;
+  /** What the last copy did, in words. */
+  copiedWords?: string;
   reach?: string;
+  /** Whether the reach is a fixed word, with no menu after it (task B5b). */
+  reachFixed?: boolean;
   code?: string;
   needs?: string;
   guide?: string;
@@ -62,7 +72,7 @@ function Row({ step }: { step: NextStep }) {
   );
 }
 
-export function UseIt({ side, onSide, query, onQuery, chip = "all", onChip, counts, suggested = [], others = [], language = "Python", reach, code, needs, guide, onCopy }: UseItProps) {
+export function UseIt({ side, onSide, query, onQuery, chip = "all", onChip, counts, suggested = [], others = [], language = "Python", languages, onLanguage, shape, shapeTitle, copiedWords, reach, reachFixed, code, needs, guide, onCopy }: UseItProps) {
   const chipOf = (one: "all" | "tasks" | "tools") => ({ class: `use-it__chip${chip === one ? " use-it__chip--on" : ""}`, "aria-pressed": chip === one, onClick: () => onChip?.(one) });
   return (
     <div class={`use-it use-it--${side}`} role="dialog" aria-label={COPY.useIt.label}>
@@ -103,19 +113,32 @@ export function UseIt({ side, onSide, query, onQuery, chip = "all", onChip, coun
       ) : (
         <>
           <div class="use-it__languages">
-            <Tabs label={COPY.useIt.language} current={language} tabs={LANGUAGES.map((one) => ({ id: one, label: one }))} />
-            {reach ? <span class="use-it__reach">{`${reach} ▾`}</span> : null}
+            <Tabs label={COPY.useIt.language} current={language} tabs={languages ?? LANGUAGES.map((one) => ({ id: one, label: one }))} onPick={onLanguage} />
+            {reach ? <span class="use-it__reach">{reachFixed ? reach : `${reach} ▾`}</span> : null}
           </div>
           <pre class="use-it__source">
             <code>{code}</code>
           </pre>
           <div class="use-it__foot">
             {needs ? <p class="use-it__needs-line">{needs}</p> : null}
+            {shape ? (
+              <div class="use-it__shape">
+                {shapeTitle ? <span class="use-it__shape-title">{shapeTitle}</span> : null}
+                <pre class="use-it__shape-code">
+                  <code>{shape}</code>
+                </pre>
+              </div>
+            ) : null}
             <span class="use-it__acts">
               {guide ? (
                 <a class="use-it__guide" href={guide}>
                   {COPY.useIt.guide}
                 </a>
+              ) : null}
+              {copiedWords ? (
+                <span class="use-it__copied" role="status">
+                  {copiedWords}
+                </span>
               ) : null}
               <Button kind="main" onClick={onCopy}>
                 {COPY.useIt.copy} <span class="use-it__key">⌘C</span>

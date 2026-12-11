@@ -1269,7 +1269,7 @@ Frames 07b (one chart, × its usual), D1.6, D1.7, D1.8, D1.9, D1.10, D2.1, D2.2,
    comparison marked EXPERIMENTAL. **The loop** (D2.3 not checked, "1 of 3 · enough"; D2.4
    attempts with each share repainted).
 
-- [ ] Done when: `chart.test.ts` (an all-zero series, one spike among zeros, a negative
+- [x] Done when: `chart.test.ts` (an all-zero series, one spike among zeros, a negative
   series, missing rows, the key's words), `measuring.test.ts`, `checking.test.ts` (not
   checked said once; verdict wording), `attempts.test.ts`, screenshots of each family's
   result (Ubuntu, 1440), and the Chrome cases
@@ -1322,12 +1322,12 @@ JSON), shown in the popover's second tab (05b).
    variable).
 2. **The tab**: forms as tabs, copy, the structured result's shape from ADR 0054.
 
-- [ ] Done when: `play_calls::a_runs_sequence_follows_its_recorded_links_in_order`,
+- [x] Done when: `play_calls::a_runs_sequence_follows_its_recorded_links_in_order`,
   `play_calls::an_identity_made_by_two_runs_is_a_placeholder_not_a_guess`,
   `play_calls::a_check_from_one_of_two_identical_removals_follows_its_recorded_job_of_after_a_reopen`,
   `play_calls::a_check_from_an_example_starts_its_sequence_at_the_check_with_the_job_given`,
-  `play_calls::each_form_holds_no_path_key_or_token`,
-  `play_calls::the_cli_form_makes_the_same_call_in_a_shell`, screenshots of 05b (Ubuntu,
+  `play_calls::each_form_holds_no_path_key_or_token_and_the_cli_form_makes_the_same_call_in_a_shell`
+  (the two cases of one start of `whizbang play`, by the review of B5b's pull request), screenshots of 05b (Ubuntu,
   1440), and the Chrome cases `command.spec.ts: a check sent from a removal carries its whole job`,
   `useit.spec.ts: in your app shows the call sequence in five forms and copies one` pass.
 

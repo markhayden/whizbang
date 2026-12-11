@@ -30,6 +30,7 @@
 
 pub mod assets;
 pub mod bundles;
+pub mod calls;
 pub mod data;
 pub mod egress;
 pub mod guard;
@@ -245,6 +246,12 @@ pub trait Play: Send + Sync {
             501,
             "this build says no command line of a run",
         ))
+    }
+    /// A run's calls in five forms (plan mU, task B5b; D-05): the run's call and each run
+    /// its record links it to before it, as a command line, Python, TypeScript, curl and
+    /// MCP's JSON, with no path, key or token in any of them.
+    fn calls(&self, _run: &RunId) -> Result<Json, Refused> {
+        Err(Refused::new(501, "this build says no calls of a run"))
     }
     /// The config's name of the backend a call that names none uses for this capability:
     /// its default, which preparation resolves to (ADR 0006).

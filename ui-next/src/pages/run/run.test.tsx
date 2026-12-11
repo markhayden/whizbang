@@ -14,6 +14,7 @@ import { draftOf, DRAFTS_KEY, localStore, saveDraft } from "../../api/drafts";
 import { afterChange, type RunRecordView } from "../../api/resume";
 import type { Hello, Polled, Prepared } from "../../api/types";
 import { click, expectShownAsText, HOSTILE, render } from "../../test/render";
+import { withJob } from "../task/inputs/pick";
 import { Progress, RunPage, StepList } from "./Run";
 
 const HELLO: Hello = {
@@ -405,5 +406,127 @@ describe("pick what to keep", () => {
     expect(without.get(".answer__said").textContent).toBe('Found 2 things for "the cup". Each is its own mask, best first.');
     expect(without.all(".answer button").map((one) => one.textContent)).not.toContain("Pick what to keep");
     without.unmount();
+  });
+});
+
+// Task B4b's results on the run page (frames 06, D1.6, D2.3), carried from the old result
+// screen's "the result screen" (ui/src/screens/result/result.test.tsx): not checked said once,
+// the verdict with how it got there, a run that made no picture opened on its evidence with
+// its key and measurements, an evidence picture that cannot be had said so, and every picture
+// and mask a run made, each labelled; every text a run gave shown as text.
+describe("task B4b's results", () => {
+  const EDIT = `sha256:${"e".repeat(64)}`;
+  const OTHER = `sha256:${"f".repeat(64)}`;
+
+  it("says once, plainly, why a loop was not checked, that its judge was not used, and its attempts", async () => {
+    const why = "no judge is ready: the judge needs GEMINI_KEY in your env file";
+    const record = recorded("r-40", "completed", null, {
+      action: "remove_checked",
+      title: "Remove and check",
+      arguments: [{ name: "prompt", value: "the hose" }, { name: "attempts", value: 3 }, { name: "judge", value: "gemini-4-argon" }],
+      outputs: [{ port: "image", type: "image", id: RESULT }],
+      attempts: { list: [{ attempt: 1, verdict: null, unchecked: why, changed: null, painted_share: 0.039, cost: 0.04, picture: RESULT }], kept: 1, ended: `one unchecked pass: ${why}`, reason: "check_could_not_run" },
+    } as Partial<RunRecordView>);
+    const { made, say } = following(record);
+    const view = render(<RunPage id="r-40" hello={HELLO} client={made} />);
+    await say(ended("r-40", "completed"));
+    expect(view.get(".answer .badge").textContent).toBe("NOT CHECKED");
+    expect(view.text().split("needs GEMINI_KEY in your env file")).toHaveLength(2);
+    expect(view.text()).not.toContain("key_env");
+    expect(view.text()).toContain("gemini-4-argon · not used");
+    expect(view.all(".attempts__title").map((one) => one.textContent)).toEqual(["Attempt 1 · kept", "Attempts 2 and 3"]);
+    expect(view.get(".attempts__count").textContent).toBe("1 of 3");
+    view.unmount();
+  });
+
+  it("shows a check's verdict, what it checked and how sure, its places on the picture, and every text of the run as text", async () => {
+    const record = recorded("r-41", "completed", "unsure", {
+      action: "source-fidelity",
+      title: "Check an edit",
+      arguments: [{ name: "brief", value: HOSTILE }],
+      inputs: [
+        { port: "candidate", type: "image", id: EDIT },
+        { port: "source", type: "image", id: IMAGE },
+      ],
+      verdict: { word: "unsure", why: HOSTILE, reasons: [`RQ1: held (confident): ${HOSTILE}`, `SF2: cant_tell (tentative): ${HOSTILE}`], places: [{ image: EDIT, box: [0.25, 0.25, 0.75, 0.75] }] },
+    } as Partial<RunRecordView>);
+    const { made, say } = following(record);
+    made.blobUrl = vi.fn((path: string) => Promise.resolve(`blob:${path}`)) as Client["blobUrl"];
+    const view = render(<RunPage id="r-41" hello={HELLO} client={made} />);
+    await say(ended("r-41", "completed", "unsure"));
+    expect(view.get(".answer .badge").textContent).toBe("NOT SURE");
+    expect(view.get(".answer__said").textContent).toBe(`The check couldn't confirm everything: ${HOSTILE}`);
+    expect(view.all(".findings__mark").map((one) => one.textContent)).toEqual(["HELD · SURE", "NOT SURE · FAIRLY"]);
+    expect(view.get(".findings .board-caption").textContent).toBe("WHAT WAS CHECKED · 2");
+    expect(view.all(".views__view").map((one) => one.textContent)).toEqual(["Checked", "Original"]);
+    expect(view.get(".views__view[aria-pressed=true]").textContent).toBe("Checked");
+    expectShownAsText(view);
+    view.unmount();
+  });
+
+  it("opens a run that made no picture on its evidence, with its key and its measurements by name, and says when the evidence cannot be had", async () => {
+    const KEY = "White: an edge in both images. Magenta: an edge only in frame.";
+    const record = recorded("r-42", "completed", null, {
+      action: "edge_similarity",
+      title: "edge_similarity",
+      arguments: [],
+      inputs: [
+        { port: "frame", type: "image", id: IMAGE },
+        { port: "against", type: "image", id: EDIT },
+      ],
+      diagnostics: [{ name: "edge_similarity-evidence.png", kind: "image", bytes: 900 }],
+      measurements: [
+        { name: "edge_similarity", value: 0.97512345, unit: "ratio" },
+        { name: HOSTILE, value: 0.0238, unit: HOSTILE },
+      ],
+      evidence: { name: "edge_similarity-evidence.png", key: KEY },
+    } as Partial<RunRecordView>);
+    const { made, say } = following(record);
+    made.blobUrl = vi.fn((path: string) => (path.includes("/diagnostics/") ? Promise.reject(new Error("the host was too busy")) : new Promise(() => undefined))) as Client["blobUrl"];
+    const view = render(<RunPage id="r-42" hello={HELLO} client={made} />);
+    await say(ended("r-42", "completed"));
+    await act(async () => undefined);
+    expect(view.get(".answer .badge").textContent).toBe("MEASURED");
+    expect(view.get(".answer__said").textContent).toBe("The edges match: 0.98 of 1.");
+    expect(view.get(".views__view[aria-pressed=true]").textContent).toBe("Evidence");
+    expect(made.blobUrl).toHaveBeenCalledWith("/api/runs/r-42/diagnostics/edge_similarity-evidence.png", expect.anything());
+    expect(view.get(".viewer__legend").textContent).toBe(KEY);
+    expect(view.get(".viewer__stage [role=alert]").textContent).toBe("This picture couldn't be shown: the host was too busy");
+    const facts = view.all(".run-side__line").map((one) => `${one.querySelector("dt")?.textContent}=${one.querySelector("dd")?.textContent}`);
+    expect(facts.slice(0, 3)).toEqual(["edge similarity=0.98", `${HOSTILE.replace(/_/g, " ")}=0.024 ${HOSTILE}`, "Blind spot=Pictures not in one grid score low whatever changed: line them up first."]);
+    expectShownAsText(view);
+    view.unmount();
+  });
+
+  it("shows every picture and every mask a run made, each labelled, and opens any of them", async () => {
+    const record = recorded("r-43", "completed", null, {
+      action: "details",
+      title: "details",
+      arguments: [],
+      inputs: [{ port: "image", type: "image", id: IMAGE }],
+      outputs: [
+        { port: "images", type: "image", id: RESULT },
+        { port: "images", type: "image", id: EDIT },
+        { port: "map", type: "image", id: MASK },
+        { port: "mask", type: "mask", id: RESULT, on: IMAGE },
+        { port: "mask", type: "mask", id: OTHER, on: null },
+      ],
+    });
+    const { made, say } = following(record);
+    const view = render(<RunPage id="r-43" hello={HELLO} client={made} />);
+    await say(ended("r-43", "completed"));
+    expect(view.all(".views__view").map((one) => one.textContent)).toEqual(["Picture 1", "Picture 2", "Map", "Mask 1", "Mask 2", "Picture"]);
+    expect(view.get(".views__view[aria-pressed=true]").textContent).toBe("Picture 1");
+    click(view.all(".views__view").find((one) => one.textContent === "Mask 2")!);
+    expect(made.blobUrl).toHaveBeenCalledWith(`/api/artifacts/${OTHER}/overlay`, expect.anything());
+    click(view.all(".views__view").find((one) => one.textContent === "Mask 1")!);
+    expect(made.blobUrl).toHaveBeenCalledWith(`/api/artifacts/${RESULT}/overlay?on=${IMAGE}`, expect.anything());
+    expect(view.get(".viewer__legend").textContent).toBe("The mask over its picture: what it changes is tinted");
+    view.unmount();
+  });
+
+  it("sends a check the run's job and no brief beside it", () => {
+    expect(withJob({ candidate: RESULT, brief: "x" }, "r-1")).toEqual({ candidate: RESULT, job_of: "r-1" });
+    expect(withJob({ candidate: RESULT, brief: "x" }, null)).toEqual({ candidate: RESULT, brief: "x" });
   });
 });
