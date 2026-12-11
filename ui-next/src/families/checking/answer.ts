@@ -34,8 +34,21 @@ export function checkedOf(reason: string): Checked {
   const read = LINE.exec(reason);
   if (!read) return { id: null, verdict: "not-sure", sure: "fairly", said: reason };
   const [, id, disposition, confidence, words] = read as unknown as [string, string, string, string, string];
-  const verdict = disposition === "violation" ? "failed" : disposition === "cant_tell" ? "not-sure" : "held";
-  return { id, verdict, sure: confidence === "confident" ? "sure" : "fairly", said: words };
+  return { id, verdict: markOf(disposition, confidence), sure: confidence === "confident" ? "sure" : "fairly", said: words };
+}
+
+/**
+ * The mark of one answer, by the engine's own rows (`use_case::row`): a confident violation
+ * fails; a tentative one, can't tell, hidden, and a tentative held or allowed change are
+ * unsure; anything else is held. The page does not know whether the question matters or a
+ * hidden thing is allowed, so it marks as for one that matters: it never shows held where
+ * the engine may have been unsure.
+ */
+export function markOf(disposition: string, confidence: string): Checked["verdict"] {
+  if (disposition === "violation") return confidence === "confident" ? "failed" : "not-sure";
+  if (disposition === "cant_tell" || disposition === "hidden") return "not-sure";
+  if ((disposition === "held" || disposition === "allowed_change") && confidence !== "confident") return "not-sure";
+  return "held";
 }
 
 /** The badge of a verdict's word. */

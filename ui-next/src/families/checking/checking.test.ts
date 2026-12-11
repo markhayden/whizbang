@@ -36,6 +36,20 @@ describe("checking's answer", () => {
     expect(checkedOf("<b>not a reason line</b>")).toEqual({ id: null, verdict: "not-sure", sure: "fairly", said: "<b>not a reason line</b>" });
   });
 
+  it("marks each answer as the engine's rows do: hidden, tentative violations and tentative helds are unsure", () => {
+    expect(checkedOf("RQ2: hidden (confident): The lantern is behind the tree.")).toEqual({ id: "RQ2", verdict: "not-sure", sure: "sure", said: "The lantern is behind the tree." });
+    expect(checkedOf("RQ3: violation (tentative): The door may have moved.")).toMatchObject({ verdict: "not-sure", sure: "fairly" });
+    expect(checkedOf("RQ4: held (tentative): Probably kept.").verdict).toBe("not-sure");
+    expect(checkedOf("RQ5: allowed_change (tentative): A shadow lighter.").verdict).toBe("not-sure");
+    expect(checkedOf("RQ6: allowed_change (confident): A shadow lighter.").verdict).toBe("held");
+    expect(checkedOf("RQ7: observed (confident): A bird.").verdict).toBe("held");
+    // Under an unsure verdict, the sentence names what made it unsure, never a raw reason line.
+    const unsure = { word: "unsure", why: "RQ3: violation (tentative): The door may have moved.", reasons: ["RQ1: held (confident): Gone.", "RQ3: violation (tentative): The door may have moved."] };
+    expect(verdictSaid(unsure, unsure.reasons.map(checkedOf))).toBe("The check couldn't confirm everything: The door may have moved.");
+    const hidden = { word: "unsure", why: "x", reasons: ["RQ2: hidden (confident): The lantern is behind the tree."] };
+    expect(verdictSaid(hidden, hidden.reasons.map(checkedOf))).toBe("The check couldn't confirm everything: The lantern is behind the tree.");
+  });
+
   it("says the verdict first, then the first thing not held, never backwards (O1-88)", () => {
     const held = { word: "pass", why: "", reasons: ["RQ1: held (confident): Gone.", "RQ2: held (confident): Blends in."] };
     expect(verdictSaid(held, held.reasons.map(checkedOf))).toBe("The check held: the judge found each of the 2 things it was asked as it should be.");
