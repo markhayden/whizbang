@@ -85,6 +85,53 @@ describe("history", () => {
     view.unmount();
   });
 
+  it("sets the words box from the address whenever it changes elsewhere, and keeps what is typed past its own change", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const client = answering({ "/api/runs": { runs: [ROW], more: false }, "/api/stats": STATS });
+    const go = vi.fn();
+    const view = render(<History hello={HELLO} client={client} query={new URLSearchParams("words=cat")} go={go} />);
+    await vi.runAllTimersAsync();
+    const box = () => view.get<HTMLInputElement>("#history-words");
+    expect(box().value).toBe("cat");
+    // The top bar's History: the address loses its words, and so does the box.
+    view.rerender(<History hello={HELLO} client={client} query={new URLSearchParams()} go={go} />);
+    await vi.runAllTimersAsync();
+    expect(box().value).toBe("");
+    // Back to an address of other words.
+    view.rerender(<History hello={HELLO} client={client} query={new URLSearchParams("words=dog")} go={go} />);
+    await vi.runAllTimersAsync();
+    expect(box().value).toBe("dog");
+    expect(go).not.toHaveBeenCalled();
+    // The page's own change comes back while more is typed: the box keeps what was typed.
+    input(box(), "dogs");
+    await vi.advanceTimersByTimeAsync(WORDS_WAIT_MS);
+    expect(go).toHaveBeenLastCalledWith("#/history?words=dogs");
+    input(box(), "dogs and");
+    view.rerender(<History hello={HELLO} client={client} query={new URLSearchParams("words=dogs")} go={go} />);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(box().value).toBe("dogs and");
+    // A kit picked while typing changes the address but not its words: the box is left alone.
+    view.rerender(<History hello={HELLO} client={client} query={new URLSearchParams("words=dogs&kit=squint")} go={go} />);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(box().value).toBe("dogs and");
+    view.unmount();
+  });
+
+  it("shows no rows of the filter before under a refusal", async () => {
+    let refuse = false;
+    const client = answering({ "/api/stats": STATS });
+    client.request = vi.fn((_: string, path: string) => (path.startsWith("/api/runs") ? (refuse ? Promise.reject(new Error("refused")) : Promise.resolve({ runs: [ROW], more: false })) : Promise.resolve(STATS))) as Client["request"];
+    const view = render(<History hello={HELLO} client={client} query={new URLSearchParams()} />);
+    await settle();
+    expect(view.all("[data-run]")).toHaveLength(1);
+    refuse = true;
+    view.rerender(<History hello={HELLO} client={client} query={new URLSearchParams("kit=squint")} />);
+    await settle();
+    expect(view.get(".history__problem").textContent).toBe("Error: refused");
+    expect(view.all("[data-run]")).toHaveLength(0);
+    view.unmount();
+  });
+
   it("lists a task's earlier runs, named, and lets the task go", async () => {
     // The old workspace's list of a task's earlier runs (ui/src/screens/workspace.test.tsx):
     // the new design finds them here, from the report's "Earlier runs of this task".
@@ -135,6 +182,18 @@ describe("history", () => {
     expect(view.root.querySelector("img[onerror]")).toBeNull();
     click(view.get(".command__close"));
     expect(view.root.querySelector(".command")).toBeNull();
+    view.unmount();
+  });
+
+  it("shows the command to copy by hand when the clipboard throws", async () => {
+    const client = answering({ "/api/runs": { runs: [ROW], more: false }, "/api/stats": STATS, "/api/runs/r-1/command": { command: "whizbang run x", config_changed: false } });
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: () => { throw new Error("not allowed"); } }, configurable: true });
+    const view = render(<History hello={HELLO} client={client} query={new URLSearchParams()} />);
+    await settle();
+    click(view.all<HTMLButtonElement>(".run-row__button").find((one) => one.textContent === "Copy command")!);
+    await settle();
+    expect(view.get(".command__text").textContent).toBe("whizbang run x");
+    expect(view.get(".command__said").textContent).toBe("Select the command and copy it: the page could not reach the clipboard.");
     view.unmount();
   });
 

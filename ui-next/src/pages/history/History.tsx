@@ -115,12 +115,22 @@ export function History({ hello, client, query, go = goTo, now = Date.now }: His
     setLoading(false);
     setProblem(null);
     const said = (error: unknown) => live && setProblem(error instanceof ApiError ? error.message : String(error));
-    listRuns(client, query).then((page) => {
-      if (!live || mine !== asking.current) return;
-      setRuns(page.runs);
-      setMore(page.more);
-      setLoaded(true);
-    }, said);
+    listRuns(client, query).then(
+      (page) => {
+        if (!live || mine !== asking.current) return;
+        setRuns(page.runs);
+        setMore(page.more);
+        setLoaded(true);
+      },
+      (error: unknown) => {
+        if (!live || mine !== asking.current) return;
+        // The rows of the filter before are not this filter's: none is shown under the refusal.
+        setRuns([]);
+        setMore(false);
+        setLoaded(false);
+        said(error);
+      },
+    );
     figuresOf(client, query).then((found) => live && setFigures(found), said);
     return () => {
       live = false;
@@ -129,11 +139,26 @@ export function History({ hello, client, query, go = goTo, now = Date.now }: His
 
   // The address holds the filter: a change of it is a new address, made from the address as
   // it is now, so two changes made one after the other both stand.
+  // The words this page last put in the address: when the address comes back with them, it is
+  // the page's own change, and the box (where more may have been typed since) keeps its words.
+  const sent = useRef<string | null>(null);
   const set = (name: string, value: string) => {
+    if (name === "words") sent.current = value;
     const hash = typeof location === "undefined" ? "" : location.hash;
     const current = hash.startsWith("#/history") ? new URLSearchParams(hash.split("?")[1] ?? "") : query;
     go(hrefOf({ name: "history", query: withFilter(current, name, value) }));
   };
+  // The address's words changed from elsewhere (the top bar's History, Back, a link): the box
+  // takes them. A change of another field (a kit picked while typing) leaves the box alone.
+  const given = query.get("words") ?? "";
+  const shown = useRef(given);
+  useEffect(() => {
+    if (given === shown.current) return;
+    shown.current = given;
+    const own = sent.current !== null && given === sent.current;
+    sent.current = null;
+    if (!own) setWords(given);
+  }, [given]);
   useEffect(() => {
     if (words.trim() === (query.get("words") ?? "")) return;
     const timer = setTimeout(() => set("words", words.trim()), WORDS_WAIT_MS);

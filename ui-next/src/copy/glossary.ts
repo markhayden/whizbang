@@ -890,6 +890,8 @@ export const COPY = {
     continues: (run: string, step: string) => `It continues run ${run} from ${step}.`,
     gone: "That run is no longer in this store.",
     saved: (name: string) => `Saved ${name}.`,
+    bundling: "Writing the bundle…",
+    noRecord: (said: string) => `The run's record couldn't be read, so its head is not shown: ${said}`,
   },
   command: {
     copy: "Copy command",

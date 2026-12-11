@@ -99,19 +99,22 @@ export function Report({ id, client, hello }: ReportProps) {
   const [problem, setProblem] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
+  const [recordProblem, setRecordProblem] = useState<string | null>(null);
+  const [bundling, setBundling] = useState(false);
   const { copied, copy, close } = useCopyCommand(client);
   useEffect(() => {
     let live = true;
     setHtml(null);
     setRecord(null);
     setProblem(null);
+    setRecordProblem(null);
     reportOf(client, id).then(
       (made) => live && setHtml(made),
       (error: unknown) => live && setProblem(problemOf(error)),
     );
     fetchRecord(client, id).then(
       (found) => live && setRecord(found),
-      () => undefined,
+      (error: unknown) => live && setRecordProblem(COPY.report.noRecord(problemOf(error))),
     );
     return () => {
       live = false;
@@ -131,13 +134,20 @@ export function Report({ id, client, hello }: ReportProps) {
       setSaved(COPY.report.saved(name));
       return;
     }
+    // One bundle at a time: a second pick while one is written starts no second download.
+    if (bundling) return;
+    setBundling(true);
     client.bytes(`/api/runs/${encodeURIComponent(id)}/bundle`).then(
       (blob) => {
+        setBundling(false);
         const name = fileName(task, id, "whizbang-bundle");
         save(blob, name);
         setSaved(COPY.report.saved(name));
       },
-      (error: unknown) => setProblem(problemOf(error)),
+      (error: unknown) => {
+        setBundling(false);
+        setProblem(problemOf(error));
+      },
     );
   };
   return (
@@ -175,6 +185,16 @@ export function Report({ id, client, hello }: ReportProps) {
         <div class="report__command">
           <CommandShown copied={copied} onClose={close} />
         </div>
+      ) : null}
+      {bundling ? (
+        <p class="report__saved" role="status">
+          {COPY.report.bundling}
+        </p>
+      ) : null}
+      {recordProblem ? (
+        <p class="report__problem" role="alert">
+          {recordProblem}
+        </p>
       ) : null}
       {saved ? (
         <p class="report__saved" role="status">

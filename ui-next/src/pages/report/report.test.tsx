@@ -95,6 +95,33 @@ describe("a report", () => {
     view.unmount();
   });
 
+  it("writes one bundle at a time, and says why when the record can't be read", async () => {
+    let done: (blob: Blob) => void = () => undefined;
+    const api = client(() => new Promise<Blob>((resolve) => (done = resolve)));
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:saved");
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const view = render(<Report id="r-1" client={api} hello={HELLO} />);
+    await settle();
+    const exportButton = () => view.all<HTMLButtonElement>(".report__actions button").find((one) => one.textContent?.startsWith("Export"))!;
+    click(exportButton());
+    click(view.all<HTMLButtonElement>(".export [role=menuitem]")[1]!);
+    click(exportButton());
+    click(view.all<HTMLButtonElement>(".export [role=menuitem]")[1]!);
+    expect((api.bytes as ReturnType<typeof vi.fn>).mock.calls.filter((call) => String(call[0]).endsWith("/bundle"))).toHaveLength(1);
+    expect(view.get(".report__saved").textContent).toBe("Writing the bundle…");
+    done(new Blob(["tar"]));
+    await settle();
+    expect(view.get(".report__saved").textContent).toBe("Saved reality-checks-r-1.whizbang-bundle.");
+    view.unmount();
+    const lost = client();
+    lost.request = vi.fn(() => Promise.reject(new Error("gone"))) as Client["request"];
+    const again = render(<Report id="r-1" client={lost} hello={HELLO} />);
+    await settle();
+    expect(again.get(".report__problem").textContent).toBe("The run's record couldn't be read, so its head is not shown: Error: gone");
+    expect(again.root.querySelector("iframe.isolated-frame")).not.toBeNull();
+    again.unmount();
+  });
+
   it("copies its command", async () => {
     const api = client();
     Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn(() => Promise.reject(new Error("denied"))) }, configurable: true });

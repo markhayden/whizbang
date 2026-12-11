@@ -27,7 +27,13 @@ export function useCopyCommand(client: Client, clipboard: Pick<Clipboard, "write
       (view) => {
         if (mine !== asking.current) return;
         setCopied({ run, view, said: "" });
-        const wrote = clipboard?.writeText ? clipboard.writeText(view.command) : Promise.reject(new Error("no clipboard"));
+        let wrote: Promise<void>;
+        try {
+          wrote = clipboard?.writeText ? clipboard.writeText(view.command) : Promise.reject(new Error("no clipboard"));
+        } catch (error) {
+          // A clipboard that throws rather than refuses: the command is shown to copy by hand.
+          wrote = Promise.reject(error);
+        }
         wrote.then(
           () => mine === asking.current && setCopied({ run, view, said: COPY.command.copied }),
           () => mine === asking.current && setCopied({ run, view, said: COPY.command.select }),
