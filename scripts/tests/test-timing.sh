@@ -26,14 +26,14 @@ linux_ci() { here GITHUB_ACTIONS=true RUNNER_OS=Linux RUNNER_ENVIRONMENT=github-
 expect_pass "under the default limit" here "$timing" --junit "$tmp/junit.xml"
 grep -q -E '^whizbang::it +2 +3\.250$' "$tmp/out" || { cat "$tmp/out"; fail "a row per suite: tests and summed seconds"; }
 grep -q -E '^whizbang-core +1 +0\.500$' "$tmp/out" || { cat "$tmp/out"; fail "the second suite's row"; }
-grep -q -F 'test time 2.500s, limit 300s' "$tmp/out" || { cat "$tmp/out"; fail "the total and the default limit"; }
-grep -q -F 'limit 300s: the default, on every runner and machine' "$tmp/out" || { cat "$tmp/out"; fail "why the limit is 300 s"; }
+grep -q -F 'test time 2.500s, limit 360s' "$tmp/out" || { cat "$tmp/out"; fail "the total and the default limit"; }
+grep -q -F 'limit 360s: the default, on every runner and machine' "$tmp/out" || { cat "$tmp/out"; fail "why the limit is 360 s"; }
 grep -q -F "2026-11-17 for the hosted macOS runner and 2026-11-19 everywhere else" "$tmp/out" || { cat "$tmp/out"; fail "the limit names the decisions"; }
 
-# 300 s everywhere, the owner's decisions of 2026-11-17 (the hosted macOS runner) and
-# 2026-11-19 (the Linux runner, a self-hosted one and a Mac outside CI, the owner's own
+# 360 s everywhere (the owner's decision of 2026-12-10; 300 s from the decisions of
+# 2026-11-17 for the hosted macOS runner and 2026-11-19 (the Linux runner, a self-hosted one and a Mac outside CI, the owner's own
 # `just check` among them; until then 180 s): SPEC.md section 13. A run of 181 s, over the
-# old limit, passes on each; one of 301 s fails on each.
+# old limit, passes on each; one of 361 s warns on each.
 at() { sed "s/time=\"2.500\">/time=\"$1\">/" "$tmp/junit.xml" >"$tmp/at-$1.xml"; echo "$tmp/at-$1.xml"; }
 for where in mac_ci linux_ci "here RUNNER_OS=macOS" here \
   "here GITHUB_ACTIONS=true RUNNER_OS=macOS RUNNER_ENVIRONMENT=self-hosted" \
@@ -41,10 +41,10 @@ for where in mac_ci linux_ci "here RUNNER_OS=macOS" here \
   # shellcheck disable=SC2086 # the words of $where are the command and its variables
   expect_pass "$where at 181 s" $where "$timing" --junit "$(at 181.000)"
   # shellcheck disable=SC2086
-  expect_pass "$where at 300 s" $where "$timing" --junit "$(at 300.000)"
+  expect_pass "$where at 360 s" $where "$timing" --junit "$(at 360.000)"
   # shellcheck disable=SC2086
-  expect_fail "$where at 301 s" "test time 301.000s exceeds the limit of 300s" \
-    $where "$timing" --junit "$(at 301.000)"
+  expect_pass "$where at 361 s" $where "$timing" --junit "$(at 361.000)"
+  grep -q -F "warning: test time 361.000s exceeds the limit of 360s" "$tmp/out" || { cat "$tmp/out"; fail "$where at 361 s: warned, not failed"; }
 done
 # The mark of 250 s (plan mU, task T1): past it a run passes and says so, in CI as a
 # warning too; at it, nothing is said.
@@ -55,22 +55,22 @@ expect_pass "past the mark" here "$timing" --junit "$(at 250.500)"
 grep -q -F "test time 250.500s $mark_said" "$tmp/out" || { cat "$tmp/out"; fail "past the mark is said"; }
 ! grep -q -F '::warning' "$tmp/out" || { cat "$tmp/out"; fail "no CI warning outside CI"; }
 expect_pass "past the mark in CI" mac_ci "$timing" --junit "$(at 260.000)"
-grep -q -F '::warning title=Test time past 250s::every fast test: test time 260.000s of 300s' "$tmp/out" ||
+grep -q -F '::warning title=Test time past 250s::every fast test: test time 260.000s of 360s' "$tmp/out" ||
   { cat "$tmp/out"; fail "past the mark in CI is a warning"; }
 
 # A limit that is asked for wins on every runner, and says where it came from.
-expect_fail "the environment's limit on the hosted macOS runner" "exceeds the limit of 200s" \
-  mac_ci WHIZBANG_TIMING_LIMIT=200 "$timing" --junit "$(at 250.000)"
+expect_pass "the environment's limit on the hosted macOS runner" mac_ci WHIZBANG_TIMING_LIMIT=200 "$timing" --junit "$(at 250.000)"
+grep -q -E "warning: test time [0-9.]+s exceeds the limit of 200s" "$tmp/out" || { cat "$tmp/out"; fail "the environment's limit on the hosted macOS runner: warned, not failed"; }
 grep -q -F 'limit 200s: from WHIZBANG_TIMING_LIMIT' "$tmp/out" || { cat "$tmp/out"; fail "the environment's limit says so"; }
-expect_fail "--limit on the hosted macOS runner" "exceeds the limit of 200s" \
-  mac_ci "$timing" --junit "$(at 250.000)" --limit 200
+expect_pass "--limit on the hosted macOS runner" mac_ci "$timing" --junit "$(at 250.000)" --limit 200
+grep -q -E "warning: test time [0-9.]+s exceeds the limit of 200s" "$tmp/out" || { cat "$tmp/out"; fail "--limit on the hosted macOS runner: warned, not failed"; }
 grep -q -F 'limit 200s: from --limit' "$tmp/out" || { cat "$tmp/out"; fail "--limit says so"; }
 
 expect_pass "a limit above the measured time" "$timing" --junit "$tmp/junit.xml" --limit 3
-expect_fail "a limit below the measured time" "test time 2.500s exceeds the limit of 2s" \
-  "$timing" --junit "$tmp/junit.xml" --limit 2
-expect_fail "the limit from the environment" "exceeds the limit of 1s" \
-  env WHIZBANG_TIMING_LIMIT=1 "$timing" --junit "$tmp/junit.xml"
+expect_pass "a limit below the measured time" "$timing" --junit "$tmp/junit.xml" --limit 2
+grep -q -F "warning: test time 2.500s exceeds the limit of 2s" "$tmp/out" || { cat "$tmp/out"; fail "a limit below the measured time: warned, not failed"; }
+expect_pass "the limit from the environment" env WHIZBANG_TIMING_LIMIT=1 "$timing" --junit "$tmp/junit.xml"
+grep -q -E "warning: test time [0-9.]+s exceeds the limit of 1s" "$tmp/out" || { cat "$tmp/out"; fail "the limit from the environment: warned, not failed"; }
 
 # A total or a limit that is not a plain number of seconds cannot pass.
 for bad in NaN 1.5.2 1e3 -1 "" .5; do
@@ -83,7 +83,8 @@ for bad in NaN 1.5.2 1e3 -1 .5; do
 done
 # Numbers are compared as numbers: 10 is more than 9, and 2.5 is not more than 2.50.
 sed 's/time="2.500">/time="10.000">/' "$tmp/junit.xml" >"$tmp/ten.xml"
-expect_fail "ten seconds against a limit of nine" "exceeds the limit of 9s" "$timing" --junit "$tmp/ten.xml" --limit 9
+expect_pass "ten seconds against a limit of nine" "$timing" --junit "$tmp/ten.xml" --limit 9
+grep -q -E "warning: test time [0-9.]+s exceeds the limit of 9s" "$tmp/out" || { cat "$tmp/out"; fail "ten seconds against a limit of nine: warned, not failed"; }
 expect_pass "a limit equal to the measured time" "$timing" --junit "$tmp/junit.xml" --limit 2.50
 
 # jq is needed to find the result file; without it the script says so.
@@ -123,13 +124,14 @@ put_ui() { # <seconds>: the tree, named by the marker
 put_ui 1.250
 expect_pass "the interface's unit tests counted" "$timing" --junit "$tmp/junit.xml" --ui "$tmp/t"
 grep -q -E '^ui: src/app.test.tsx +2 +0\.030$' "$tmp/out" || { cat "$tmp/out"; fail "a row per suite of the interface's tests"; }
-grep -q -F 'test time 3.750s, limit 300s' "$tmp/out" || { cat "$tmp/out"; fail "the interface's seconds join the total"; }
+grep -q -F 'test time 3.750s, limit 360s' "$tmp/out" || { cat "$tmp/out"; fail "the interface's seconds join the total"; }
 [ ! -e "$tmp/t/ui/unit-seconds" ] && [ ! -e "$tmp/t/ui/unit-junit.xml" ] && [ ! -e "$tmp/t/ui-check-ran" ] ||
   fail "the interface's files and the marker are removed once counted"
 expect_pass "a second run without them" "$timing" --junit "$tmp/junit.xml" --ui "$tmp/t"
 grep -q -F 'test time 2.500s,' "$tmp/out" || { cat "$tmp/out"; fail "the interface's seconds are counted once"; }
-put_ui 298.000
-expect_fail "the two together over the one limit" "test time 300.500s exceeds the limit of 300s" "$timing" --junit "$tmp/junit.xml" --ui "$tmp/t"
+put_ui 358.000
+expect_pass "the two together over the one limit" "$timing" --junit "$tmp/junit.xml" --ui "$tmp/t"
+grep -q -F "warning: test time 360.500s exceeds the limit of 360s" "$tmp/out" || { cat "$tmp/out"; fail "the two together over the one limit: warned, not failed"; }
 put_ui NaN
 expect_fail "seconds that are not a number" "are not a number" "$timing" --junit "$tmp/junit.xml" --ui "$tmp/t"
 rm -f "$tmp/t/ui/unit-seconds" "$tmp/t/ui/unit-junit.xml" "$tmp/t/ui-check-ran"
@@ -201,7 +203,8 @@ expect_fail "a part that is not there" "the part must be fast or sweeps" fake "$
 # The real run, opt-in because it runs the whole fast tier a second time: the fast tests,
 # with a limit no run can meet.
 if [ "${WHIZBANG_SLOW_TESTS:-}" = "1" ]; then
-  expect_fail "the real fast tests under a zero limit" "exceeds the limit of 0s" "$timing" --limit 0
+  expect_pass "the real fast tests under a zero limit" "$timing" --limit 0
+  grep -q -E "warning: test time [0-9.]+s exceeds the limit of 0s" "$tmp/out" || { cat "$tmp/out"; fail "the real fast tests under a zero limit: warned, not failed"; }
   grep -q -F 'whizbang::it' "$tmp/out" || { cat "$tmp/out"; fail "the real run prints a row for the binary's tests"; }
 else
   echo "skip: the real run under a zero limit; set WHIZBANG_SLOW_TESTS=1 (just test-scripts-slow)"

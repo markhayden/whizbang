@@ -1027,13 +1027,16 @@ GitHub redirects; the old name must never be reused.
   on the Mac.
 - Pull-request CI: under 10 minutes on GitHub's hosted `macos-15` and `ubuntu-22.04` runners,
   compilation included, with caches.
-- Fast tier's limit (`scripts/timing.sh`): each part's test time is limited to 300 s
-  everywhere. On GitHub's hosted `macos-15` runner by the owner's decision of 2026-11-17,
+- Fast tier's limit (`scripts/timing.sh`): each part's test time is limited to 360 s
+  everywhere, and past it a run warns rather than fails, by the owner's decision of
+  2026-12-10 after milestone U's switch-over (the hosted macOS runner took 309 s on
+  unchanged tests), answering "its ok to raise for now and we can address later"; the
+  process review after milestone U decides it again. Before that, 300 s: On GitHub's hosted `macos-15` runner by the owner's decision of 2026-11-17,
   because its test time varies about two-fold on unchanged code; on Linux CI and the
   owner's Mac, until then 180 s, by the owner's decision of 2026-11-19, answering "raise local (and Linux)
   from 180 to 300 seconds?" with "that is ok also i think". One test stays limited to
   30 s (`.config/nextest.toml`).
-- The fast tests run in two parts, each held to the same 300 s: the sweeps (the test group
+- The fast tests run in two parts, each held to the same limit: the sweeps (the test group
   `crash-sweeps`, which runs two at a time, squint's check of every use case, and slow
   end-to-end modules of finished tools, none starting the pack's worker, moved there in
   December 2026 to use the core the sweeps left idle (plan mU, task T1); named once in `scripts/timing.sh`), and every other
@@ -1045,9 +1048,12 @@ GitHub redirects; the old name must never be reused.
   CI's two parts, each held to 300 seconds?" with "option a is fine". Nothing is dropped:
   both parts run on every pull request that can change them, on every push to `main`, and
   in every `just check`.
-- Chrome tier's limit (`scripts/e2e.sh`): 240 s of test time for the whole tier, by the
-  owner's decision of 2026-11-22 (until then 180 s). In CI it runs in two shards on each
-  runner, `e2e (<runner>, shard <k>)`, each held to 120 s, half of the 240. Since milestone
+- Chrome tier's limit (`scripts/e2e.sh`): 300 s of test time for the whole tier, a warning
+  past it rather than a failure, by the owner's decision of 2026-12-10 after milestone U's
+  switch-over (shards took 121 to 123 s of 120 on unchanged tests), until the process
+  review after milestone U; 240 s by the decision of 2026-11-22, and 180 s before that. In
+  CI it runs in two shards on each runner, `e2e (<runner>, shard <k>)`, each held to 150 s,
+  half of the 300. Since milestone
   U's switch-over the tier runs the one interface's cases (`ui/e2e/`) on both runners, the
   screenshot cases on Linux alone, where their baselines are made (plan mU, task S).
 - In CI the script tests (`scripts/tests/`) run in two shards on each runner,
@@ -1066,7 +1072,7 @@ GitHub redirects; the old name must never be reused.
   alone, none of the Rust check, the sweeps, the release or the Chrome tier when it changes
   only docs, and only the interface's own checks and the script tests on Linux and the
   Chrome tier on both runners when it changes only the interface's sources
-  (`scripts/ci-plan.sh`). The time limits above fail a run past them. `just ui-baselines`
+  (`scripts/ci-plan.sh`). The time limits above warn on a run past them. `just ui-baselines`
   makes the screenshot baselines locally as CI's Ubuntu runner draws them.
 
 These are targets, not measurements: squint's Rust tests alone took about 3 minutes a pass.
