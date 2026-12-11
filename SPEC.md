@@ -1050,7 +1050,8 @@ GitHub redirects; the old name must never be reused.
   in every `just check`.
 - Chrome tier's limit (`scripts/e2e.sh`): 300 s of test time for the whole tier, a warning
   past it rather than a failure, by the owner's decision of 2026-12-10 after milestone U's
-  switch-over (shards took 121 to 123 s of 120 on unchanged tests), until the process
+  switch-over (on the first run on `main` after it, Linux's shard 1 took 123.2 s and
+  macOS's shards 132.8 and 143.7 s, all of 120, on unchanged tests), until the process
   review after milestone U; 240 s by the decision of 2026-11-22, and 180 s before that. In
   CI it runs in two shards on each runner, `e2e (<runner>, shard <k>)`, each held to 150 s,
   half of the 300. Since milestone

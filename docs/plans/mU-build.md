@@ -1400,7 +1400,7 @@ lines the build adds), D4.06, D6.3.
    and says a revoke cancels none; a refused confirmation asks for a fresh review. The task
    form's "Approve…" (B2a) opens it.
 
-- [ ] Done when: `models.test.tsx` (models and keys, get, cancel, remove, allowance read
+- [x] Done when: `models.test.tsx` (models and keys, get, cancel, remove, allowance read
   and reset), `egress.test.tsx` (the dialog's three lines; a refused confirmation),
   screenshots of Models, Where pictures go and D3.5b (Ubuntu, 1440), and the Chrome cases
   `models.spec.ts` (its five old cases, the first now with bytes of bytes),
@@ -1493,9 +1493,11 @@ Files likely touched: `ui-next/src/pages/{compare,examples,records,quit}/**`,
    `docs/guides/playground.md` rewritten for the new screens, with screenshots taken from
    the fixture host; the README's screenshots.
 
-- [ ] Done when: `just check`, `just e2e` and `just smoke` pass with one tree, inside 240 s
+- [x] Done when: `just check`, `just e2e` and `just smoke` pass with one tree, inside 240 s
   of Chrome test time; the parity table has no row that is not green; the tag `mU` is made
-  by the orchestrator on the merge.
+  by the orchestrator on the merge. Ticked by N1: merged as #376 (075c1139). Its own run
+  passed inside the limits; the first run on `main` after it did not, on time alone, and
+  the owner raised the limits (#378; `docs/plans/mU-note.md`, "Timing").
 
 **Decided by the owner on 2026-12-10**, in place of item 1 and beside the rest: the parity
 table is a section of the pull request's description, each old Chrome spec file with the new
