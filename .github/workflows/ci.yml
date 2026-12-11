@@ -18,10 +18,11 @@ concurrency:
 
 jobs:
   # Which jobs run, and on which runners (plan mU, task C1, the owner's decisions of
-  # 2026-12-09, until the switch-over, task S, decides each again: docs/carry-over.md). A
-  # push to main, or a run by hand, runs everything on both runners. A pull request runs the
-  # script tests and the release archive on Linux alone, and when it changes nothing but
-  # docs, or nothing but ui-next, it runs none of the Rust check, the sweeps or the release:
+  # 2026-12-09, decided again by task S, the switch-over: docs/carry-over.md). A push to
+  # main, or a run by hand, runs everything on both runners. A pull request runs the script
+  # tests and the release archive on Linux alone, and when it changes nothing but docs, or
+  # nothing but the interface's sources, it runs none of the Rust check, the sweeps or the
+  # release:
   # scripts/ci-plan.sh says which paths are which, and prints each job's runners as a JSON
   # list, `[]` for a job that does not run. Each job below takes its runners from it, and
   # the aggregate `ci` passes a job only when it ran and succeeded or was planned away and
@@ -36,7 +37,7 @@ jobs:
       release: ${{ steps.plan.outputs.release }}
       e2e: ${{ steps.plan.outputs.e2e }}
       sweeps: ${{ steps.plan.outputs.sweeps }}
-      ui_next: ${{ steps.plan.outputs.ui_next }}
+      ui: ${{ steps.plan.outputs.ui }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -101,17 +102,14 @@ jobs:
           fallback: none
           tool: just@1.59.0,cargo-nextest@0.9.148,cargo-deny@0.20.2,uv@0.12.23
       # Node, at the version scripts/tool-versions.txt pins, for the playground's interface
-      # (ui/, plan m5, task U1; ADR 0043), and for the new one beside it until milestone U's
-      # switch-over (ui-next/, plan mU, task B1b). Pinned to a commit (v7.1.0). npm's cache is
-      # keyed by both trees' package-lock.json; scripts/ui.sh installs each tree's packages
-      # from its own with `npm ci`.
+      # (ui/, plan m5, task U1; plan mU, task S; ADR 0043). Pinned to a commit (v7.1.0).
+      # npm's cache is keyed by ui/package-lock.json; scripts/ui.sh installs the packages
+      # from it with `npm ci`.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 26.13.1
           cache: npm
-          cache-dependency-path: |
-            ui/package-lock.json
-            ui-next/package-lock.json
+          cache-dependency-path: ui/package-lock.json
       # The Python the pack pins (pack/.python-version), for `just test-pack`. From GitHub's
       # releases only: without the mirror, uv tries its maker's own host first. When the
       # cache above already holds it, nothing is downloaded. The folder it is installed in
@@ -195,17 +193,14 @@ jobs:
           fallback: none
           tool: just@1.59.0,cargo-nextest@0.9.148,cargo-deny@0.20.2,uv@0.12.23
       # Node, at the version scripts/tool-versions.txt pins, for the playground's interface
-      # (ui/, plan m5, task U1; ADR 0043), and for the new one beside it until milestone U's
-      # switch-over (ui-next/, plan mU, task B1b). Pinned to a commit (v7.1.0). npm's cache is
-      # keyed by both trees' package-lock.json; scripts/ui.sh installs each tree's packages
-      # from its own with `npm ci`.
+      # (ui/, plan m5, task U1; plan mU, task S; ADR 0043). Pinned to a commit (v7.1.0).
+      # npm's cache is keyed by ui/package-lock.json; scripts/ui.sh installs the packages
+      # from it with `npm ci`.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 26.13.1
           cache: npm
-          cache-dependency-path: |
-            ui/package-lock.json
-            ui-next/package-lock.json
+          cache-dependency-path: ui/package-lock.json
       # The Python the pack pins, as `check` installs it: the set builder's script test
       # (scripts/tests/test-sets.sh) runs on it. From GitHub's releases only; when the cache
       # above already holds it, nothing is downloaded.
@@ -272,11 +267,11 @@ jobs:
       - name: Release smoke, the example that must not compile, the secrets scan, and the release archive made and installed
         run: just ci-release
 
-  # The Chrome tier (plan m5, "Where the Chrome tier runs"; task U1): the fixture host
-  # built, then Playwright's cases in ui/e2e/ against it, and until milestone U's switch-over
-  # the new tree's in ui-next/e2e/ after them (plan mU, task B1b), in the Google Chrome each
-  # hosted image carries, the two trees together held to 240 seconds of test time (`just
-  # e2e`, scripts/e2e.sh). In jobs
+  # The Chrome tier (plan m5, "Where the Chrome tier runs"; task U1; plan mU, task S): the
+  # fixture host built, then Playwright's cases in ui/e2e/ against the page it embeds (and
+  # the screenshot cases against the gallery build, on Linux alone, where their baselines
+  # are made), in the Google Chrome each hosted image carries, held to 240 seconds of test
+  # time (`just e2e`, scripts/e2e.sh). In jobs
   # of their own beside the others, so the fast tier's 300 seconds are untouched. Set up
   # as `check` is, with Node. When a case fails, the report is kept for two weeks. The cases
   # are split in two shards on each runner (WHIZBANG_E2E_SHARD, Playwright's --shard), each
@@ -323,23 +318,17 @@ jobs:
           fallback: none
           tool: just@1.59.0,cargo-nextest@0.9.148,cargo-deny@0.20.2,uv@0.12.23
       # Node, at the version scripts/tool-versions.txt pins, for the playground's interface
-      # (ui/, plan m5, task U1; ADR 0043), and for the new one beside it until milestone U's
-      # switch-over (ui-next/, plan mU, task B1b). Pinned to a commit (v7.1.0). npm's cache is
-      # keyed by both trees' package-lock.json; scripts/ui.sh installs each tree's packages
-      # from its own with `npm ci`.
+      # (ui/, plan m5, task U1; plan mU, task S; ADR 0043). Pinned to a commit (v7.1.0).
+      # npm's cache is keyed by ui/package-lock.json; scripts/ui.sh installs the packages
+      # from it with `npm ci`.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 26.13.1
           cache: npm
-          cache-dependency-path: |
-            ui/package-lock.json
-            ui-next/package-lock.json
-      # Until the switch-over (task S) the new tree's cases run on Linux alone, where its
-      # screenshot baselines are made; macOS runs the old tree's (scripts/e2e.sh).
+          cache-dependency-path: ui/package-lock.json
       - name: The Chrome tier
         env:
           WHIZBANG_E2E_SHARD: ${{ matrix.shard }}/2
-          WHIZBANG_E2E_TREES: ${{ matrix.os == 'macos-15' && 'ui' || 'both' }}
         run: just e2e
       # Pinned to a commit (v7.0.2).
       - name: The Playwright report of a failed run
@@ -408,13 +397,14 @@ jobs:
       - name: The sweeps of the fast tests
         run: just timing-sweeps
 
-  # The new interface's own checks when a pull request changes ui-next/ and nothing that
+  # The interface's own checks when a pull request changes its sources and nothing that
   # runs `check`, which holds them otherwise (`just ui-check`): its type check, its tokens,
-  # its unit tests and its build (`scripts/ui.sh check next`). Node alone; no Rust.
-  ui-next:
-    name: ui-next
+  # its unit tests, and its build against the committed ui/dist/ and the host's list of it
+  # (`scripts/ui.sh check`). Node alone; no Rust.
+  ui:
+    name: ui
     needs: changes
-    if: needs.changes.outputs.ui_next != '[]'
+    if: needs.changes.outputs.ui != '[]'
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     steps:
@@ -425,11 +415,9 @@ jobs:
         with:
           node-version: 26.13.1
           cache: npm
-          cache-dependency-path: |
-            ui/package-lock.json
-            ui-next/package-lock.json
-      - name: The new interface's type check, tokens, unit tests and build
-        run: scripts/ui.sh check next
+          cache-dependency-path: ui/package-lock.json
+      - name: The interface's type check, tokens, unit tests and build
+        run: scripts/ui.sh check
 
   # The secrets scan and the attribution check over every commit, in a job of its own
   # beside the others: on a branch that adds many files it takes minutes, and in the
@@ -474,7 +462,7 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [changes, check, scripts, release, e2e, sweeps, ui-next, secrets]
+    needs: [changes, check, scripts, release, e2e, sweeps, ui, secrets]
     runs-on: ubuntu-22.04
     steps:
       - name: Every job passed, or was planned away
@@ -485,5 +473,5 @@ jobs:
           test "${{ needs.release.result }}" = "${{ needs.changes.outputs.release == '[]' && 'skipped' || 'success' }}"
           test "${{ needs.e2e.result }}" = "${{ needs.changes.outputs.e2e == '[]' && 'skipped' || 'success' }}"
           test "${{ needs.sweeps.result }}" = "${{ needs.changes.outputs.sweeps == '[]' && 'skipped' || 'success' }}"
-          test "${{ needs.ui-next.result }}" = "${{ needs.changes.outputs.ui_next == '[]' && 'skipped' || 'success' }}"
+          test "${{ needs.ui.result }}" = "${{ needs.changes.outputs.ui == '[]' && 'skipped' || 'success' }}"
           test "${{ needs.secrets.result }}" = "success"

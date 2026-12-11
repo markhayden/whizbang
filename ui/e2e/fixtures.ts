@@ -1,5 +1,7 @@
-// What the Chrome cases share: the fixture host, one for each worker in a new store, and a
-// second origin a case can serve a page from (plan m5, task U1, items 5 and 7).
+// What the Chrome cases share (plan mU, task B1b, item 7): the fixture host, one for each
+// worker in a new store, serving the page it embeds, or the build its project names
+// (`--page-dir`, a debug build's switch, plan mU, task B1a), and a second origin a case can
+// serve a page from.
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -30,8 +32,14 @@ export interface OtherOrigin {
 /** The fixture host's binary: `scripts/e2e.sh` builds it and names it here. */
 export const BINARY = process.env.WHIZBANG_PLAY_FIXTURE ?? "../target/debug/examples/play_fixture";
 
-export async function startHost(store: string, more: string[] = []): Promise<{ host: Host; child: ChildProcess }> {
-  const child = spawn(BINARY, ["--store", store, "--stdin-quit", ...more], { stdio: ["pipe", "pipe", "inherit"] });
+/** The folder of the page's build: empty for the page the host embeds, or the gallery build (playwright.config.ts). */
+export interface PageOptions {
+  pageDir: string;
+}
+
+export async function startHost(store: string, pageDir: string, more: string[] = []): Promise<{ host: Host; child: ChildProcess }> {
+  const page = pageDir ? ["--page-dir", pageDir] : [];
+  const child = spawn(BINARY, ["--store", store, "--stdin-quit", ...page, ...more], { stdio: ["pipe", "pipe", "inherit"] });
   const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
   const line = await new Promise<string>((resolve, reject) => {
     const lines = createInterface({ input: child.stdout! });
@@ -65,9 +73,9 @@ export async function stopHost(child: ChildProcess): Promise<void> {
  * A second fixture host of the case's own, started with these options (`--third-kit`) in a
  * new store, and stopped when `use` is done.
  */
-export async function withHost<T>(more: string[], use: (host: Host) => Promise<T>): Promise<T> {
+export async function withHost<T>(pageDir: string, more: string[], use: (host: Host) => Promise<T>): Promise<T> {
   const store = mkdtempSync(join(tmpdir(), "whizbang-e2e-"));
-  const { host, child } = await startHost(store, more);
+  const { host, child } = await startHost(store, pageDir, more);
   try {
     return await use(host);
   } finally {
@@ -76,11 +84,12 @@ export async function withHost<T>(more: string[], use: (host: Host) => Promise<T
   }
 }
 
-export const test = base.extend<object, { host: Host; otherOrigin: OtherOrigin }>({
+export const test = base.extend<object, PageOptions & { host: Host; otherOrigin: OtherOrigin }>({
+  pageDir: ["", { scope: "worker", option: true }],
   host: [
-    async ({}, use) => {
+    async ({ pageDir }, use) => {
       const store = mkdtempSync(join(tmpdir(), "whizbang-e2e-"));
-      const { host, child } = await startHost(store);
+      const { host, child } = await startHost(store, pageDir);
       try {
         await use(host);
       } finally {

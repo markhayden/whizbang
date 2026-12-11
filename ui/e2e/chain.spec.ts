@@ -1,97 +1,87 @@
-// Guided chain replay (plan m7, task U2, item 2; the acceptance row "Guided chain replay in
-// the playground"): a chain picked in History and bundled, taken in on the Bundles page,
-// and replayed one ordinary run a step, each step reviewed as a draft and run only when
-// Run is pressed, its linked input bound to the new run of the step before.
-import { readFileSync } from "node:fs";
+// Chain replay (plan mU, task B9a; frame D3.9): a chain of a removal and its check, bundled
+// and taken in, replayed one ordinary run a step, each step reviewed as a draft and run only
+// when Run is pressed, its linked input bound to the new run of the step before; Stop, and
+// a reopened tab; and a link whose output count changed, which stops the chain and says why.
+// Carried from ui/e2e/chain.spec.ts.
 import { expect, test } from "./fixtures";
-import { api, file, give, openAt, runOf, runWhenReady } from "./play";
+import { give, openForm } from "./form";
+import { script } from "./models";
+import { api, runOf, runWhenReady, type Recorded } from "./run";
 import { bundledVia, chainVia } from "./bundled";
 
-interface Recorded {
-  arguments: Array<{ name: string; value: unknown }>;
-  inputs: Array<{ port: string; id: string }>;
-  outputs: Array<{ port: string; type: string; id: string }>;
-  replayed: { run: string; bundle: { digest: string; step: number } | null; mode: string } | null;
+type Replayed = Recorded & { replayed: { run: string; bundle: { digest: string; step: number } | null; mode: string } | null };
+
+test.afterEach(async ({ request, host }) => {
+  await script(request, host, "reset");
+});
+
+/** The chain page's Run, once its cost has been reviewed. */
+async function runStep(page: import("@playwright/test").Page, step: number): Promise<string> {
+  const run = page.getByRole("button", { name: new RegExp(`^Run step ${step} · `) });
+  await expect(run).toBeEnabled();
+  await run.click();
+  await expect(page).toHaveURL(/#\/run\//);
+  await expect(page.locator(".run-main .answer, .run-main .callout").first()).toBeVisible();
+  return runOf(page);
 }
 
-test("a chain of a removal and its check replays one ordinary run a step, binds the new output and shows its changed identity", async ({ page, request, host }) => {
+test("removal and check replay a step at a time and bind the new output", async ({ page, request, host }) => {
   const chain = await chainVia(request, host, 71, "the hose");
-  // Picked in History in the order they ran: the host names the link between them.
-  await openAt(page, host, "#/history");
-  await page.getByRole("button", { name: "Make a chain" }).click();
-  await page.locator(`[data-run="${chain.removal}"] .history__pin-button`, { hasText: "Pick" }).click();
-  await page.locator(`[data-run="${chain.check}"] .history__pin-button`, { hasText: "Pick" }).click();
-  await expect(page.locator(".history__chain-title")).toHaveText("Making a chain · 2 picked · 1 link");
-  await expect(page.locator(".history__chain")).toContainText("1's image → 2's");
-  const downloading = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Bundle chain" }).click();
-  const saved = await (await downloading).path();
-  // What was saved is said once the panel closes (N1's pass, finding 5).
-  await expect(page.locator(".history__chain")).toHaveCount(0);
-  await expect(page.locator(".history__saved")).toHaveText(new RegExp(`^Saved chain-${chain.removal}\\.whizbang-bundle: a chain of 2 steps, [0-9.]+ KB\\. Take it into another playground on its Bundles page\\.$`));
-  // Taken in on the Bundles page: checked whole, its steps and their link shown.
-  await page.goto(`${host.address}#/bundles`);
-  await page.locator(".bundles__drop input[type=file]").setInputFiles({ name: "chain.whizbang-bundle", mimeType: "application/octet-stream", buffer: readFileSync(saved) });
-  await expect(page).toHaveURL(/#\/bundles\/sha256:[0-9a-f]{64}$/);
-  const card = page.locator(".bundle-card");
+  const digest = await bundledVia(request, host, [chain.removal, chain.check]);
+  // The bundle's page shows its steps and their link, and starts the chain.
+  await openForm(page, host, `#/bundles/${digest}`);
+  const card = page.locator(".bundles-card--shown");
   await expect(card).toContainText("A chain of 2 steps");
   await expect(card).toContainText("step 1 replays offline");
-  await card.getByRole("button", { name: "Start the chain" }).click();
-  await expect(page).toHaveURL(/#\/chain\//);
-  await expect(page.locator(".chain-step--review")).toContainText("1 ·");
-  // Step 1 opens as a draft and runs nothing; the person changes its picture and runs it.
-  await page.getByRole("button", { name: "Review step 1" }).click();
-  await expect(page).toHaveURL(/#\/k\/rascal\/remove_prompt$/);
-  await expect(page.locator(".workspace__chain")).toContainText("STEP 1 OF 2");
+  await expect(card).toContainText("↳ link: 1's image → 2's");
+  await card.getByRole("button", { name: "Replay a step at a time" }).click();
+  await expect(page).toHaveURL(new RegExp(`#/chain/${digest}$`));
+  await expect(page.locator(".chain-step--review")).toContainText("1 · Remove what you name");
+  await expect(page.locator(".chain-draft__line")).toContainText("draft · step 1 of Remove what you name · nothing runs until you press Run");
+  // Opening a step runs nothing.
   expect((await api<{ runs: unknown[] }>(request, host, "/api/runs?open=1")).runs).toHaveLength(0);
-  await page.locator(".field:has(#field-image)").getByRole("button", { name: "Clear" }).click();
-  await give(page, "image", file("chain-other.png", 72));
-  await runWhenReady(page);
-  const first = runOf(page);
-  // Continue: step 2 opens with its candidate bound to step 1's new output, which differs
-  // from the one recorded.
-  const next = page.locator(".chain-card").getByRole("button", { name: "Continue to step 2" });
-  await expect(next).toBeVisible();
-  // Each step by its task's title, as the chain's page names it (N1's pass, finding 3).
-  await expect(page.locator(".chain-card__title")).toHaveText("Step 1 · Remove what you name ended");
-  await expect(page.locator(".chain-card__line")).toContainText("Its outputs go to step 2, Check an edit.");
-  await next.click();
-  await expect(page).toHaveURL(/#\/k\/squint\/source-fidelity$/);
-  await expect(page.locator(".workspace__chain")).toContainText("STEP 2 OF 2");
+  // Changed in its form (another picture), and run there as the chain's step.
+  await page.getByRole("button", { name: "Change in the form…" }).click();
+  await expect(page).toHaveURL(/#\/k\/rascal\/remove_prompt$/);
+  await expect(page.locator(".task-form__chain")).toContainText("step 1 of");
+  await page.locator(".task-field[data-field=image]").getByRole("button", { name: "Change" }).click();
+  await give(page, "image", "chain-other.png", 72);
+  const first = await runWhenReady(page);
+  // Its result names the chain: Continue opens step 2.
+  const ties = page.getByRole("region", { name: "The chain" });
+  await expect(ties.locator(".chain-card__title")).toHaveText("Step 1 · Remove what you name ended");
+  await expect(ties).toContainText("Its outputs go to step 2, Check an edit.");
+  await ties.getByRole("link", { name: "Continue to step 2" }).click();
+  await expect(page).toHaveURL(new RegExp(`#/chain/${digest}$`));
+  await expect(page.locator(".chain-step--ended")).toContainText(first.slice(0, 6));
+  // Step 2's candidate is step 1's new output, which differs from the one recorded.
   await expect(page.locator(".chain-binding--differs")).toContainText("differs from recorded");
-  await runWhenReady(page);
-  const second = runOf(page);
-  await expect(page.locator(".chain-card")).toContainText("Chain done");
-  await expect(page.locator(".chain-card .chain-step__name")).toHaveText(["1 · Remove what you name", "2 · Check an edit"]);
-  await expect(page.locator(".chain-card").getByRole("button", { name: "Compare last step" })).toBeVisible();
+  const second = await runStep(page, 2);
+  await expect(page.getByRole("region", { name: "The chain" })).toContainText("Chain done");
   // Each step's run is an ordinary run that names the bundle and its step.
-  const made = await api<Recorded>(request, host, `/api/runs/${first}/record`);
-  const checked = await api<Recorded>(request, host, `/api/runs/${second}/record`);
-  expect(made.replayed?.bundle?.step).toBe(0);
-  expect(checked.replayed?.bundle?.step).toBe(1);
-  expect(checked.replayed?.mode).toBe("live");
+  const made = await api<Replayed>(request, host, `/api/runs/${first}/record`);
+  const checked = await api<Replayed>(request, host, `/api/runs/${second}/record`);
+  expect(made.replayed?.bundle).toEqual({ digest, step: 0 });
+  expect(checked.replayed?.bundle).toEqual({ digest, step: 1 });
   const output = made.outputs.find((one) => one.port === "image")!.id;
   expect(checked.inputs.map((one) => one.id)).toContain(output);
-  // The check's draft was left as it was: its call is the recorded one, the job's
-  // requirements and all (N1's pass, finding 4).
-  const recorded = await api<Recorded>(request, host, `/api/runs/${chain.check}/record`);
+  // The check's call is the recorded one: its job, requirements and all.
+  const recorded = await api<Replayed>(request, host, `/api/runs/${chain.check}/record`);
   const job = (record: Recorded) => record.arguments.find((one) => one.name === "job")?.value;
-  expect(job(recorded)).toContain("RQ1");
   expect(job(checked)).toBe(job(recorded));
 });
 
 test("stop leaves the chain and a reopened tab finds its runs", async ({ page, request, host }) => {
   const chain = await chainVia(request, host, 73, "the cup");
   const digest = await bundledVia(request, host, [chain.removal, chain.check]);
-  await openAt(page, host, `#/chain/${digest}`);
-  await page.getByRole("button", { name: "Review step 1" }).click();
-  await runWhenReady(page);
-  const first = runOf(page);
-  await page.locator(".chain-card").getByRole("button", { name: "Stop" }).click();
-  await expect(page.locator(".chain-card")).toContainText("You stopped this chain here");
-  // Another tab of the same page: the chain is read again from its runs and its bundle.
+  await openForm(page, host, `#/chain/${digest}`);
+  const first = await runStep(page, 1);
+  const ties = page.getByRole("region", { name: "The chain" });
+  await ties.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(ties).toContainText("You stopped this chain here");
+  // Another tab of the same page: the chain is read again from its bundle and its runs.
   const other = await page.context().newPage();
-  await openAt(other, host, `#/chain/${digest}`);
+  await openForm(other, host, `#/chain/${digest}`);
   await expect(other.locator(".chain-step--ended")).toHaveCount(1);
   await expect(other.locator(".chain-step--ended")).toContainText(first.slice(0, 6));
   await expect(other.locator(".chain-step--stopped")).toHaveCount(1);
@@ -99,5 +89,27 @@ test("stop leaves the chain and a reopened tab finds its runs", async ({ page, r
   // Nothing ran on its own: one run of the chain, and nothing going.
   expect((await api<{ runs: unknown[] }>(request, host, "/api/runs?open=1")).runs).toHaveLength(0);
   expect((await api<{ runs: Array<{ run: string }> }>(request, host, "/api/runs?replayed=only")).runs.map((one) => one.run)).toContain(first);
+  // Going on opens step 2 again, bound to step 1's run.
+  await other.getByRole("button", { name: "Go on with the chain" }).click();
+  await expect(other.locator(".chain-step--review")).toContainText("2 ·");
   await other.close();
+});
+
+test("a link whose output count changed stops the chain and says why", async ({ page, request, host }) => {
+  const chain = await chainVia(request, host, 75, "the rake");
+  const digest = await bundledVia(request, host, [chain.removal, chain.check]);
+  await openForm(page, host, `#/chain/${digest}`);
+  // Step 1 runs again and finds nothing: it makes no picture where the recorded run made one.
+  await script(request, host, "nothing");
+  await expect(page.getByRole("button", { name: /^Run step 1 · / })).toBeEnabled();
+  const first = await runStep(page, 1);
+  await script(request, host, "reset");
+  await page.getByRole("region", { name: "The chain" }).getByRole("link", { name: "Continue to step 2" }).click();
+  // Step 2 is not opened: the chain stops there, the step says why, naming both counts.
+  await expect(page.locator(".chain-step--blocked")).toContainText("2 ·");
+  const failed = page.locator(".step-failed");
+  await expect(failed).toContainText("2 · Check an edit didn't run");
+  await expect(failed).toContainText(`step 1's new run ${first} made no output there, where the recorded run made 1`);
+  await expect(page.getByRole("button", { name: /^Run step/ })).toHaveCount(0);
+  expect((await api<{ runs: unknown[] }>(request, host, "/api/runs?open=1")).runs).toHaveLength(0);
 });

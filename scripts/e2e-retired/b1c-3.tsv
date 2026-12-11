@@ -1,7 +1,0 @@
-# What task B1c-3 of plan mU retires: each old unit group whose every assertion is in a
-# green test of the new tree. Fields, apart by tabs: the old file, the old title (a unit
-# group's `describe`), the replacement's file and its title. scripts/ui.sh leaves these
-# groups out of its unit tests; scripts/tests/test-e2e.sh holds every line to owners.tsv.
-ui/src/components/navigation.test.tsx	Breadcrumb	ui-next/src/components/kept.test.tsx	where you are and Search
-ui/src/components/navigation.test.tsx	KitSwitcher	ui-next/src/components/kept.test.tsx	the kit menu
-ui/src/components/navigation.test.tsx	TopBar, Wordmark and BrandArt	ui-next/src/components/kept.test.tsx	the top bar, the wordmark and the brand art

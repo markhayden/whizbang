@@ -1497,6 +1497,14 @@ Files likely touched: `ui-next/src/pages/{compare,examples,records,quit}/**`,
   of Chrome test time; the parity table has no row that is not green; the tag `mU` is made
   by the orchestrator on the merge.
 
+**Decided by the owner on 2026-12-10**, in place of item 1 and beside the rest: the parity
+table is a section of the pull request's description, each old Chrome spec file with the new
+cases that hold it, and each appendix C row closed or carried in one line; it does not gate
+the merge, `scripts/e2e-retired/` is not rebuilt and `--old-all` is not run. Of the four
+lightened checks (`docs/carry-over.md`), the macOS Chrome cases come back and the other
+three stay; the time limits fail again; and a live replay's kept preparation handle is tied
+to its run (ADR 0041, the replay route).
+
 Files likely touched: `ui/**` (the move), `crates/whizbang-serve/src/play/assets.rs`,
 `scripts/{ui,e2e,timing}.sh`, `scripts/e2e-retired/`, `scripts/tests/`, `SPEC.md`, ADRs
 0041 and 0043, `docs/guides/playground.md`, `README.md`.

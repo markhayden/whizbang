@@ -376,20 +376,21 @@ check_rules() {
     { echo "rules: the fresh-clone checklist must name, in order: just setup, WHIZBANG_WORDLIST, just scan"; return 1; }
 
   row=$(grep '^| Push |' "$file" || true)
-  for text in 'One full `just check` on exactly the tree being pushed' '`git status --short` prints nothing after the commit' \
-    'one `just e2e` before it only when `ui/`, `ui-next/` or the playground'"'"'s host changed' \
-    'After a CI failure: fix it, run the test that failed, one full `just check`, and push again.' \
+  for text in 'The tests of what changed, passed on exactly the tree being pushed' '`git status --short` prints nothing after the commit' \
+    'no full `just check` or `just e2e`, which CI runs on the pushed head, and CI is the gate' \
+    'After a CI failure: fix it, run the test that failed, and push again.' \
     '`just scan`' 'pre-push hook' 'Never push with `--no-verify`'; do
     case "$row" in *"$text"*) ;; *) echo "rules: the Push row must say: $text"; return 1 ;; esac
   done
-  # The owner's decision of 2026-12-09 (plan mU, task C1): the tests of what changed while
-  # working, no full check for a commit, and a reviewer that relies on a green CI.
+  # The owner's decisions of 2026-12-09 (plan mU, task C1) and 2026-12-10, kept by task S:
+  # the tests of what changed while working and before a push, no full check for a commit
+  # or a push, one review pass, and a reviewer that relies on a green CI.
   row=$(grep '^| While working |' "$file" || true)
   for text in '`just test-only ...`' 'A commit needs no full check' '| Whoever builds |'; do
     case "$row" in *"$text"*) ;; *) echo "rules: the While working row must say: $text"; return 1 ;; esac
   done
   row=$(grep '^| Review |' "$file" || true)
-  for text in 'When CI is green on the exact head under review' '`just scan-range <base> <head>`' \
+  for text in 'One review pass.' 'When CI is green on the exact head under review' '`just scan-range <base> <head>`' \
     'not the full `just check` or `just e2e`' 'When CI is not green on that head: wait for it, or run the full `just check`' '| The reviewer |'; do
     case "$row" in *"$text"*) ;; *) echo "rules: the Review row must say: $text"; return 1 ;; esac
   done
@@ -406,7 +407,7 @@ check_rules() {
   case "$builder" in *'Pushes'*'opens the pull request'*'Never merges a pull'*'request or into `main`, never pushes to `main`, never tags.'*) ;; *)
     echo "rules: the builder pushes its branch, opens the pull request and never merges"; return 1 ;; esac
   for text in '- **Reviewer:**' '- **Orchestrator:**' 'Only the orchestrator merges.' 'never a squash' \
-    'Run one full `just check`, and `just scan`, before a push; while working, the tests of' \
+    'Run the tests of what changed while working and before a push, and `just scan` before a' \
     'Add `Co-Authored-By`, "Generated with", or any agent or model name to a commit, a pull' \
     'They are not the boundary.' \
     'The path may be given to another agent working in this repo.' \
@@ -449,7 +450,8 @@ changed '/^- Add `Co-Authored-By`/d' 'must say: Add `Co-Authored-By`'
 changed 's/Only the orchestrator merges\.//' "must say: Only the orchestrator merges."
 changed 's/Never merges a pull$/Never pushes a pull/' "the builder pushes its branch"
 changed '/^| Push |/s/ on exactly the tree being pushed//' "the Push row must say"
-changed '/^| Push |/s/ only when `ui\/`, `ui-next\/` or the playground.s host changed//' "the Push row must say"
+changed '/^| Push |/s/no full `just check` or `just e2e`, which CI runs on the pushed head, and CI is the gate/one full `just check`/' "the Push row must say"
+changed '/^| Review |/s/One review pass\. //' "the Review row must say"
 changed '/^| While working |/s/ A commit needs no full check//' "the While working row must say"
 changed '/^| Review |/s/not the full `just check` or `just e2e`/the full `just check`/' "the Review row must say"
 changed '/^| Review |/d' "the Review row must say"

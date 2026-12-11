@@ -3,8 +3,7 @@
 #
 #   scripts/timing.sh [--limit SECONDS] [--junit FILE] [--part fast|sweeps]
 #
-# Fails when a test fails, and warns when test time exceeds the limit (a failure again from
-# milestone U's switch-over, task S; the owner's decision of 2026-12-10). The limit is --limit, else
+# Fails when a test fails, and when test time exceeds the limit. The limit is --limit, else
 # WHIZBANG_TIMING_LIMIT, else 300 seconds everywhere: on GitHub's hosted runners, on a
 # self-hosted runner, and on any machine outside CI, the owner's Mac among them (SPEC.md
 # section 13). The owner set 300 seconds on the hosted macOS runner on 2026-11-17, whose
@@ -23,17 +22,17 @@
 # --junit FILE prints the table for a saved result file and runs nothing; it exists for
 # scripts/tests/test-timing.sh.
 #
-# The playground interfaces' unit tests are counted too, under the same limit (plan m5,
+# The playground interface's unit tests are counted too, under the same limit (plan m5,
 # "Fast-tier cost"; plan mU, "How new tests stay inside the budgets"): `just ui-check`, which
-# `just check` runs just before the part fast, leaves each tree's seconds and results in
-# target/ui/ (the old tree) and target/ui-next/ (the new one), unit-seconds and
-# unit-junit.xml, and names the trees it ran in target/ui-check-ran (`ui`, `next`). Each tree
-# the marker names is counted exactly once: its suites are rows of the table, its seconds
-# join the total, and its two files and the marker are removed, so a later run without
-# `ui-check` does not count them again. It fails when the marker names a tree whose files
-# are missing or unreadable, or a tree it does not know, and when a tree's files are there
-# that the marker does not name (left by a run that was never counted). --ui DIR reads the
-# marker and the two folders from DIR instead of target/ (scripts/tests/test-timing.sh).
+# `just check` runs just before the part fast, leaves their seconds and results in
+# target/ui/, unit-seconds and unit-junit.xml, and names the tree it ran in
+# target/ui-check-ran (`ui`). When the marker names it, it is counted exactly once: its
+# suites are rows of the table, its seconds join the total, and its two files and the
+# marker are removed, so a later run without `ui-check` does not count them again. It fails
+# when the marker names the tree and its files are missing or unreadable, or names anything
+# else, and when the files are there and the marker does not name them (left by a run that
+# was never counted). --ui DIR reads the marker and the folder from DIR instead of target/
+# (scripts/tests/test-timing.sh).
 #
 # --part fast|sweeps runs one of two parts of the fast tests, each under the same limit;
 # without it every fast test runs in one run, by hand (`just timing`) or by
@@ -155,7 +154,7 @@ awk '
   /<testcase /  { tests[suite] += 1; secs[suite] += attr("time") }
   END { for (i = 1; i <= n; i++) printf "%-44s %6d %9.3f\n", order[i], tests[order[i]], secs[order[i]] }
 ' "$junit"
-# The interfaces' unit tests, each tree `just ui-check` ran, counted once: their rows, and
+# The interface's unit tests, when `just ui-check` ran them, counted once: their rows, and
 # their seconds added to the total.
 if [ -n "$ui" ]; then
   marker="$ui/ui-check-ran"
@@ -164,11 +163,11 @@ if [ -n "$ui" ]; then
     [ -r "$marker" ] || { echo "timing: $marker cannot be read" >&2; exit 1; }
     named=$(cat "$marker")
     for tree in $named; do
-      case "$tree" in ui | next) ;; *) echo "timing: $marker names a tree that is not ui or next: $tree" >&2; exit 1 ;; esac
+      case "$tree" in ui) ;; *) echo "timing: $marker names a tree that is not ui: $tree" >&2; exit 1 ;; esac
     done
   fi
-  for tree in ui next; do
-    if [ "$tree" = next ]; then dir="$ui/ui-next"; else dir="$ui/ui"; fi
+  for tree in ui; do
+    dir="$ui/ui"
     ran=0
     for one in $named; do [ "$one" != "$tree" ] || ran=1; done
     if [ "$ran" = 0 ]; then
@@ -182,7 +181,7 @@ if [ -n "$ui" ]; then
       { echo "timing: $marker names $tree, and its results in $dir are missing or unreadable" >&2; exit 1; }
     ui_seconds=$(sed -n '1p' "$dir/unit-seconds")
     is_seconds "$ui_seconds" || { echo "timing: the seconds in $dir/unit-seconds are not a number: $ui_seconds" >&2; exit 1; }
-    if [ "$tree" = next ]; then label="ui-next"; else label="ui"; fi
+    label=ui
     awk -v label="$label" '
       function attr(name,    m) {
         if (match($0, " " name "=\"[^\"]*\"")) {
@@ -212,11 +211,9 @@ if [ "$test_status" -ne 0 ]; then
   exit "$test_status"
 fi
 if awk -v t="$total" -v l="$limit" 'BEGIN { exit !(t + 0 > l + 0) }'; then
-  # A warning, not a failure, until milestone U's switch-over (the owner's decision of
-  # 2026-12-10; task S turns it back into a failure: docs/carry-over.md).
-  echo "timing: warning: test time ${total}s exceeds the limit of ${limit}s" >&2
+  echo "timing: test time ${total}s exceeds the limit of ${limit}s" >&2
   echo "timing: review coverage first, then speed a test up or move it to another tier (SPEC.md section 13)" >&2
-  [ "${GITHUB_ACTIONS:-}" != true ] || echo "::warning title=Test time past its limit::${what}: test time ${total}s of ${limit}s"
+  exit 1
 fi
 }
 main "$@"; exit

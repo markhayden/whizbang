@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Which of CI's jobs run, and on which runners (.github/workflows/ci.yml, its first job
-# `changes`; plan mU, task C1, the owner's decisions of 2026-12-09). Until milestone U's
-# switch-over (task S, which decides each of these again: docs/carry-over.md).
+# `changes`; plan mU, task C1, the owner's decisions of 2026-12-09, decided again by task S,
+# the switch-over, on 2026-12-10: the macOS script tests and release archive on main only,
+# and the path skips, are kept; the Chrome tier runs on both runners again, now that there
+# is one interface: docs/carry-over.md).
 #
 #   scripts/ci-plan.sh push|workflow_dispatch
 #                    everything, on both runners: a push to main is never lightened
@@ -21,23 +23,27 @@
 # - docs: a path under docs/, or a Markdown file at the top of the repo, that nothing the
 #   lightened jobs run can read: not under docs/reference/, docs/results/, docs/baseline/ or
 #   docs/guides/ (which the crates' tests read by folder), and not named, as written, in any
-#   tracked file under crates/, pack/, ui/, ui-next/, tools/, fixtures/, gates/, labs/,
+#   tracked file under crates/, pack/, ui/, tools/, fixtures/, gates/, labs/,
 #   evalsets/, .config/, the justfile or a script under scripts/ but its tests. A name in a
 #   comment counts too: when in doubt, it runs.
-# - ui-next: a path under ui-next/ but its package.json, package-lock.json, licences/ and
-#   public/fonts/, which the release archive's licence check reads (scripts/package.sh). No
-#   read check here: the read check above is for docs paths only, and a ui-next path always
-#   gets the script tests on Linux, because some of them hold ui-next/ (test-e2e its
-#   Playwright configuration and the replacements of retired cases, test-ui its checks).
+# - ui: a path under ui/ but its dist/, which the binary embeds, and its package.json,
+#   package-lock.json, licences/ and public/ (the fonts, which the release archive's licence
+#   check reads, scripts/package.sh, and the files the build copies into dist/ as they
+#   are). A change to the sources changes the build's hashed names, and so dist/ and the
+#   host's list of them in crates/, both other paths; a change of a source alone, with
+#   dist/ not built again, is one `ui` job's check refuses (`scripts/ui.sh check`). No read
+#   check here: the read check above is for docs paths only, and a ui path always gets the
+#   script tests on Linux, because some of them hold ui/ (test-e2e its Playwright
+#   configuration, test-ui its checks).
 # - anything else.
 # A pull request with one path of the third kind, or with no path at all, or whose paths
 # cannot be listed, runs everything as before, but the script tests and the release archive
-# on Linux alone: `check`, `sweeps` and `e2e` on both runners (e2e on macOS runs the old
-# tree's cases only, ui-next's being Linux's until the switch-over), `scripts` and `release`
-# on ubuntu-22.04. Otherwise nothing of the Rust check, the sweeps or the release runs:
-# `scripts` on Linux when a docs or a ui-next path changed (the script tests read docs/, the
-# rules and parts of ui-next/), and the light job `ui-next` (its type check, tokens, unit
-# tests and build) and `e2e` on Linux when a ui-next path changed.
+# on Linux alone: `check`, `sweeps` and `e2e` on both runners, `scripts` and `release` on
+# ubuntu-22.04. Otherwise nothing of the Rust check, the sweeps or the release runs:
+# `scripts` on Linux when a docs or a ui path changed (the script tests read docs/, the
+# rules and parts of ui/), and the light job `ui` (its type check, tokens, unit tests and
+# build against the committed dist/) on Linux and `e2e` on both runners when a ui path
+# changed.
 # The whole script is one function, read before any of it runs, so a change to this file
 # during a run does not change the run: see `main` in scripts/scan.sh.
 "$BASH" -n "${BASH_SOURCE[0]}" || { echo "ci plan: ${BASH_SOURCE[0]} has a syntax error; refusing to run" >&2; exit 2; }
@@ -55,14 +61,14 @@ both='["macos-15","ubuntu-22.04"]'
 linux='["ubuntu-22.04"]'
 none='[]'
 
-# plan <check> <sweeps> <release> <scripts> <e2e> <ui_next>
+# plan <check> <sweeps> <release> <scripts> <e2e> <ui>
 plan() {
   echo "check=$1"
   echo "sweeps=$2"
   echo "release=$3"
   echo "scripts=$4"
   echo "e2e=$5"
-  echo "ui_next=$6"
+  echo "ui=$6"
 }
 everything_on_a_pull_request() {
   say "$1: everything, the script tests and the release archive on Linux alone"
@@ -73,13 +79,13 @@ everything_on_a_pull_request() {
 # that cannot be told.
 read_by_a_skipped_job() {
   local status=0
-  git -c grep.threads=1 grep -q -F -e "$1" -- crates pack ui ui-next tools fixtures gates labs evalsets .config justfile scripts ':(exclude)scripts/tests' || status=$?
+  git -c grep.threads=1 grep -q -F -e "$1" -- crates pack ui tools fixtures gates labs evalsets .config justfile scripts ':(exclude)scripts/tests' || status=$?
   [ "$status" != 1 ]
 }
 kind_of() {
   case "$1" in
-    ui-next/package.json | ui-next/package-lock.json | ui-next/licences/* | ui-next/public/fonts/*) echo other ;;
-    ui-next/*) echo ui-next ;;
+    ui/dist/* | ui/package.json | ui/package-lock.json | ui/licences/* | ui/public/*) echo other ;;
+    ui/*) echo ui ;;
     docs/reference/* | docs/results/* | docs/baseline/* | docs/guides/*) echo other ;;
     docs/* | [!/]*.md)
       # A Markdown file below the top that is not under docs/ is some other tree's.
@@ -114,7 +120,7 @@ case "$1" in
 esac
 
 docs=0
-next=0
+ui=0
 other=""
 count=0
 while IFS= read -r path; do
@@ -122,7 +128,7 @@ while IFS= read -r path; do
   count=$((count + 1))
   case "$(kind_of "$path")" in
     docs) docs=$((docs + 1)) ;;
-    ui-next) next=$((next + 1)) ;;
+    ui) ui=$((ui + 1)) ;;
     *) [ -n "$other" ] || other=$path ;;
   esac
 done <<<"$paths"
@@ -130,18 +136,18 @@ done <<<"$paths"
 if [ "$count" = 0 ]; then
   everything_on_a_pull_request "no changed path"
 elif [ -n "$other" ]; then
-  everything_on_a_pull_request "$count changed paths, $other among them, is neither docs nor ui-next alone"
+  everything_on_a_pull_request "$count changed paths, $other among them, is neither docs nor ui alone"
 else
-  say "$count changed paths: $docs of docs, $next of ui-next; no Rust check, sweeps or release"
+  say "$count changed paths: $docs of docs, $ui of ui; no Rust check, sweeps or release"
   scripts=$none
   e2e=$none
-  ui_next=$none
-  { [ "$docs" = 0 ] && [ "$next" = 0 ]; } || scripts=$linux
-  if [ "$next" != 0 ]; then
-    e2e=$linux
-    ui_next=$linux
+  light=$none
+  { [ "$docs" = 0 ] && [ "$ui" = 0 ]; } || scripts=$linux
+  if [ "$ui" != 0 ]; then
+    e2e=$both
+    light=$linux
   fi
-  plan "$none" "$none" "$none" "$scripts" "$e2e" "$ui_next"
+  plan "$none" "$none" "$none" "$scripts" "$e2e" "$light"
 fi
 }
 main "$@"; exit

@@ -698,6 +698,7 @@ fn prepare(shared: &Shared, guarded: &Guarded<'_>) -> Response {
             state.preparations.push_back(Kept {
                 handle: handle.clone(),
                 prepared: Arc::new(prepared),
+                call: call.clone(),
                 at: now,
             });
             said["handle"] = json!(handle);
@@ -1317,12 +1318,14 @@ fn asset(shared: &Shared, guarded: &Guarded<'_>) -> Response {
     let path = guarded.head.path.trim_start_matches('/');
     let path = if path.is_empty() { assets::INDEX } else { path };
     match assets::find(path) {
-        Some((content_type, bytes)) => page_file(content_type, bytes.to_vec()),
+        Some((content_type, bytes)) => page_file(content_type, bytes.to_vec())
+            .with("Cache-Control", assets::cache_control(path)),
         None => Response::refused(404, "no such file"),
     }
 }
 
 /// A file of the interface, answered: the page itself under its policy, framed by nothing.
+/// A page directory's files keep every answer's `no-store`: they change under one name.
 fn page_file(content_type: &'static str, bytes: Vec<u8>) -> Response {
     let response = Response::bytes(200, content_type, bytes);
     match content_type.starts_with("text/html") {

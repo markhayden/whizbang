@@ -1,10 +1,15 @@
-// The sources as text, for the tests that read them (the tokens and their contrast). The
-// tests run in Node, whose types come with the test runner's own packages, so
-// no package is added for them (plan m5, task U1, item 1).
+// The sources as text, for the tests that read them (the tokens, their contrast, markup).
+// Carried from the first interface's (plan mU, task B1b). The tests run in Node, whose types
+// come with the test runner's own packages, so no package is added for them.
 import { readdirSync, readFileSync } from "node:fs";
 
-/** The tests run from `ui/`, as `npm test` and `scripts/ui.sh` run them. */
+/** The tests run from `ui/`, as `scripts/ui.sh check` runs them. */
 const SRC = "src/";
+
+/** A file under `ui/` (not only `src/`), as text. */
+export function file(path: string): string {
+  return readFileSync(path, "utf8");
+}
 
 /** A file under `ui/src/`, as text. */
 export function source(path: string): string {

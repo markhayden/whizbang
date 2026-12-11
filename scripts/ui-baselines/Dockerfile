@@ -1,4 +1,4 @@
-# The image `just ui-baselines` writes the new interface's screenshot baselines in
+# The image `just ui-baselines` writes the interface's screenshot baselines in
 # (scripts/ui-baselines.sh): Ubuntu 22.04 on x86-64, as CI's job `e2e (ubuntu-22.04, ...)`
 # runs, with what draws the page pinned to what that job uses. The plain Ubuntu 22.04 image,
 # by digest, and not Playwright's own image: CI's runner draws with Google Chrome and the
@@ -11,7 +11,7 @@
 # <version>`), from Google's own archive of that version, checked against its hash, with the
 # packages it depends on; Node at the version scripts/tool-versions.txt pins, checked
 # against nodejs.org's hash; and the Rust toolchain of rust-toolchain.toml, for the fixture
-# host. Playwright itself is the version ui-next/package-lock.json pins, installed by npm in
+# host. Playwright itself is the version ui/package-lock.json pins, installed by npm in
 # the container, and drives the installed Chrome as CI does (`channel: "chrome"`).
 FROM ubuntu:22.04@sha256:b682e31336cc8e0a73ed91ab32b7a95e32591c5ff09994490a20accf9b3600f9
 

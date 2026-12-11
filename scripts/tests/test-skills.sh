@@ -135,8 +135,7 @@ check_kickoff() {
     'gh pr edit <number> --title "$(cat "$text/title.txt")" --body-file "$text/body.md"' \
     'until run=$(gh run list --commit "$head" --json databaseId' \
     '[.jobs[] | select(.name == "changes" and .status == "completed")] | length'"'"')" -ge 1 ]; do' '[ "$tries" -le 60 ] ||' \
-    'scripts/heavy.sh check just check              # once before every push, on that tree' \
-    'scripts/heavy.sh e2e just e2e                  # too, when ui/, ui-next/ or the host changed' \
+    'just scan                                      # before every push; CI runs the full check' \
     'git merge --no-ff --no-edit origin/main' 'git status --short' 'git merge --abort' \
     'gh pr checks <number> --watch                  # changes, then the jobs it planned, secrets, ci' \
     'until [ "$(gh pr checks <number> --json name,bucket --jq '"'"'[.[] | select(.name == "ci" and .bucket != "pending")] | length'"'"')" -ge 1 ]; do'; do
@@ -184,8 +183,9 @@ check_kickoff() {
     'the run whose commit is the head has finished `changes`' \
     'wait until the check named `ci` has finished too' \
     'a commit needs no full check' 'never the full `just check`' \
-    'one full `just check` has passed on exactly the tree being pushed' \
-    'run the test that failed, and go back to step 8: one full `just check`' \
+    'each test of what changed has passed on exactly the tree being pushed' \
+    'No full `just check` or `just e2e` runs here: CI runs every check on' \
+    'run the test that failed, and go back to step 8: the tests of what' \
     'go back to step 4' 'hand back again with the new commit'; do
     says "$1" Checklist "$text" || return 1
   done
@@ -194,7 +194,7 @@ check_kickoff() {
     '    scripts (ubuntu-22.04, shard 1) <result>, scripts (ubuntu-22.04, shard 2) <result>,' \
     '    release (ubuntu-22.04) <result>, e2e (macos-15, shard 1) <result>, e2e (macos-15, shard 2) <result>,' \
     '    e2e (ubuntu-22.04, shard 1) <result>, e2e (ubuntu-22.04, shard 2) <result>, sweeps (macos-15) <result>,' \
-    '    sweeps (ubuntu-22.04) <result>, ui-next <result>, secrets <result>, ci <result>' \
+    '    sweeps (ubuntu-22.04) <result>, ui <result>, secrets <result>, ci <result>' \
     '<each job the plan left out: "not run"'; do
     says "$1" "Hand-back format" "$text" || return 1
   done
@@ -343,7 +343,7 @@ expect_pass "the reviewer" check_reviewer .claude/agents/reviewer.md
 expect_pass "the builder never merges" holds .claude/agents/builder.md 'Do not merge a pull request, merge into `main`, push to `main`, tag'
 expect_pass "the builder names no agent" holds .claude/agents/builder.md 'Nothing you write names an agent or a model: no commit, no pull request, no code, no'
 expect_pass "the builder keeps the path out of what is published" holds .claude/agents/builder.md 'The path is never written into a hand-back, a pull request, a commit or a tracked file.'
-expect_pass "the builder pushes a checked tree" holds .claude/agents/builder.md '`just check` has passed on exactly the tree being pushed'
+expect_pass "the builder pushes a checked tree" holds .claude/agents/builder.md 'the tests of what changed have passed on exactly the tree being pushed, and `just scan` passes; CI is the gate.'
 expect_pass "AGENTS.md: no review of one's own build" holds AGENTS.md 'The orchestrator does not review its own build'
 for f in .claude/skills/*/SKILL.md .claude/agents/*.md; do
   expect_pass "$f" check_file "$f"
@@ -652,7 +652,7 @@ AGENTS.md: 1. Run `just setup`. It installs the git hooks and checks the pinned 
 AGENTS.md: 2. Set `WHIZBANG_WORDLIST` to the path of a private word list the owner provides. Set it
 AGENTS.md: The path is never written into a hand-back, a pull request, a commit or a tracked file.
 AGENTS.md: The list itself is never committed, opened, quoted, printed or copied,
-AGENTS.md: | Push | One full `just check` on exactly the tree being pushed (it runs on the working tree, so `git status --short` prints nothing after the commit), and one `just e2e` before it only when `ui/`, `ui-next/` or the playground's host changed; then `just scan`: the secrets scan and the clean-room scan. The pre-push hook runs both scans again over every commit the push would publish. After a CI failure: fix it, run the test that failed, one full `just check`, and push again. Never push with `--no-verify` | Whoever pushes |
+AGENTS.md: | Push | The tests of what changed, passed on exactly the tree being pushed (`git status --short` prints nothing after the commit); no full `just check` or `just e2e`, which CI runs on the pushed head, and CI is the gate (the owner's decision of 2026-12-10). Then `just scan`: the secrets scan and the clean-room scan. The pre-push hook runs both scans again over every commit the push would publish. After a CI failure: fix it, run the test that failed, and push again. Never push with `--no-verify` | Whoever pushes |
 AGENTS.md: `main` is never rewritten or force-pushed. A pushed tag is never moved: a correction is a new
 AGENTS.md: `main`, the pre-push hook and CI. Anyone who can edit the justfile or a script changes what
 AGENTS.md: flag in a bundle of short flags, such as `-cR`, is not caught. The list is repeated in

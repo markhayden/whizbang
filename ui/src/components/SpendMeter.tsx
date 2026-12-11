@@ -1,29 +1,37 @@
-import { dollars, percent } from "../format";
+// The top bar's spend meter, compact (every frame's top bar; spec section 5, "Money"): what
+// is counted against the allowance, of the allowance, over a thin bar; it opens Models and
+// spend. Hovered or focused, a card says charged and held under what is counted, and
+// unresolved beside them, as the books hold them (src/shell/money.ts).
+import { useState } from "preact/hooks";
+import type { Meter } from "../shell/money";
 
-export interface SpendMeterProps {
-  /** Spent so far by the run and its children, in US dollars. */
-  spent: number;
-  /** What the run reserved: the most it may spend. */
-  reserved: number;
-  /** What the meter is called: "Spent so far" unless told. */
-  title?: string;
-}
-
-/** "Spent so far $0.046 of up to $0.14", with a bar. */
-export function SpendMeter(props: SpendMeterProps) {
-  const title = props.title ?? "Spent so far";
-  const fraction = props.reserved > 0 ? props.spent / props.reserved : 0;
+export function SpendMeter({ meter, href }: { meter: Meter | null; href?: string }) {
+  const [open, setOpen] = useState(false);
+  if (!meter) return <span class="spend spend--waiting" aria-hidden="true" />;
+  const show = () => setOpen(true);
+  const hide = () => setOpen(false);
   return (
-    <div class="meter">
-      <div class="meter__head">
-        <span class="meter__title">{title}</span>
-        <span class="meter__figures mono">
-          {dollars(props.spent)} <span class="meter__of">of up to {dollars(props.reserved)}</span>
+    <span class="spend-wrap" onMouseEnter={show} onMouseLeave={hide}>
+      <a class="spend" href={href} aria-label={meter.label} onFocus={show} onBlur={hide}>
+        <span class="spend__figures">
+          <span class="spend__counted">{meter.counted}</span>
+          <span class="spend__of">{meter.of}</span>
         </span>
-      </div>
-      <div class="meter__track meter__track--4" role="meter" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(fraction)}>
-        <div class="meter__fill" style={{ width: `${percent(fraction)}%` }} />
-      </div>
-    </div>
+        <span class="spend__bar">
+          <span class="spend__fill" style={{ width: `${Math.round(meter.share * 1000) / 10}%` }} />
+        </span>
+      </a>
+      {open ? (
+        <span class="spend__card" role="tooltip">
+          {meter.lines.map((line, index) => (
+            <span class={`spend__line${index === 0 ? " spend__line--total" : ""}${line.note ? " spend__line--beside" : ""}`} key={line.label}>
+              <span>{line.label}</span>
+              <span class="spend__amount">{line.amount}</span>
+              {line.note ? <span class="spend__note">{line.note}</span> : null}
+            </span>
+          ))}
+        </span>
+      ) : null}
+    </span>
   );
 }

@@ -1,5 +1,5 @@
-// What the unit tests share: a component rendered into happy-dom's document, read back as
-// text and attributes, never as pixels (plan m5, task U1, "Keeping tests lean").
+// What the component tests share: a component rendered into happy-dom's document, read back
+// as text and attributes, never as pixels. Carried from ui/src/test/render.ts (plan mU, B1c).
 import { render as preactRender, type VNode } from "preact";
 import { act } from "preact/test-utils";
 

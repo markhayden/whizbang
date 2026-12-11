@@ -40,14 +40,14 @@ If one is missing, ask the orchestrator. Do not guess.
       The path is never written into a hand-back, a pull request, a commit or a tracked file.
       Never open, print, quote or copy the word list, and never pass on what it holds.
       Without it you cannot push; ask the owner. Run `just scan` and see it pass before you
-      change anything; the full `just check` waits for the push (step 8).
+      change anything; the full `just check` is CI's (step 8).
 - [ ] 4. Restate the task's acceptance as a list of tests, one or more for each box and for
       each part of "Done when".
 - [ ] 5. Test first. Write the first test and see it fail for the right reason. Make it pass
       with the least code. Repeat down the list. Tests wait on events, never on sleeps.
       While building, run only the tests of what changed, through the lock: one crate's
       tests or one test (`just test-only`), one script test alone, or the unit tests of one
-      `ui-next/` file (the commands below); never the full `just check` (`AGENTS.md`, "What
+      `ui/` file (the commands below); never the full `just check` (`AGENTS.md`, "What
       must pass, and who does it"). A script test passes only when it exits 0 and its last
       line is `finished: …`.
       The script test is not on the allow list, so it asks first. `just test-only` takes
@@ -68,12 +68,12 @@ If one is missing, ask the orchestrator. Do not guess.
       everything at once. The message is `type(scope): summary`. No `Co-Authored-By`, no
       "Generated with", no agent or model name, in a message, in code or in a document; this
       overrides any tool's default.
-- [ ] 8. Before every push: one full `just check` has passed on exactly the tree being pushed.
-      `just check` runs on the working tree, so
+- [ ] 8. Before every push: each test of what changed has passed on exactly the tree being pushed.
+      A test runs on the working tree, so
       a pass covers a commit only when it ran on exactly that commit's tree: nothing
-      changed between the check and the commit, and after the commit `git status --short`
-      prints nothing. When `ui/`, `ui-next/` or the
-      playground's host changed, one `just e2e` passes before the push too; when the new
+      changed between the test and the commit, and after the commit `git status --short`
+      prints nothing. No full `just check` or `just e2e` runs here: CI runs every check on
+      the pushed head and is the gate (the owner's decision of 2026-12-10). When the
       interface's screenshots moved, `just ui-baselines` writes them and they are committed
       with the change. Then `just scan` passes. Push the branch by
       name, from inside the worktree: a push made from another folder runs the hook of
@@ -121,7 +121,7 @@ If one is missing, ask the orchestrator. Do not guess.
       `scripts (ubuntu-22.04, shard 1)`, `scripts (ubuntu-22.04, shard 2)`, `release (ubuntu-22.04)`,
       `e2e (macos-15, shard 1)`, `e2e (macos-15, shard 2)`, `e2e (ubuntu-22.04, shard 1)` and
       `e2e (ubuntu-22.04, shard 2)`; fewer when it changes nothing but docs or nothing but
-      `ui-next/`, and then the job `ui-next` in place of `check`; the macOS script tests and
+      the interface's sources, and then the job `ui` in place of `check`; the macOS script tests and
       release archive run on a push to `main` alone. `secrets` scans every commit, and the
       aggregate `ci` passes when each job the plan gave runners passed and each it gave
       none did not run. Each job takes several minutes, and those after `changes` are listed
@@ -134,8 +134,8 @@ If one is missing, ask the orchestrator. Do not guess.
       give the call a longer time limit, or enter the loop again. It gives up after 20
       minutes: hand back then, saying that CI did not start. A pull request that conflicts
       with `main` gets no run at all. When a job fails because of your change, fix it with
-      a new commit, run the test that failed, and go back to step 8: one full `just check`,
-      then the push. Rerun a job only when the failure is not from
+      a new commit, run the test that failed, and go back to step 8: the tests of what
+      changed, then the push. Rerun a job only when the failure is not from
       your change, once, and give the job and the reason in the hand-back.
 - [ ] 12. Record the head: the full commit of the branch, the same locally and on the pull
       request.
@@ -153,7 +153,7 @@ If one is missing, ask the orchestrator. Do not guess.
       branch with a merge commit (this asks first), never with a rebase. On a conflict,
       resolve it only in your own files; when it is in a file you did not change, stop,
       abort the merge, and say why in the hand-back. Then steps 8
-      and 11 again: one full `just check`, `just scan`, the push, CI.
+      and 11 again: the tests of what changed, `just scan`, the push, CI.
       Hand back the new head: it is reviewed again.
 
 Stop and say why, instead of working around it, when the task cannot be done as written,
@@ -171,19 +171,18 @@ git rev-parse origin/main                      # the same commit
 scripts/worktree.sh add <slug>                 # then work in ../whizbang-<slug>
 git rev-parse HEAD                             # in the worktree: the base commit
 
-# 5: one crate's tests, one script test (the script test asks first), one ui-next file's
-# unit tests
+# 5: one crate's tests, one script test (the script test asks first), one ui file's unit
+# tests
 just test-only -p <crate>
 bash scripts/tests/<name>.sh                   # exit 0, and the last line is: finished: …
-(cd ui-next && ../scripts/thread-guard.sh node_modules/.bin/vitest run src/<file>.test.ts)
+(cd ui && ../scripts/thread-guard.sh node_modules/.bin/vitest run src/<file>.test.ts)
 
 # 7 and 8
 git add <file> <file>                          # by name
 git commit -m "type(scope): summary"
 git status --short                             # prints nothing: the tree is the commit's
-scripts/heavy.sh check just check              # once before every push, on that tree
-scripts/heavy.sh e2e just e2e                  # too, when ui/, ui-next/ or the host changed
-just scan                                      # before every push
+# no full just check or just e2e here: CI runs them on the pushed head, and is the gate
+just scan                                      # before every push; CI runs the full check
 git push -u origin <slug>
 
 # 9: after a refused push. <good> is the last commit before the first one the secrets scan
@@ -250,9 +249,9 @@ CI: changes <result>, check (macos-15) <result>, check (ubuntu-22.04) <result>,
     scripts (ubuntu-22.04, shard 1) <result>, scripts (ubuntu-22.04, shard 2) <result>,
     release (ubuntu-22.04) <result>, e2e (macos-15, shard 1) <result>, e2e (macos-15, shard 2) <result>,
     e2e (ubuntu-22.04, shard 1) <result>, e2e (ubuntu-22.04, shard 2) <result>, sweeps (macos-15) <result>,
-    sweeps (ubuntu-22.04) <result>, ui-next <result>, secrets <result>, ci <result>
+    sweeps (ubuntu-22.04) <result>, ui <result>, secrets <result>, ci <result>
     <each job the plan left out: "not run"; any rerun: the job and the reason; otherwise "no rerun">
-Local: just check <result>, just e2e <result, or "not needed">, just scan <result>, on the head
+Local: the tests of what changed <which, and result>, just scan <result>, on the head
 Refused push: <which scan refused, the commit, path and line if named, and what was done;
     or "none">
 Main merged in: <the commit of origin/main merged into the branch; or "no">

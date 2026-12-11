@@ -1,3 +1,4 @@
+// Carried from ui/src/format.test.ts (plan mU, task B1b, item 5).
 import { describe, expect, it } from "vitest";
 import { ago, bytes, dollars, elapsed, middle, percent } from "./format";
 

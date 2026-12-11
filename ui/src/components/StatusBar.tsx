@@ -1,53 +1,35 @@
-export interface BackendState {
-  /** The backend's short name, as shown: "SAM3", "FAL". */
-  name: string;
-  ready: boolean;
-  /** Why it is not ready, in a word or two: "no key". */
-  why?: string;
-}
+// The status bar at the foot of Home (frame D3.1): whether the host answers, the store, each
+// backend's readiness, and the version. It is the page's one status, which a reader that
+// does not see the page is told of as it changes. A backend that is not ready says why after
+// its dot, in the host's words ("no key"), or "not ready" when the host gives none, so the
+// dot's colour is never the only sign.
+import { COPY } from "../copy/glossary";
+
+export type Reach = "asking" | "ready" | "offline" | "refused";
 
 export interface StatusBarProps {
-  /** The host answered and its store is held. */
-  ready: boolean;
-  /** The store's folder, as the host names it. */
+  reach: Reach;
   store?: string;
-  backends: BackendState[];
+  backends?: Array<{ name: string; ready: boolean; why?: string }>;
   version?: string;
-  /** When the host cannot be reached or refused: the sentence to show instead. */
-  problem?: string;
 }
 
-/** The bottom line: the host's state, the store, each backend's readiness, the version. */
-export function StatusBar(props: StatusBarProps) {
+export function StatusBar({ reach, store, backends = [], version }: StatusBarProps) {
+  const dot = (ready: boolean) => <span class={ready ? "status-bar__dot status-bar__dot--ready" : "status-bar__dot"}>●</span>;
   return (
-    <footer class="status-bar mono" role="status">
-      <span class="status-bar__left">
-        {props.problem ? (
-          <span class="tone--lacquer">{props.problem}</span>
-        ) : (
-          <>
-            <span class={props.ready ? "tone--pass" : "tone--lacquer"} aria-hidden="true">
-              ●
-            </span>{" "}
-            {props.ready ? "ready" : "not ready"}
-            {props.store ? <> · store {props.store}</> : null}
-            {props.backends.map((backend) => (
-              <span key={backend.name} class="status-bar__backend">
-                {" · "}
-                {backend.name}{" "}
-                {backend.ready ? (
-                  <span class="tone--pass" aria-label="ready">
-                    ●
-                  </span>
-                ) : (
-                  <span class="tone--lacquer">{backend.why ?? "not ready"}</span>
-                )}
-              </span>
-            ))}
-          </>
-        )}
+    <footer class="status-bar">
+      <span class="status-bar__left" role="status">
+        {dot(reach === "ready")} {COPY.reach[reach]}
+        {store ? ` · ${COPY.reach.store(store)}` : ""}
+        {backends.map((backend) => (
+          <span key={backend.name}>
+            {" · "}
+            {backend.name} {dot(backend.ready)}
+            {backend.ready ? null : <span class="status-bar__why"> {backend.why || COPY.reach.notReady}</span>}
+          </span>
+        ))}
       </span>
-      {props.version ? <span class="status-bar__version">whizbang {props.version}</span> : null}
+      {version ? <span class="status-bar__version">{COPY.reach.version(version)}</span> : null}
     </footer>
   );
 }

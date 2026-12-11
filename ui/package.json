@@ -2,14 +2,14 @@
   "name": "whizbang-playground",
   "private": true,
   "version": "0.0.0",
-  "description": "The playground interface of whizbang, built into ui/dist and embedded in the binary",
+  "description": "The playground interface of whizbang (plan mU), built into ui/dist and embedded in the binary",
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "build": "vite build",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "e2e": "playwright test"
+    "build": "../scripts/ui.sh build",
+    "build:gallery": "../scripts/ui.sh build --gallery",
+    "check": "../scripts/ui.sh check",
+    "e2e": "../scripts/e2e.sh"
   },
   "dependencies": {
     "marked": "18.1.3",

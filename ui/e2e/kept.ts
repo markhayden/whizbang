@@ -1,32 +1,29 @@
-// What the cases of history, reports and records share (plan m5, task W3): a fixture host
-// of a case's own over a store that outlives it, so the host can be stopped and started
-// again over the same runs; and a task run from the page to its end.
+// What the cases of History, the report and Copy command share (plan mU, task B7; carried from
+// ui/e2e/kept.ts): a fixture host over a store of the case's own that outlives it, so the host
+// can be stopped and started again over the same runs; a removal and a check run through the
+// API to their end; a page opened once the host has answered; and the report's frame.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { FrameLocator, Page } from "@playwright/test";
+import type { APIRequestContext, FrameLocator, Page } from "@playwright/test";
 import { expect, startHost, stopHost, type Host } from "./fixtures";
-import { file, give, openAt, runOf, runWhenReady } from "./play";
+import { ran, stored } from "./results";
 
 export interface Kept {
   host: Host;
   /** Stops the host and starts another over the same store: its address and token are new. */
   restart(): Promise<Host>;
-  /** The same, doing `between` to the store's folder while no host holds it. */
-  restartAfter(between: (store: string) => void): Promise<Host>;
 }
 
 /** A host over a store of the case's own, stopped and the store removed when `use` is done. */
-export async function withKeptHost<T>(use: (kept: Kept) => Promise<T>): Promise<T> {
+export async function withKeptHost<T>(pageDir: string, use: (kept: Kept) => Promise<T>): Promise<T> {
   const store = mkdtempSync(join(tmpdir(), "whizbang-e2e-kept-"));
-  let started = await startHost(store);
+  let started = await startHost(store, pageDir);
   const kept: Kept = {
     host: started.host,
-    restart: () => kept.restartAfter(() => undefined),
-    restartAfter: async (between) => {
+    restart: async () => {
       await stopHost(started.child);
-      between(store);
-      started = await startHost(store);
+      started = await startHost(store, pageDir);
       kept.host = started.host;
       return started.host;
     },
@@ -39,23 +36,26 @@ export async function withKeptHost<T>(use: (kept: Kept) => Promise<T>): Promise<
   }
 }
 
-/** Runs a rascal removal from the page, to its end; its run's id. */
-export async function removal(page: Page, host: Host, name: string, seed: number, words = "the hose"): Promise<string> {
-  await openAt(page, host, "#/k/rascal/remove_prompt");
-  await give(page, "image", file(name, seed));
-  await page.locator("#field-prompt").fill(words);
-  await runWhenReady(page);
-  await expect(page.locator(".workspace__title-row .tag", { hasText: "DONE" })).toBeVisible();
-  return runOf(page);
+/** A rascal removal of these words from a new picture, run to its end: its run's id. */
+export async function removal(request: APIRequestContext, host: Host, name: string, seed: number, words = "the hose"): Promise<string> {
+  const image = await stored(request, host, name, seed);
+  const ended = await ran(request, host, "remove_prompt", { image, prompt: words });
+  expect(ended.outcome, name).toBe("completed");
+  return ended.run;
 }
 
-/** Runs squint's reality check from the page, to its verdict; its run's id. */
-export async function realityCheck(page: Page, host: Host, name: string, seed: number, verdict: "PASS" | "FAIL"): Promise<string> {
-  await openAt(page, host, "#/k/squint/reality-checks");
-  await give(page, "candidate", file(name, seed));
-  await runWhenReady(page);
-  await expect(page.locator(".workspace__title-row .tag", { hasText: verdict })).toBeVisible();
-  return runOf(page);
+/** Squint's check of a new picture (`reality-checks`, or another use case with its brief), run to its end: its run's id. */
+export async function check(request: APIRequestContext, host: Host, name: string, seed: number, useCase = "reality-checks", brief?: string): Promise<string> {
+  const candidate = await stored(request, host, name, seed);
+  const ended = await ran(request, host, useCase, brief === undefined ? { candidate } : { candidate, brief });
+  return ended.run;
+}
+
+/** A page of the playground, once the host has answered it. */
+export async function openAt(page: Page, host: Host, route: string): Promise<void> {
+  await page.goto(host.opening);
+  await expect(page.getByRole("status")).toContainText(/(?<!not )ready/);
+  await page.goto(`${host.address}${route}`);
 }
 
 /** The report of a run, opened in the page; the frame it is shown in. */
@@ -66,7 +66,7 @@ export async function openReport(page: Page, host: Host, run: string): Promise<F
   return frame;
 }
 
-/** Every picture of a frame is decoded: it has pixels. */
+/** Every picture of a frame is decoded: it has pixels. Their count. */
 export async function picturesDecoded(frame: FrameLocator): Promise<number> {
   const images = frame.locator("img");
   const count = await images.count();
@@ -74,4 +74,14 @@ export async function picturesDecoded(frame: FrameLocator): Promise<number> {
     await expect.poll(() => images.nth(at).evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
   }
   return count;
+}
+
+/** What the report's frame shows, to compare before and after a restart. */
+export async function evidence(frame: FrameLocator) {
+  await expect(frame.locator("h2", { hasText: "Steps" }).or(frame.locator("h2", { hasText: "Cost" })).first()).toBeVisible();
+  return {
+    text: await frame.locator("body").innerText(),
+    places: await frame.locator("svg rect").count(),
+    pictures: await frame.locator("img").evaluateAll((all) => all.map((img) => (img as HTMLImageElement).src)),
+  };
 }

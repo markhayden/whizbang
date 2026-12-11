@@ -1,8 +1,0 @@
-# What task B1c of plan mU retires: each old browser case or old unit group whose every
-# assertion is in a green case or test of the new tree. Fields, apart by tabs: the old file,
-# the old title (a case's, or a unit group's `describe`), the replacement's file and its
-# title. scripts/e2e.sh leaves these cases out of the old tree's run and scripts/ui.sh these
-# groups out of its unit tests; scripts/tests/test-e2e.sh holds every line to owners.tsv.
-ui/e2e/home.spec.ts	a request from the page without the token is refused and the page says to run whizbang play again	ui-next/e2e/not-connected.spec.ts	a request without the token shows Not connected and says to run play again
-ui/src/shell.test.ts	the keys	ui-next/src/shell/shell.test.ts	the keys
-ui/src/components/navigation.test.tsx	kitTone	ui-next/src/components/components.test.tsx	kitTone

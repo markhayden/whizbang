@@ -1,37 +1,41 @@
-// The build of the playground (ADR 0043). Fixed file names, no source maps and no hash in
-// a name, so the host can embed a fixed list of files (crates/whizbang-serve/src/play/
-// assets.rs) and the same sources give the same bytes: `scripts/ui.sh check` builds again
-// and compares with the committed ui/dist/.
+// The build of the playground's interface (plan mU, tasks B1b and S; ADR 0043). Hashed names
+// for every asset the build makes, so a browser never keeps an old one (findings O1-35,
+// O1-67), and an unhashed index.html, which the host serves at `/` and never lets a browser
+// keep; no source maps. The files under public/ keep their names. `ui/dist` is the production
+// build, committed and embedded in the binary (crates/whizbang-serve/src/play/assets.rs, which
+// `scripts/ui.sh build` writes); the mode `gallery` (`scripts/ui.sh build --gallery`) is the
+// build the screenshot cases use, the only one that may hold the gallery (`__GALLERY__`).
 import { defineConfig } from "vitest/config";
 import preact from "@preact/preset-vite";
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [preact({ devToolsEnabled: false, prefreshEnabled: false })],
   base: "/",
   publicDir: "public",
+  define: { __GALLERY__: JSON.stringify(mode === "gallery") },
   build: {
     outDir: "dist",
     emptyOutDir: true,
     sourcemap: false,
     modulePreload: { polyfill: false },
-    cssCodeSplit: false,
     assetsInlineLimit: 0,
     reportCompressedSize: false,
     rollupOptions: {
       output: {
-        entryFileNames: "app.js",
-        chunkFileNames: "app-[name].js",
-        assetFileNames: (asset) => (asset.names.some((name) => name.endsWith(".css")) ? "app.css" : "assets/[name][extname]"),
+        entryFileNames: "assets/[name]-[hash].js",
+        chunkFileNames: "assets/[name]-[hash].js",
+        assetFileNames: "assets/[name]-[hash][extname]",
       },
     },
   },
   test: {
-    environment: "happy-dom",
+    // Logic in Node; a test of a component says `// @vitest-environment happy-dom` at its top.
+    environment: "node",
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
     css: false,
     testTimeout: 5000,
-    pool: "threads",
+    pool: "forks",
     maxWorkers: 2,
     reporters: ["default"],
   },
-});
+}));

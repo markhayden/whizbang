@@ -13,7 +13,12 @@ use crate::{Answer, Running, read_answer, request, send};
 
 /// The guard's headers, which every answer carries, and the one it never carries.
 fn guarded_headers(answer: &Answer) {
-    assert_eq!(answer.header("cache-control").as_deref(), Some("no-store"));
+    guarded_headers_kept(answer, "no-store");
+}
+
+/// The same, for an answer a browser may keep as `cache` says (the interface's files).
+fn guarded_headers_kept(answer: &Answer, cache: &str) {
+    assert_eq!(answer.header("cache-control").as_deref(), Some(cache));
     assert_eq!(
         answer.header("x-content-type-options").as_deref(),
         Some("nosniff")
@@ -718,8 +723,10 @@ fn every_answer_carries_the_guards_headers_and_the_page_its_policy() {
         ),
         send(running.address, b"NOT A REQUEST\r\n\r\n"),
     ];
-    for answer in &answers {
-        guarded_headers(answer);
+    for (at, answer) in answers.iter().enumerate() {
+        // The page is asked for again each time, so a new build is seen at once (plan mU,
+        // task S; findings O1-35, O1-67).
+        guarded_headers_kept(answer, if at == 4 { "no-cache" } else { "no-store" });
     }
     let page = &answers[4];
     assert_eq!(page.status, 200);
@@ -735,4 +742,45 @@ fn every_answer_carries_the_guards_headers_and_the_page_its_policy() {
     let hello = answers[0].json();
     assert_eq!(hello["version"], env!("CARGO_PKG_VERSION"));
     assert!(hello["store"].as_str().unwrap().ends_with("store"));
+}
+
+#[test]
+fn a_hashed_file_of_the_page_is_kept_and_the_page_and_the_others_are_not() {
+    // Plan mU, task S: every file the build names by its hash is kept for good, since that
+    // name is never another file; the page that names them is asked for again each time;
+    // the files of ui/public/, under their own names, are not kept.
+    let running = Running::start("guard-cache", |_| {});
+    let host = running.host_header();
+    let get = |path: &str| {
+        send(
+            running.address,
+            &request("GET", path, &[("Host", &host)], None),
+        )
+    };
+    let paths: Vec<&str> = whizbang_serve::play::assets::paths().collect();
+    let hashed: Vec<&&str> = paths
+        .iter()
+        .filter(|path| path.starts_with("assets/"))
+        .collect();
+    assert!(
+        hashed.len() >= 2,
+        "the build's script and styles: {paths:?}"
+    );
+    for path in hashed {
+        let answer = get(&format!("/{path}"));
+        assert_eq!(answer.status, 200, "{path}");
+        guarded_headers_kept(&answer, "public, max-age=31536000, immutable");
+        // Each named in the page that names them.
+        assert!(get("/").text().contains(&format!("/{path}")), "{path}");
+    }
+    guarded_headers_kept(&get("/index.html"), "no-cache");
+    let font = paths
+        .iter()
+        .find(|path| path.starts_with("fonts/"))
+        .unwrap();
+    guarded_headers(&get(&format!("/{font}")));
+    // A name that is not listed is not found, and kept by nobody.
+    let missing = get("/assets/index-00000000.js");
+    assert_eq!(missing.status, 404);
+    guarded_headers(&missing);
 }

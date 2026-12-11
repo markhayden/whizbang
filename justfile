@@ -106,29 +106,29 @@ docs-check:
 
 # The playground's interface (ui/, plan m5, task U1; ADR 0043), with the Node that
 # scripts/tool-versions.txt pins and the packages ui/package-lock.json pins (installed by
-# `npm ci` when missing). `ui-build` writes ui/dist/, which is committed with its sources:
-# the binary embeds it, so no user needs Node.
+# `npm ci` when missing). `ui-build` writes ui/dist/, under the build's hashed names, and the
+# host's list of its files (crates/whizbang-serve/src/play/assets.rs), both committed with
+# the sources: the binary embeds them, so no user needs Node.
 ui-build:
     scripts/ui.sh build
 
-# The interface's type check and unit tests, ui/dist/ against a fresh build, and the
-# host's list of the files it embeds against ui/dist/; then the new interface's (ui-next/,
-# plan mU, task B1b): its type check, its tokens, its unit tests and its build. Both trees'
-# unit tests' seconds are counted by `timing-fast`, which runs next, under its limit, each
-# tree once (scripts/ui.sh).
+# The interface's type check, its tokens, its unit tests, ui/dist/ against a fresh build,
+# and the host's list of the files it embeds against ui/dist/. The unit tests' seconds are
+# counted by `timing-fast`, which runs next, under its limit, once (scripts/ui.sh).
 ui-check:
     scripts/ui.sh check
 
-# The Chrome tier: the fixture host built, then Playwright's cases in ui/e2e/ that are not
-# retired, and the new interface's in ui-next/e2e/, against it in the Google Chrome
-# installed here, both held together to 240 seconds of test time (scripts/e2e.sh).
+# The Chrome tier: the fixture host and the gallery build made, then Playwright's cases in
+# ui/e2e/ against the page the fixture host embeds (the screenshot cases against the
+# gallery build), in the Google Chrome installed here, held to 240 seconds of test time
+# (scripts/e2e.sh).
 # Heavy. CI runs it in two shards on each runner, the jobs `e2e (<runner>, shard <k>)`,
 # each given WHIZBANG_E2E_SHARD=<k>/2 and held to 120 seconds, half of the 240; here it runs
 # every case, held to the 240.
 e2e:
     scripts/e2e.sh
 
-# The new interface's screenshot baselines (ui-next/e2e/*-snapshots/), written here as CI's
+# The interface's screenshot baselines (ui/e2e/*-snapshots/), written here as CI's
 # Ubuntu runner draws them: in Docker, in the image of scripts/ui-baselines/Dockerfile, with
 # the Chrome, Node and Playwright CI uses; commit what it changed with the change that moved
 # them. `--changed` writes only those that no longer match; `--check` writes nothing and

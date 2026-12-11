@@ -400,8 +400,23 @@ fn replay(shared: &Shared, guarded: &Guarded<'_>) -> Response {
         Ok(id) => id,
         Err(error) => return call_refused(&error),
     };
+    // What a page that follows the run is shown while it goes: the task and the
+    // arguments of the run it replays, as Run again would give them.
+    let record = shared.play.record(&run).ok();
+    let (shown_action, shown) = match &record {
+        Some(said) => (
+            said["action"].as_str().unwrap_or(action).to_owned(),
+            said["again"]["values"]
+                .as_object()
+                .cloned()
+                .unwrap_or_default(),
+        ),
+        None => (action.to_owned(), serde_json::Map::new()),
+    };
     // A live replay may spend: it runs only under the cost the page showed, from a
-    // preparation the host still keeps, and is held to that preparation's bound.
+    // preparation the host still keeps of this run's Run again, and is held to that
+    // preparation's bound. A handle of any other call, another run's among them, is not
+    // this run's cost (plan mU, task S).
     let shown_bound = match (asked.live, &asked.handle) {
         (false, _) => None,
         (true, None) => {
@@ -419,33 +434,27 @@ fn replay(shared: &Shared, guarded: &Guarded<'_>) -> Response {
                 .preparations
                 .iter()
                 .find(|kept| &kept.handle == handle && now.duration_since(kept.at) < age)
-                .map(|kept| kept.prepared.estimate().micros());
-            match kept {
-                Some(bound) => Some(bound),
-                None => {
-                    return Response::json(
-                        409,
-                        &json!({"error": "the cost the page showed is no longer kept: prepare it again, then replay",
-                                "kind": "stale"}),
-                    );
-                }
+                .map(|kept| (kept.call.clone(), kept.prepared.estimate().micros()));
+            let Some((prepared, bound)) = kept else {
+                return Response::json(
+                    409,
+                    &json!({"error": "the cost the page showed is no longer kept: prepare it again, then replay",
+                            "kind": "stale"}),
+                );
+            };
+            let again = record.as_ref().and_then(|said| again_call(shared, said));
+            if again.as_ref() != Some(&prepared) {
+                return Response::json(
+                    409,
+                    &json!({"error": "the cost the page showed is not this run's: prepare its Run again, then replay",
+                            "kind": "stale"}),
+                );
             }
+            Some(bound)
         }
     };
     let signal = Cancellation::new();
     let until = Instant::now() + shared.settings.run_limit;
-    // What a page that follows the run is shown while it goes: the task and the
-    // arguments of the run it replays, as Run again would give them.
-    let (shown_action, shown) = match shared.play.record(&run) {
-        Ok(said) => (
-            said["action"].as_str().unwrap_or(action).to_owned(),
-            said["again"]["values"]
-                .as_object()
-                .cloned()
-                .unwrap_or_default(),
-        ),
-        Err(_) => (action.to_owned(), serde_json::Map::new()),
-    };
     let Some(admitting) = shared.admit(&shown_action, &shown, &signal, until, now_ms()) else {
         if shared.stopping.load(std::sync::atomic::Ordering::SeqCst) {
             return Response::refused(503, "the playground is stopping");
@@ -492,6 +501,27 @@ fn replay(shared: &Shared, guarded: &Guarded<'_>) -> Response {
         ),
         Err(error) => call_refused(&error),
     }
+}
+
+/// The call a run's Run again makes, from its record as the host answers it: the draft's
+/// `kept` and `values` together, and a check sent from a run, an example or a step taking
+/// that job (`job_of`) in place of its brief, as the page sends the draft for the cost of
+/// a live replay (`ui/src/pages/bundles/bundling.ts`, `callOfStep`). None when the record
+/// has no draft, or the draft makes no call.
+fn again_call(shared: &Shared, record: &Json) -> Option<whizbang_core::contract::Call> {
+    let again = record.get("again")?;
+    let task = again["task"].as_str()?;
+    let mut arguments = again["kept"].as_object().cloned().unwrap_or_default();
+    arguments.extend(again["values"].as_object().cloned().unwrap_or_default());
+    if let Some(job) = again.get("job_of").filter(|job| !job.is_null()) {
+        arguments.remove("brief");
+        arguments.insert("job_of".to_owned(), job.clone());
+    }
+    shared
+        .play
+        .call(task, &arguments)
+        .ok()
+        .map(|(call, _)| call)
 }
 
 fn report(shared: &Shared, guarded: &Guarded<'_>) -> Response {

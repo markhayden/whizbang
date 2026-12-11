@@ -1,13 +1,12 @@
-export interface BrandArtProps {
-  /** The art (the emblem or the crew), a WebP under `ui/public/brand/`, once committed. */
-  src?: string;
-  /** Its text alternative. */
-  alt: string;
-  kind: "emblem" | "crew";
-}
+// A place for the brand's art (D3.1's emblem and crew banner): an empty frame of the art's
+// size until the art is given, so the page does not move when it comes; then the art with
+// the words it is given (carried in meaning from ui/src/components/BrandArt.tsx).
+export type BrandSlot = "emblem" | "crew" | "mark";
 
-/** Where the owner's art goes (plan m5, task W3, item 6): the art, or an empty frame. */
-export function BrandArt(props: BrandArtProps) {
-  if (props.src) return <img class={`brand-art brand-art--${props.kind}`} src={props.src} alt={props.alt} />;
-  return <span class={`brand-art brand-art--${props.kind} brand-art--empty`} role="presentation" data-brand-slot={props.kind} />;
+export function BrandArt({ kind, alt, src }: { kind: BrandSlot; alt: string; src?: string }) {
+  return (
+    <span class={`brand-art brand-art--${kind}${src ? "" : " brand-art--empty"}`} data-brand-slot={kind}>
+      {src ? <img class="brand-art__img" src={src} alt={alt} /> : null}
+    </span>
+  );
 }

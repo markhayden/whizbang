@@ -9,13 +9,12 @@
 !docs/**/*.png
 # The parity fixtures: their pictures and planes (plan 1D, task V1).
 !fixtures/**/*.png
-# The owner's brand art, which the playground embeds (plan m5, task W3, item 6).
+# The owner's brand art, which the playground embeds (plan m5, task W3, item 6; plan mU,
+# task B6).
 !ui/public/brand/*.webp
 !ui/dist/brand/*.webp
-# Its copies for the new interface's Home (plan mU, task B6).
-!ui-next/public/brand/*.webp
-# The new interface's screenshot baselines, made on Ubuntu (plan mU, task B1c-1).
-!ui-next/e2e/*-snapshots/*.png
+# The interface's screenshot baselines, made on Ubuntu (plan mU, task B1c-1).
+!ui/e2e/*-snapshots/*.png
 .claude/settings.local.json
 .claude/worktrees/
 # The nextest results of the script-test fixtures.
@@ -25,9 +24,5 @@ __pycache__/
 *.pyc
 # The playground interface's packages, installed by `npm ci` from ui/package-lock.json.
 ui/node_modules/
-# The new interface's packages, and its build, which is not committed before the switch-over
-# (plan mU, task B1b).
-ui-next/node_modules/
-ui-next/dist/
 # The set builder's environment, made by `uv run` in tools/sets/ (plan mE, task B1).
 tools/sets/.venv/
