@@ -137,4 +137,11 @@ done
 [ "$(chrome_cited docs/plans/m7-note.md | wc -l | tr -d ' ')" -ge 8 ] ||
   fail "docs/plans/m7-note.md cites fewer than 8 Chrome cases: its table of clauses is gone or is no longer read"
 
+# And the note of milestone U (plan mU, task N1), for its acceptance: the engine items' tests
+# and the Chrome cases of each kept playground row of section 7, on the one interface.
+[ "$(cited docs/plans/mU-note.md | wc -l | tr -d ' ')" -ge 50 ] ||
+  fail "docs/plans/mU-note.md cites fewer than 50 tests: its table of clauses is gone or is no longer read"
+[ "$(chrome_cited docs/plans/mU-note.md | wc -l | tr -d ' ')" -ge 40 ] ||
+  fail "docs/plans/mU-note.md cites fewer than 40 Chrome cases: its table of clauses is gone or is no longer read"
+
 finished
