@@ -5,7 +5,7 @@
 // Home's. Every assertion of ui/e2e/inputs.spec.ts's cases "a variadic port takes, orders
 // and removes pictures within its count" and "an artifact port binds a picture from the
 // library and from a drop", and the field's half of ui/e2e/home.spec.ts's "home lists the
-// pictures of a store filled from the command line" (retired in scripts/e2e-retired/b2b.tsv);
+// pictures of a store filled from the command line" (the old tree's);
 // and the preparation halves of the old cases "a box and a stroke drawn on the canvas …" and
 // "a picture picked in search starts a task, …", which go on to run until task B3 runs them
 // to their end and retires them.

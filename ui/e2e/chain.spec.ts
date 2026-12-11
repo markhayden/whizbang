@@ -2,7 +2,8 @@
 // and taken in, replayed one ordinary run a step, each step reviewed as a draft and run only
 // when Run is pressed, its linked input bound to the new run of the step before; Stop, and
 // a reopened tab; and a link whose output count changed, which stops the chain and says why.
-// Carried from ui/e2e/chain.spec.ts.
+// Carried from ui/e2e/chain.spec.ts, with Compare last step on the finished chain's card
+// (plan mU, task P1).
 import { expect, test } from "./fixtures";
 import { give, openForm } from "./form";
 import { script } from "./models";
@@ -69,6 +70,10 @@ test("removal and check replay a step at a time and bind the new output", async 
   const recorded = await api<Replayed>(request, host, `/api/runs/${chain.check}/record`);
   const job = (record: Recorded) => record.arguments.find((one) => one.name === "job")?.value;
   expect(job(checked)).toBe(job(recorded));
+  // Compare last step: the last step's new run beside the run the bundle recorded for it,
+  // which this store holds (plan mU, task P1).
+  await page.getByRole("region", { name: "The chain" }).getByRole("link", { name: "Compare last step" }).click();
+  await expect(page).toHaveURL(new RegExp(`#/compare/${chain.check}/${second}$`));
 });
 
 test("stop leaves the chain and a reopened tab finds its runs", async ({ page, request, host }) => {

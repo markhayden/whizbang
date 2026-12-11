@@ -1,7 +1,6 @@
 // The page reached with its token, and nothing loaded from anywhere but the host: the old
 // tree's cases of ui/e2e/home.spec.ts, each with every assertion it made, on the new page
-// (plan mU, task B1b, item 9; retired in scripts/e2e-retired/b1b.tsv). The token case shows
-// Home once task B6 has made it (retired in scripts/e2e-retired/b6.tsv).
+// (plan mU, task B1b, item 9). The token case shows Home once task B6 has made it.
 import { expect, test } from "./fixtures";
 
 /** The host's state once it has answered: "ready", not the "not connected" a refusal shows. */

@@ -70,7 +70,7 @@ describe("a report", () => {
     view.unmount();
   });
 
-  it("exports the page as one file named by its task, and the run as a bundle", async () => {
+  it("exports the page as one file named by its task, the run as a bundle, and the run's archive", async () => {
     const api = client();
     const created = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:saved");
     const names: string[] = [];
@@ -81,7 +81,7 @@ describe("a report", () => {
     await settle();
     click(view.all<HTMLButtonElement>(".report__actions button").find((one) => one.textContent?.startsWith("Export"))!);
     const items = view.all<HTMLButtonElement>(".export [role=menuitem]");
-    expect(items.map((one) => one.querySelector(".export__title")!.textContent)).toEqual(["This page, as one file", "The run, as a bundle"]);
+    expect(items.map((one) => one.querySelector(".export__title")!.textContent)).toEqual(["This page, as one file", "The run, as a bundle", "Export run"]);
     click(items[0]!);
     expect(names).toEqual(["reality-checks-r-1.html"]);
     const page = created.mock.calls[0]![0] as Blob;
@@ -92,6 +92,14 @@ describe("a report", () => {
     expect(api.bytes).toHaveBeenCalledWith("/api/runs/r-1/bundle");
     expect(names).toEqual(["reality-checks-r-1.html", "reality-checks-r-1.whizbang-bundle"]);
     expect(view.get(".report__saved").textContent).toBe("Saved reality-checks-r-1.whizbang-bundle.");
+    // Export run: the run's archive, its record and outputs, as one .tar.
+    click(view.all<HTMLButtonElement>(".report__actions button").find((one) => one.textContent?.startsWith("Export"))!);
+    click(view.all<HTMLButtonElement>(".export [role=menuitem]")[2]!);
+    expect(view.get(".report__saved").textContent).toBe("Writing the archive…");
+    await settle();
+    expect(api.bytes).toHaveBeenCalledWith("/api/runs/r-1/export");
+    expect(names).toEqual(["reality-checks-r-1.html", "reality-checks-r-1.whizbang-bundle", "reality-checks-r-1.tar"]);
+    expect(view.get(".report__saved").textContent).toBe("Saved reality-checks-r-1.tar.");
     view.unmount();
   });
 

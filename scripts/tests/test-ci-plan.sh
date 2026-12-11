@@ -52,6 +52,9 @@ everything "the interface's lock" paths ui/package-lock.json
 everything "the interface's licences" paths ui/licences/list.tsv
 everything "the interface's fonts" paths ui/public/fonts/inter-400.woff2
 everything "the interface's brand" paths ui/public/brand/crew.webp
+# The Chrome cases, which the playground guide's test reads by name (crates/whizbang/tests/it/guides.rs).
+everything "a case of the Chrome tier, which a crate's test reads" paths ui/e2e/home.spec.ts
+everything "the Chrome tier's helpers" paths ui/e2e/fixtures.ts
 # The second tree is gone (plan mU, task S): a path under ui-next/ is no longer one of its own.
 everything "a path of the old second tree" paths ui-next/src/main.ts
 # One other path among docs and ui is enough.
@@ -65,11 +68,10 @@ expect_plan "the changelog" '[]' '[]' '[]' "$linux" '[]' '[]' paths CHANGELOG.md
 
 # --- The interface's sources alone: its own checks and the script tests that hold parts of
 # it on Linux, and the Chrome tier on both runners.
-expect_plan "a case of the Chrome tier" '[]' '[]' '[]' "$linux" "$both" "$linux" paths ui/e2e/home.spec.ts
 expect_plan "a source with no new build" '[]' '[]' '[]' "$linux" "$both" "$linux" paths ui/src/format.test.ts
 expect_plan "the Playwright configuration, which test-e2e holds" '[]' '[]' '[]' "$linux" "$both" "$linux" paths ui/playwright.config.ts
 # --- Both: the script tests for the docs, and the interface's checks and the Chrome tier.
-expect_plan "docs and ui" '[]' '[]' '[]' "$linux" "$both" "$linux" paths docs/plans/mU-build.md ui/e2e/home.spec.ts
+expect_plan "docs and ui" '[]' '[]' '[]' "$linux" "$both" "$linux" paths docs/plans/mU-build.md ui/src/format.test.ts
 
 # --- From a range of commits: a file moved out of a crate into docs/ is a change to both.
 repo="$tmp/repo"

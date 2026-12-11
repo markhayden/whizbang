@@ -442,6 +442,8 @@ fn replay(shared: &Shared, guarded: &Guarded<'_>) -> Response {
                             "kind": "stale"}),
                 );
             };
+            // Checked against the Run-again call, while the replay executes the recorded
+            // call: the bound it is held to below is the backstop.
             let again = record.as_ref().and_then(|said| again_call(shared, said));
             if again.as_ref() != Some(&prepared) {
                 return Response::json(

@@ -2,7 +2,7 @@
 // The components of the v1.0 board's sections 2–5 and 7 (plan mU, task B1c-2), each in its
 // states, read back as text and attributes; and the follow-ups of B1c-1's review: the top
 // bar's ⋯ menu and Search's key, and a panel the keyboard shuts. Four groups carry every
-// assertion of an old group of ui/src/components (scripts/e2e-retired/b1c-2.tsv): "badges for
+// assertion of an old group of the old tree's ui/src/components: "badges for
 // each result and mark" (status · Tag), "the status bar's backends" (status · StatusBar),
 // "the answer bar and what the judge found" (status · VerdictCard) and "the run row"
 // (pictures · HistoryRow).
@@ -262,15 +262,17 @@ describe("the run dock's cost", () => {
 });
 
 describe("the report's, replay's and Quit's parts", () => {
-  it("says where pictures went, each recipient approved, and offers the two exports", () => {
+  it("says where pictures went, each recipient approved, and offers the three exports", () => {
     const onPick = vi.fn();
     const view = render(<PicturesWent places={[{ tools: "find, shape", what: "SAM 3" }, { recipient: "fal", tools: "fill", what: "the picture and the mask" }]} />);
     expect(view.all("li").map((li) => li.textContent)).toEqual(["Stayed on this Mac · find, shapeSAM 3", "fal · fillthe picture and the mask · approved recipient"]);
     view.rerender(<ExportMenu onPick={onPick} />);
     const items = view.all("[role=menuitem]");
-    expect(items.map((item) => item.querySelector(".export__title")?.textContent)).toEqual(["This page, as one file", "The run, as a bundle"]);
+    expect(items.map((item) => item.querySelector(".export__title")?.textContent)).toEqual(["This page, as one file", "The run, as a bundle", "Export run"]);
     click(items[1]!);
     expect(onPick).toHaveBeenCalledWith("bundle");
+    click(items[2]!);
+    expect(onPick).toHaveBeenLastCalledWith("archive");
   });
   it("counts the attempts run of those asked, and says a replay's outcome", () => {
     const view = render(<AttemptsPanel ran={1} asked={3} lines={[{ title: "Attempt 1 · kept", said: HOSTILE, tone: "unsure" }]} />);

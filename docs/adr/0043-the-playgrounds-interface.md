@@ -64,8 +64,9 @@ checks.
 
 **The page from a directory, in a debug build alone** (plan mU, task B1a, "The page-dir
 switch, and its absence from release builds"). Until milestone U's switch-over, the new
-interface (`ui-next/`) is not embedded; it is served by the host itself, same origin, so
-the guard and the token's handoff are the ones that ship. `whizbang play --page-dir <DIR>`
+interface (`ui-next/`) was not embedded; it was served by the host itself, same origin, so
+the guard and the token's handoff were the ones that ship. The switch is still there (see the
+switch-over amendment below). `whizbang play --page-dir <DIR>`
 and the fixture host's `--page-dir` serve the page from one directory, named by its
 absolute path, in place of the embedded list. The option, its code
 (`crates/whizbang-serve/src/play/page_dir.rs`) and its one dependency, `rustix` (the owner's
@@ -83,8 +84,9 @@ the option is refused as an unexpected argument, and its host refuses another si
 Origin and a call without the token), in `just smoke`, in `scripts/package.sh` before an
 archive is written, and in the local leg of a release before anything is spent; and by
 `scripts/check-features.sh`, which refuses a shipped binary built with `page-dir` or
-linking `rustix`. The dev loop is `vite build --watch` into `ui-next/dist` beside a debug
-`whizbang play --page-dir <absolute path of ui-next/dist>`.
+linking `rustix`. The dev loop was `vite build --watch` into `ui-next/dist` beside a debug
+`whizbang play --page-dir <absolute path of ui-next/dist>`; since the switch-over it is the
+same on `ui/dist`.
 
 **The token.** The page reads the launch token from `#k=`, keeps it in the tab's session
 storage and takes it out of the address bar at once; it does the same for a `#k=` that a
@@ -118,28 +120,32 @@ of the 240 (until now 90, half of the 180): the macOS shard 1 had come to 88.9 s
 90. A local `just e2e` runs every case, held to the 240.
 
 **The new tree** (plan mU, task B1b; spec `docs/plans/mU-playground-redesign.md`, section
-5). Until milestone U's switch-over the new interface is built beside the old one, in
+5). Until milestone U's switch-over the new interface was built beside the old one, in
 `ui-next/`, with the same packages at the same versions (its own `package.json` and
-`package-lock.json`) and nothing of it embedded or shipped.
+`package-lock.json`) and nothing of it embedded or shipped. This table and the two
+paragraphs after it record the two trees as they were then; the switch-over amendment
+below says what replaced them, and `ui-next/` and the old tree are gone.
 
 | Need | Choice |
 |---|---|
 | Tokens | The design file's tokens, exported once as JSON to `ui-next/tokens/paper.json` (colours, sizes and font names; no path or link, and nothing else of the design file enters the repository). `ui-next/scripts/tokens.mjs` writes `ui-next/src/tokens.css` from it: each colour's dark value under `:root`, the light one under `[data-theme="light"]`, every other token once. `scripts/ui.sh check next` fails on a `tokens.css` that is not what the export gives, and a unit test fails on a colour written anywhere but the tokens |
-| Fonts | Inter (400, 500, 600, 700), Geist Mono (400, 500) and Bricolage Grotesque (800), under the SIL Open Font License 1.1, and Roboto Slab (700, the wordmark), under Apache-2.0: the Latin subset of the weights the frames use, as WOFF2 files under `ui-next/public/fonts/`, each taken from its `@fontsource` package at 5.3.0. Their source, licence and files are in `ui-next/licences/list.tsv` and their SHA-256 in `ui-next/licences/fonts.sha256`, which `scripts/third-party-licences.sh` holds the files to as it does the old tree's; a font may be under the SIL Open Font License or a licence `deny.toml` allows. None of them ships until the switch-over |
-| Build | Vite to `ui-next/dist/`, not committed: every asset the build makes has a hashed name, and `index.html` none (findings O1-35 and O1-67); fonts keep their names. The mode `gallery` writes `target/ui-next-gallery/`, the only build that may hold the gallery, for the screenshot cases. The dev loop is `vite build --watch` beside a debug `whizbang play --page-dir` |
-| Copy | `ui-next/src/copy/glossary.ts`, written once from `docs/plans/mU-glossary.md`, is the only source of tooltip and label words; the Markdown stays as the design phase's record |
-| Unit tests | Vitest under `scripts/thread-guard.sh`, forked, at most two workers; logic in Node's environment, a component's test in happy-dom. The new tree's tests together are held to 20 seconds by `scripts/ui.sh check next`, and counted in the fast tier's part `fast` with the old tree's, each tree once (`target/ui-check-ran`, `scripts/timing.sh`) |
-| Chrome tier | `scripts/e2e.sh` runs the old tree's cases that no file of `scripts/e2e-retired/` retires, then the new tree's (`ui-next/e2e/`), whose two Playwright projects each start a fixture host with `--page-dir` on their build; the two trees' test time is summed and held to the tier's 240 seconds, 120 a shard. `scripts/e2e.sh --old-all` runs the old tree's every case alone, before a release candidate and before the switch-over; `scripts/ui.sh check ui --all` does the same for the old unit groups a retirement file leaves out |
+| Fonts | Inter (400, 500, 600, 700), Geist Mono (400, 500) and Bricolage Grotesque (800), under the SIL Open Font License 1.1, and Roboto Slab (700, the wordmark), under Apache-2.0: the Latin subset of the weights the frames use, as WOFF2 files under `ui-next/public/fonts/`, each taken from its `@fontsource` package at 5.3.0. Their source, licence and files are in `ui-next/licences/list.tsv` and their SHA-256 in `ui-next/licences/fonts.sha256`, which `scripts/third-party-licences.sh` holds the files to as it does the old tree's; a font may be under the SIL Open Font License or a licence `deny.toml` allows. None of them shipped until the switch-over |
+| Build | Vite to `ui-next/dist/`, not committed: every asset the build made had a hashed name, and `index.html` none (findings O1-35 and O1-67); fonts kept their names. The mode `gallery` wrote `target/ui-next-gallery/`, the only build that might hold the gallery, for the screenshot cases. The dev loop was `vite build --watch` beside a debug `whizbang play --page-dir` |
+| Copy | `ui-next/src/copy/glossary.ts` (now `ui/src/copy/glossary.ts`), written once from `docs/plans/mU-glossary.md`, was and is the only source of tooltip and label words; the Markdown stays as the design phase's record |
+| Unit tests | Vitest under `scripts/thread-guard.sh`, forked, at most two workers; logic in Node's environment, a component's test in happy-dom. The new tree's tests together were held to 20 seconds by `scripts/ui.sh check next`, and counted in the fast tier's part `fast` with the old tree's, each tree once (`target/ui-check-ran`, `scripts/timing.sh`) |
+| Chrome tier | `scripts/e2e.sh` ran the old tree's cases that no file of `scripts/e2e-retired/` retired, then the new tree's (`ui-next/e2e/`), whose two Playwright projects each started a fixture host with `--page-dir` on their build; the two trees' test time was summed and held to the tier's 240 seconds, 120 a shard. `scripts/e2e.sh --old-all` ran the old tree's every case alone, before a release candidate and before the switch-over; `scripts/ui.sh check ui --all` did the same for the old unit groups a retirement file left out |
 
 The carried modules (the API client, the launch token, the hash routes, the form preparer
-and the number formats) are copies of the old tree's, cleaned, with their tests. The old
-unit groups they replace are retired by `scripts/e2e-retired/b1b.tsv`, but the preparer's,
-which task B2a retires; so are four old Chrome cases (the guard's three and the page's
-origins), while the token's case waits for Home (B6). `scripts/e2e-retired/owners.tsv` says
-which task may retire each old case and unit group.
+and the number formats) were copies of the old tree's, cleaned, with their tests. The old
+unit groups they replaced were retired by `scripts/e2e-retired/b1b.tsv`, but the preparer's,
+which task B2a retired; so were four old Chrome cases (the guard's three and the page's
+origins), while the token's case waited for Home (B6). `scripts/e2e-retired/owners.tsv` said
+which task might retire each old case and unit group. Both files went at the switch-over.
 
-**The shell and the gallery** (plan mU, task B1c-1). The colours the frames draw as a token at
-an alpha of its own (a badge's wash, a card's hairline edge) are listed in
+**The shell and the gallery** (plan mU, task B1c-1; written of `ui-next/`, whose paths are
+`ui/` since the switch-over, and of `scripts/ui.sh check next`, now `scripts/ui.sh check`). The
+colours the frames draw as a token at an alpha of its own (a badge's wash, a card's hairline
+edge) are listed in
 `ui-next/tokens/derived.json`, each a token of the export and two hexadecimal digits of alpha;
 `ui-next/scripts/tokens.mjs` writes them in both themes beside the export's, the tokens test
 holds each to its token, and the contrast test lays each over the ground it sits on. A page
@@ -148,9 +154,9 @@ takes, its link, its view in one column or three), gathered by `import.meta.glob
 edits a shared list. The gallery (`#/components`) is loaded only when `__GALLERY__` is set,
 in the gallery build; `scripts/ui.sh check next` builds the production tree before its unit
 tests and names it to them (`WHIZBANG_UI_NEXT_DIST`), and a test fails when that build holds
-the gallery's route, module or words. The shell's Chrome cases read the gallery build's page
-of three columns (`#/components/shell`); the screenshot cases (`ui-next/e2e/gallery*.spec.ts`)
-run on Linux alone, where their baselines are made, and their baselines are committed with
+the gallery's route, module or words (`WHIZBANG_UI_DIST` since the switch-over). The shell's
+Chrome cases read the gallery build's page of three columns (`#/components/shell`); the
+screenshot cases (`ui-next/e2e/gallery*.spec.ts`) run on Linux alone, where their baselines are made, and their baselines are committed with
 the change they show.
 
 **The switch-over** (plan mU, task S, 2026-12-10). The new interface replaced the old one in

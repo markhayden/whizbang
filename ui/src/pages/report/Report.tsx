@@ -5,7 +5,8 @@
 // and then the evidence itself (its steps, masks, cost, verdict, findings and places) in the
 // document the host made from the record, shown in the isolated frame: a sandbox with nothing
 // allowed, so the document runs nothing and reaches neither the page nor the API (ADR 0043).
-// Export saves that document as one file, its pictures inside it, or the run as a bundle.
+// Export saves that document as one file, its pictures inside it, the run as a bundle, or the
+// run's archive as a `.tar` (Export run).
 import { useEffect, useState } from "preact/hooks";
 import { ApiError, IDENTITY, type Client } from "../../api/client";
 import { fetchRecord, type RunRecordView } from "../../api/resume";
@@ -100,7 +101,7 @@ export function Report({ id, client, hello }: ReportProps) {
   const [exporting, setExporting] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   const [recordProblem, setRecordProblem] = useState<string | null>(null);
-  const [bundling, setBundling] = useState(false);
+  const [bundling, setBundling] = useState<"bundle" | "archive" | null>(null);
   const { copied, copy, close } = useCopyCommand(client);
   useEffect(() => {
     let live = true;
@@ -134,18 +135,19 @@ export function Report({ id, client, hello }: ReportProps) {
       setSaved(COPY.report.saved(name));
       return;
     }
-    // One bundle at a time: a second pick while one is written starts no second download.
+    // One download at a time: a second pick while one is written starts no second download.
     if (bundling) return;
-    setBundling(true);
-    client.bytes(`/api/runs/${encodeURIComponent(id)}/bundle`).then(
+    const archive = kind === "archive";
+    setBundling(archive ? "archive" : "bundle");
+    client.bytes(`/api/runs/${encodeURIComponent(id)}/${archive ? "export" : "bundle"}`).then(
       (blob) => {
-        setBundling(false);
-        const name = fileName(task, id, "whizbang-bundle");
+        setBundling(null);
+        const name = fileName(task, id, archive ? "tar" : "whizbang-bundle");
         save(blob, name);
         setSaved(COPY.report.saved(name));
       },
       (error: unknown) => {
-        setBundling(false);
+        setBundling(null);
         setProblem(problemOf(error));
       },
     );
@@ -188,7 +190,7 @@ export function Report({ id, client, hello }: ReportProps) {
       ) : null}
       {bundling ? (
         <p class="report__saved" role="status">
-          {COPY.report.bundling}
+          {bundling === "archive" ? COPY.report.archiving : COPY.report.bundling}
         </p>
       ) : null}
       {recordProblem ? (

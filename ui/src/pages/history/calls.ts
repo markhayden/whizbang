@@ -35,6 +35,9 @@ export interface Figures {
 export const RESULTS = ["pass", "fail", "unsure", "done", "cancelled", "error", "interrupted"] as const;
 export type Result = (typeof RESULTS)[number];
 
+/** Which runs of replays the list shows, as `replayed=` takes it; `exclude`, the host's default, is left out of the address. */
+export const REPLAYED = ["exclude", "include", "only"] as const;
+
 /** The fields of the filter the address may carry: the page's, and `runs stats`'s beside them. */
 export const FILTER = ["kit", "task", "result", "words", "action", "model", "backend", "use_case", "matrix", "since", "until", "replayed"];
 

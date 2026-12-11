@@ -1,7 +1,7 @@
 // A tool's or task's page (plan mU, task B9b; frame D3b.2; O1 X1, O1-11, O1-43, P-F; SPEC.md
 // section 8: "the playground shows the same page"): the record the binary embeds, read as a
 // person's page, with its examples' pictures fetched and decoded, and the developer's file kept
-// behind "The full record".
+// behind "The full record". A task's form links to its page (plan mU, task P1).
 import type { Locator } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { openForm } from "./form";
@@ -37,4 +37,13 @@ test("a task's page reads as a person's page, not the developer file", async ({ 
   await expect(main.getByRole("region", { name: "TAKES AND GIVES" })).toContainText("against");
   await expect(main.getByRole("region", { name: "HOW WELL IT WORKS" })).toContainText("0.77");
   await expect(page.getByRole("link", { name: "Try it on your pictures" })).toHaveAttribute("href", "#/k/tools/change_map");
+});
+
+test("a task's form links to its record, and a tool's form to the tool's", async ({ page, host }) => {
+  await openForm(page, host, "#/k/rascal/remove_prompt");
+  await page.getByRole("link", { name: "Read this task's record" }).click();
+  await expect(page).toHaveURL(/#\/record\/remove_prompt$/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Remove what you name");
+  await page.goto(`${host.address}#/k/tools/change_map`);
+  await expect(page.getByRole("link", { name: "Read this tool's record" })).toHaveAttribute("href", "#/record/change_map");
 });
