@@ -181,6 +181,30 @@ pub fn bind(place: u32, recorded: usize, outputs: &[String]) -> Result<String, S
         .ok_or_else(|| format!("made no output there at place {place}"))
 }
 
+/// How many outputs the recorded run `run` made at `port`: those the bundle carries and
+/// those it withholds (an output the store no longer held is written as withheld, and the
+/// reader holds the manifest to the run's record), each place once.
+pub fn recorded_outputs(manifest: &Manifest, run: &str, port: &str) -> usize {
+    let carried = (manifest.artifacts.iter())
+        .flat_map(|file| file.of.iter())
+        .filter(|used| used.run == run && used.role == Role::Output && used.port == port)
+        .map(|used| used.place);
+    let withheld = manifest.withheld.iter().filter_map(|item| match item {
+        Withheld::Artifact {
+            run: of,
+            role: Role::Output,
+            port: at,
+            place,
+            ..
+        } if of == run && at == port => Some(*place),
+        _ => None,
+    });
+    carried
+        .chain(withheld)
+        .collect::<std::collections::BTreeSet<u32>>()
+        .len()
+}
+
 /// The record of a step of a bundle the store holds, as the bundle keeps it: what a
 /// check made from that step takes its job from (`JobOf::Step`).
 pub fn step_record(store: &Store, digest: &str, step: u32) -> Result<RunRecord, String> {
@@ -521,14 +545,7 @@ impl Bundles for Playground {
                         .filter(|output| output.port == link.port)
                         .map(|output| output.artifact.to_string())
                         .collect();
-                    let recorded_count = (manifest.artifacts.iter())
-                        .flat_map(|file| file.of.iter())
-                        .filter(|used| {
-                            used.run == earlier.run
-                                && used.role == Role::Output
-                                && used.port == link.port
-                        })
-                        .count();
+                    let recorded_count = recorded_outputs(&manifest, &earlier.run, &link.port);
                     match bind(link.place, recorded_count, &outputs) {
                         Ok(now) => {
                             let was = recorded.artifact.to_string();

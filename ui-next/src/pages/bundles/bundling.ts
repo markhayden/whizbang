@@ -6,6 +6,7 @@
 // and every text read from a file is untrusted: the pages put both in as text, never markup.
 import { ApiError, IDENTITY, type Client } from "../../api/client";
 import type { Draft, Store } from "../../api/drafts";
+import { fits } from "../../components/RunDockCost";
 import { bytes, middle } from "../../format";
 
 /** An input of a bundle's step: the identity it took, or the earlier step's output. */
@@ -246,6 +247,8 @@ export interface ChainPlace {
 }
 
 const RUN = /^[A-Za-z0-9_-]{1,128}$/;
+/** The most steps a chain holds (the core's `BUNDLE_STEPS_LIMIT`). */
+export const CHAIN_LIMIT = 16;
 
 function isPlace(one: unknown): one is ChainPlace {
   if (typeof one !== "object" || one === null) return false;
@@ -254,7 +257,11 @@ function isPlace(one: unknown): one is ChainPlace {
     typeof place.digest === "string" &&
     IDENTITY.test(place.digest) &&
     typeof place.steps === "number" &&
+    Number.isInteger(place.steps) &&
+    place.steps >= 1 &&
+    place.steps <= CHAIN_LIMIT &&
     Array.isArray(place.runs) &&
+    place.runs.length <= CHAIN_LIMIT &&
     place.runs.every((run) => run === null || (typeof run === "string" && RUN.test(run)))
   );
 }
@@ -452,4 +459,30 @@ export function saveFile(blob: Blob, name: string): void {
 export function keepStepRun(store: Store | null, chain: ChainOfDraft, id: string, now: number): void {
   const place = chainOf(store, chain.digest) ?? { digest: chain.digest, steps: chain.of, runs: [], stopped: false, at: now, ...(chain.titles ? { titles: chain.titles } : {}) };
   saveChain(store, withRun(place, chain.step, id, now));
+}
+
+// ---- Whether a paid start may go: its cost reviewed and bounded, and within what is left. ----
+
+/** What is left of the allowance, as the page has read it: still reading, unreadable, or read (no allowance set: null). */
+export type Left = { state: "reading" } | { state: "failed" } | { state: "read"; left: number | null };
+
+/** What `GET /api/spend` answered, as a `Left`. */
+export function leftOf(answer: { allowance: number | null; left: number } | null | undefined): Left {
+  return { state: "read", left: answer && answer.allowance !== null ? answer.left : null };
+}
+
+/**
+ * Why a start that may spend (a live replay, a chain's step) cannot go, or null when it can:
+ * its cost reviewed and ready, its worst case bounded, what is left of the allowance read,
+ * and the worst case within it. Nothing is enabled before each of them is known (D4.05).
+ */
+export function whyNotStart(plan: { ready: boolean; handle?: string | null; bound?: number; why?: string | null } | null, problem: string | null, left: Left, words: { reviewing: string; noReview: string; notReady: string; noBound: string; noLeft: string; over: (cost: number, left: number) => string }): string | null {
+  if (problem) return words.noReview;
+  if (!plan) return words.reviewing;
+  if (!plan.ready || !plan.handle) return plan.why ?? words.notReady;
+  if (typeof plan.bound !== "number" || !Number.isFinite(plan.bound) || plan.bound < 0) return words.noBound;
+  if (left.state === "reading") return words.reviewing;
+  if (left.state === "failed") return words.noLeft;
+  if (plan.bound > 0 && left.left !== null && !fits(plan.bound, left.left)) return words.over(plan.bound, left.left);
+  return null;
 }

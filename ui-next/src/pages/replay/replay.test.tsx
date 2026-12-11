@@ -23,10 +23,12 @@ const AGAIN = { task: "source-fidelity", values: { source: "s", candidate: "c", 
 
 const PLAN: Prepared = { ready: true, handle: "h-1", bound: 0.04, needs: [{ capability: "judge", backend: "cloud-judge", model: "judge", requests: 1, each: 0.04, bound: 0.04 }] };
 
-function client(plan: Prepared, left: number | null) {
+function client(plan: Prepared, left: number | null | "pending" | "failed") {
   return {
     prepare: vi.fn(() => Promise.resolve(plan)),
     request: vi.fn((method: string, path: string) => {
+      if (path === "/api/spend" && left === "pending") return new Promise(() => undefined);
+      if (path === "/api/spend" && left === "failed") return Promise.reject(new Error("no"));
       if (path === "/api/spend") return Promise.resolve({ allowance: left === null ? null : 10, left: left ?? 0 });
       if (method === "POST") return Promise.resolve({ run: "r-new" });
       return Promise.reject(new Error(path));
@@ -124,6 +126,32 @@ describe("a replay", () => {
       expect(shown.get("[role=alert]").textContent).toBe(said);
       shown.unmount();
     }
+    // A ready call with no bound, or an allowance not read yet or unreadable: never enabled.
+    for (const [plan, left, said] of [
+      [{ ready: true, handle: "h-1" }, 5, "This run's call has no bound on what it may spend, so a live replay cannot start."],
+      [PLAN, "failed", "What is left of the allowance could not be read, so a live replay cannot start."],
+      [PLAN, "pending", null],
+    ] as Array<[Prepared, "pending" | "failed" | number, string | null]>) {
+      const held = client(plan, left);
+      const shown = render(<ReplayDialog client={held} run="r-1" title="t" again={AGAIN} onStarted={() => undefined} onCancel={() => undefined} />);
+      click(shown.all<HTMLInputElement>("input[type=radio]")[1]!);
+      await settle();
+      const button = shown.get<HTMLButtonElement>(".replay-dialog__foot .button--main");
+      expect(button.disabled).toBe(true);
+      if (said) expect(shown.get("[role=alert]").textContent).toBe(said);
+      else expect(shown.all("[role=alert]")).toHaveLength(0);
+      act(() => void button.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+      await settle();
+      expect(held.request.mock.calls.filter(([method]) => method === "POST")).toEqual([]);
+      shown.unmount();
+    }
+    // No allowance set: nothing to be over.
+    const free = client(PLAN, null);
+    const open = render(<ReplayDialog client={free} run="r-1" title="t" again={AGAIN} onStarted={() => undefined} onCancel={() => undefined} />);
+    click(open.all<HTMLInputElement>("input[type=radio]")[1]!);
+    await settle();
+    expect(open.get<HTMLButtonElement>(".replay-dialog__foot .button--main").disabled).toBe(false);
+    open.unmount();
     const unreviewed = client(PLAN, 5);
     const none = render(<ReplayDialog client={unreviewed} run="r-1" title="t" again={null} onStarted={() => undefined} onCancel={() => undefined} />);
     click(none.all<HTMLInputElement>("input[type=radio]")[1]!);

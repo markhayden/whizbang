@@ -10,13 +10,12 @@ import { useEffect, useState } from "preact/hooks";
 import { ApiError, artifactPath, IDENTITY, type Client } from "../../api/client";
 import { localStore, saveDraft } from "../../api/drafts";
 import { tasksOf, type Hello, type Prepared, type Task, type TaskField } from "../../api/types";
-import { fits } from "../../components/RunDockCost";
 import { StepFailed } from "../../components/StepChain";
 import { COPY } from "../../copy/glossary";
 import { middle } from "../../format";
 import { amount, type SpendAnswer } from "../../shell/money";
 import { hrefOf } from "../../shell/routes";
-import { bundleChain, callOfStep, currentStep, draftOfStep, saveChain, saveFile, sizeWords, stepStates, titlesOf, withRun, type Binding, type OpenedStep, type StepState } from "../bundles/bundling";
+import { bundleChain, callOfStep, currentStep, draftOfStep, saveChain, saveFile, sizeWords, stepStates, titlesOf, leftOf, whyNotStart, withRun, type Binding, type Left, type OpenedStep, type StepState } from "../bundles/bundling";
 import { Viewer } from "../result/Viewer";
 import { giveSession, NOTHING, takeSession, type ChainSession, type ChainState } from "./session";
 
@@ -70,7 +69,7 @@ export function ChainDraft(props: ChainProps) {
   const now = props.now ?? Date.now;
   const [plan, setPlan] = useState<Prepared | null>(null);
   const [planProblem, setPlanProblem] = useState<string | null>(null);
-  const [left, setLeft] = useState<number | null>(null);
+  const [left, setLeft] = useState<Left>({ state: "reading" });
   const [starting, setStarting] = useState(false);
   const [startProblem, setStartProblem] = useState<string | null>(null);
   const draft = opened && !opened.stopped ? opened : null;
@@ -86,8 +85,8 @@ export function ChainDraft(props: ChainProps) {
       (error: unknown) => live && setPlanProblem(error instanceof ApiError ? error.message : String(error)),
     );
     props.client.request<SpendAnswer>("GET", "/api/spend").then(
-      (answer) => live && setLeft(answer && answer.allowance !== null ? answer.left : null),
-      () => undefined,
+      (answer) => live && setLeft(leftOf(answer)),
+      () => live && setLeft({ state: "failed" }),
     );
     return () => {
       live = false;
@@ -148,8 +147,14 @@ export function ChainDraft(props: ChainProps) {
   const differs = draft.bindings.some((one) => one.differs);
   const bound = plan?.bound ?? 0;
   const cost = bound > 0 ? COPY.chainReplay.upTo(amount(bound)) : COPY.chainReplay.free;
-  const over = bound > 0 && left !== null && !fits(bound, left);
-  const why = planProblem ?? (plan && (!plan.ready || !plan.handle) ? (plan.why ?? COPY.replayRun.notReady) : over ? COPY.replayRun.over(amount(bound), amount(left ?? 0)) : null);
+  const why = whyNotStart(plan, planProblem, left, {
+    reviewing: COPY.chainReplay.preparing,
+    noReview: planProblem ?? COPY.replayRun.noReview,
+    notReady: COPY.replayRun.notReady,
+    noBound: COPY.chainReplay.noBound,
+    noLeft: COPY.chainReplay.noLeft,
+    over: (cost, rest) => COPY.chainReplay.over(amount(cost), amount(rest)),
+  });
   const run = () => {
     if (!plan?.handle || why !== null || starting) return;
     setStarting(true);
@@ -182,7 +187,7 @@ export function ChainDraft(props: ChainProps) {
           <Input key={field} client={props.client} field={fields.find((one) => one.name === field)} name={field} value={values[field]} bindings={draft.bindings} />
         ))}
         <p class="chain-draft__said">{differs ? COPY.chainReplay.saidDiffers((draft.bindings.find((one) => one.differs)?.from.step ?? 0) + 1) : COPY.chainReplay.saidSame}</p>
-        {why && plan ? (
+        {why && why !== COPY.chainReplay.preparing ? (
           <p class="chain-draft__problem" role="alert">
             {why}
           </p>

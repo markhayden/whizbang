@@ -179,6 +179,11 @@ describe("bundles and chains", () => {
     // A place whose run is no run's id, or whose digest is none, is not read.
     store.setItem(CHAINS_KEY, JSON.stringify([{ digest: DIGEST, steps: 1, runs: ["../etc"] }, { digest: "x", steps: 1, runs: [] }, "junk"]));
     expect(readChains(store)).toEqual([]);
+    // Nor one longer than a chain can be, or with no step.
+    store.setItem(CHAINS_KEY, JSON.stringify([{ digest: DIGEST, steps: 17, runs: [] }, { digest: DIGEST, steps: 0, runs: [] }, { digest: DIGEST, steps: 2, runs: Array(17).fill(null) }, { digest: DIGEST, steps: 1.5, runs: [] }]));
+    expect(readChains(store)).toEqual([]);
+    store.setItem(CHAINS_KEY, JSON.stringify([{ digest: DIGEST, steps: 16, runs: [] }]));
+    expect(readChains(store)).toHaveLength(1);
     store.setItem(CHAINS_KEY, "{");
     expect(readChains(store)).toEqual([]);
   });

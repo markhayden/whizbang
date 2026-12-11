@@ -395,3 +395,89 @@ fn a_bundle_the_playground_writes_holds_no_token_key_or_path() {
         }
     }
 }
+
+#[test]
+fn a_withheld_output_counts_toward_what_the_recorded_run_made() {
+    use whizbang::play_bundles::{bind, recorded_outputs};
+    use whizbang_core::bundle::{Role, Use, Withheld};
+    let kitted = Kitted::new("bundles-withheld-count");
+    let chain = chain_in(&kitted, 87);
+    let bytes = bundled(&kitted, &[&chain.removal, &chain.check]);
+    let manifest = whizbang_core::bundle::check(std::io::Cursor::new(&bytes))
+        .unwrap()
+        .manifest;
+    let run = manifest.steps[0].run.clone();
+    let port = manifest.steps[1]
+        .inputs
+        .iter()
+        .find_map(|input| input.from.as_ref())
+        .expect("step 2 takes step 1's output")
+        .port
+        .clone();
+    assert_eq!(recorded_outputs(&manifest, &run, &port), 1);
+    let at = |manifest: &whizbang_core::bundle::Manifest| {
+        (manifest.artifacts.iter())
+            .position(|file| {
+                (file.of.iter())
+                    .any(|used| used.run == run && used.role == Role::Output && used.port == port)
+            })
+            .unwrap()
+    };
+    let withheld = |place: u32, artifact| Withheld::Artifact {
+        run: run.clone(),
+        role: Role::Output,
+        port: port.clone(),
+        place,
+        artifact,
+        why: "its record names it, and the store no longer holds its file".to_owned(),
+    };
+    let two = || vec!["sha256:a".to_owned(), "sha256:b".to_owned()];
+
+    // Three recorded, the third withheld: two carried are not the whole count, so a new
+    // run that made two does not bind silently, and one that made three binds.
+    let mut three = manifest.clone();
+    let file = at(&three);
+    let artifact = three.artifacts[file].artifact;
+    three.artifacts[file].of.push(Use {
+        run: run.clone(),
+        role: Role::Output,
+        port: port.clone(),
+        place: 1,
+    });
+    three.withheld.push(withheld(2, artifact));
+    assert_eq!(recorded_outputs(&three, &run, &port), 3);
+    let why = bind(0, recorded_outputs(&three, &run, &port), &two()).unwrap_err();
+    assert!(
+        why.contains("made 2 outputs") && why.contains("the recorded run made 3"),
+        "{why}"
+    );
+    let mut made = two();
+    made.push("sha256:c".to_owned());
+    assert_eq!(bind(2, 3, &made).unwrap(), "sha256:c");
+
+    // The one output recorded, withheld: still one, so a new run that made one binds and
+    // the chain does not stop falsely saying the recorded run made none.
+    let mut one = manifest.clone();
+    let file = at(&one);
+    let artifact = one.artifacts[file].artifact;
+    one.artifacts[file]
+        .of
+        .retain(|used| !(used.run == run && used.role == Role::Output && used.port == port));
+    one.withheld.push(withheld(0, artifact));
+    assert_eq!(recorded_outputs(&one, &run, &port), 1);
+    assert_eq!(
+        bind(
+            0,
+            recorded_outputs(&one, &run, &port),
+            &["sha256:a".to_owned()]
+        )
+        .unwrap(),
+        "sha256:a"
+    );
+    // Withheld and carried at the same place are counted once.
+    let mut twice = manifest;
+    let file = at(&twice);
+    let artifact = twice.artifacts[file].artifact;
+    twice.withheld.push(withheld(0, artifact));
+    assert_eq!(recorded_outputs(&twice, &run, &port), 1);
+}

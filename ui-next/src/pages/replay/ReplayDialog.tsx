@@ -8,10 +8,9 @@ import { ApiError, newRequestId, type Client } from "../../api/client";
 import type { OpenDraft } from "../../api/resume";
 import type { Prepared } from "../../api/types";
 import { useModal } from "../../components/modal";
-import { fits } from "../../components/RunDockCost";
 import { COPY } from "../../copy/glossary";
 import { amount, type SpendAnswer } from "../../shell/money";
-import { callOfStep, startReplay } from "../bundles/bundling";
+import { callOfStep, leftOf, startReplay, whyNotStart, type Left } from "../bundles/bundling";
 
 export interface ReplayDialogProps {
   client: Client;
@@ -24,21 +23,16 @@ export interface ReplayDialogProps {
   onCancel: () => void;
 }
 
-/** Why a live replay cannot start, or null when it can: its cost reviewed, ready, and within what is left. */
-export function whyNotLive(plan: Prepared | null, problem: string | null, left: number | null): string | null {
-  if (problem) return COPY.replayRun.noReview;
-  if (!plan) return COPY.replayRun.reviewing;
-  if (!plan.ready || !plan.handle) return plan.why ?? COPY.replayRun.notReady;
-  const bound = plan.bound ?? 0;
-  if (bound > 0 && left !== null && !fits(bound, left)) return COPY.replayRun.over(amount(bound), amount(left));
-  return null;
+/** Why a live replay cannot start, or null when it can: its cost reviewed, ready and bounded, and within what is left, once that is read. */
+export function whyNotLive(plan: Prepared | null, problem: string | null, left: Left): string | null {
+  return whyNotStart(plan, problem, left, { ...COPY.replayRun, over: (cost, rest) => COPY.replayRun.over(amount(cost), amount(rest)) });
 }
 
 export function ReplayDialog(props: ReplayDialogProps) {
   const [live, setLive] = useState(false);
   const [plan, setPlan] = useState<Prepared | null>(null);
   const [planProblem, setPlanProblem] = useState<string | null>(null);
-  const [left, setLeft] = useState<number | null>(null);
+  const [left, setLeft] = useState<Left>({ state: "reading" });
   const [starting, setStarting] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [requestId] = useState(() => newRequestId());
@@ -57,8 +51,8 @@ export function ReplayDialog(props: ReplayDialogProps) {
       (error: unknown) => current && setPlanProblem(error instanceof ApiError ? error.message : String(error)),
     );
     props.client.request<SpendAnswer>("GET", "/api/spend").then(
-      (answer) => current && setLeft(answer && answer.allowance !== null ? answer.left : null),
-      () => undefined,
+      (answer) => current && setLeft(leftOf(answer)),
+      () => current && setLeft({ state: "failed" }),
     );
     return () => {
       current = false;
