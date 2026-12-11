@@ -35,6 +35,8 @@ import { InYourApp } from "./useit/InYourApp";
 import { selectDraft } from "../../families/finding/answer";
 import { mainOf, ResultFacts, ResultViewer, SaveButton, useResult } from "../result/Result";
 import { Viewer } from "../result/Viewer";
+import { RunMore } from "../replay/RunMore";
+import { RunTies } from "../replay/RunTies";
 
 export interface RunProps {
   id: string;
@@ -283,6 +285,7 @@ export function RunMain(props: RunProps) {
     <div class="run-main">
       {state.lost ? <OfflineBand seconds={null} onTry={() => follower?.retry()} /> : null}
       {state.asking ? <Replacing {...props} asking={state.asking} follower={follower} /> : null}
+      {!going && record ? <RunTies client={props.client} record={record} /> : null}
       {!going && !record && state.recordProblem ? (
         <ErrorCallout facts={COPY.run.title} said={COPY.run.recordLost(state.recordProblem)} action={<Button kind="main" onClick={() => follower?.retry()}>{COPY.offline.tryNow}</Button>} />
       ) : going || !record ? (
@@ -471,6 +474,7 @@ function Ended(props: RunProps & { seen: Seen; follower: Follower | null }) {
             <Button kind={main?.kind === "use-it" ? "main" : "second"} pressed={using} onClick={() => setUsing(!using)}>
               {`${COPY.useIt.label} ▾`}
             </Button>
+            <RunMore client={props.client} record={record} title={seen.task?.title ?? record.title ?? record.action ?? ""} go={goOf(props)} />
           </>
         }
       />

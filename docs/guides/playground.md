@@ -584,9 +584,9 @@ alone, until you change the brief; and what the step was asked that no field sho
 kept and sent as it was, which the draft names.
 
 On the step's result, a card names the step by its task's title, as the chain's page does,
-and **Continue to step N** opens the next step the same way. A link that
-finds no output in the new run, or two that could be it, stops the chain there, saying
-why. **Stop** stops it; the runs it made stay. The chain's place (which step, which runs)
+and **Continue to step N** opens the next step the same way. A link whose new run made
+another number of outputs at its port than the recorded run did (none among them) stops
+the chain there, and the step says why, naming both counts. **Stop** stops it; the runs it made stay. The chain's place (which step, which runs)
 is kept in the browser, so closing the tab loses nothing, and the chain's page reads it
 again from its runs and its bundle. At the end, **Chain done** offers **Compare last step**
 (the step's new run beside the run it replays, when this store holds both) and **Bundle the
