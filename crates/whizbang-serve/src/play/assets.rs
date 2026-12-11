@@ -25,8 +25,8 @@ macro_rules! asset {
 #[rustfmt::skip]
 const FILES: &[File] = &[
     // The files of ui/dist/, written by scripts/ui.sh build.
-    asset!("assets/index-BuFf81x_.js", "text/javascript; charset=utf-8"),
-    asset!("assets/index-DGgV3rj8.css", "text/css; charset=utf-8"),
+    asset!("assets/index-D1MmJii8.css", "text/css; charset=utf-8"),
+    asset!("assets/index-E4YXoQVU.js", "text/javascript; charset=utf-8"),
     asset!("brand/README.md", "text/markdown; charset=utf-8"),
     asset!("brand/crew.webp", "image/webp"),
     asset!("brand/emblem.webp", "image/webp"),

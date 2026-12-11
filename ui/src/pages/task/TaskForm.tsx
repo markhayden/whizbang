@@ -673,6 +673,9 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
           <h1 class="task-form__title">{task.title ?? task.name}</h1>
           {task.purpose ? <p class="task-form__said">{task.purpose}</p> : null}
           {task.use ? <p class="task-form__use">{task.use}</p> : null}
+          <a class="task-form__record" href={hrefOf({ name: "record", record: task.name })}>
+            {COPY.form.record(task.kind === "primitive")}
+          </a>
         </header>
         {draftShown && opened ? (
           <div class="task-form__draft">

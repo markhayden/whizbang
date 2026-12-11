@@ -2,23 +2,29 @@
 // Bundles and chains (plan mU, task B9a; frames D3.6, D3.9): a run's bundle said about in size
 // before it is written and exactly once it is; a file read for what it says it holds before
 // anything is sent; a chain's links in words; a step's draft and the chain's place kept in
-// the browser's storage. Carried from ui/src/bundles.test.tsx, "bundles and chains".
+// the browser's storage. Carried from ui/src/bundles.test.tsx, "bundles and chains". And a
+// chain's picks and its last step compared with the run recorded (plan mU, task P1).
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act } from "preact/test-utils";
 import type { Client } from "../../api/client";
 import { click, expectShownAsText, HOSTILE, render } from "../../test/render";
+import { ChainCard } from "../chain/ChainCard";
 import { BundleDialog } from "./BundleDialog";
 import { Bundles } from "./Bundles";
 import {
   CHAINS_KEY,
+  CHAIN_LIMIT,
   callOfStep,
+  chainFileName,
   chainOf,
   chainOfDraft,
   chainOfRun,
   draftOfStep,
   keepStepRun,
   linksOf,
+  pickInChain,
   previewOf,
+  recordedRunOf,
   readChains,
   saveChain,
   stepStates,
@@ -186,5 +192,52 @@ describe("bundles and chains", () => {
     expect(readChains(store)).toHaveLength(1);
     store.setItem(CHAINS_KEY, "{");
     expect(readChains(store)).toEqual([]);
+  });
+
+  it("picks a chain's runs in the order pressed, up to the limit, and names its file by the first", () => {
+    expect(pickInChain([], "r-1")).toEqual(["r-1"]);
+    expect(pickInChain(["r-1"], "r-2")).toEqual(["r-1", "r-2"]);
+    // Pressed again, a pick leaves and the others keep their order.
+    expect(pickInChain(["r-1", "r-2", "r-3"], "r-2")).toEqual(["r-1", "r-3"]);
+    const full = Array.from({ length: CHAIN_LIMIT }, (_, at) => `r-${at}`);
+    expect(pickInChain(full, "r-new")).toEqual(full);
+    expect(pickInChain(full, "r-0")).toHaveLength(CHAIN_LIMIT - 1);
+    expect(chainFileName(["r-1", "r-2"])).toBe("chain-r-1.whizbang-bundle");
+    expect(chainFileName([])).toBe("chain-runs.whizbang-bundle");
+  });
+
+  it("offers Compare last step on a finished chain only when this store holds the run the bundle recorded", async () => {
+    const held = new Set(["r-2"]);
+    const request = vi.fn((_: string, path: string) => {
+      if (path === `/api/bundles/${DIGEST}`) return Promise.resolve(CHAIN);
+      const run = /^\/api\/runs\/([^/]+)\/record$/.exec(path)?.[1];
+      return run && held.has(run) ? Promise.resolve({ run }) : Promise.reject(new Error("no such run"));
+    });
+    const client = { request } as unknown as Client;
+    expect(await recordedRunOf(client, DIGEST, 1)).toBe("r-2");
+    expect(await recordedRunOf(client, DIGEST, 0)).toBeNull();
+    expect(await recordedRunOf(client, DIGEST, 5)).toBeNull();
+    saveChain(localStorage, { digest: DIGEST, steps: 2, runs: ["r-8", "r-9"], stopped: false, at: 1 });
+    const view = render(<ChainCard client={client} run="r-9" />);
+    await settle();
+    await settle();
+    expect(view.get(".chain-card__title").textContent).toBe("Chain done");
+    const compare = view.all<HTMLAnchorElement>(".chain-card__buttons a").find((one) => one.textContent === "Compare last step");
+    expect(compare?.getAttribute("href")).toBe("#/compare/r-2/r-9");
+    view.unmount();
+    // A bundle from elsewhere: its run is not here, so nothing is offered to compare.
+    held.clear();
+    const other = render(<ChainCard client={client} run="r-9" />);
+    await settle();
+    await settle();
+    expect(other.text()).not.toContain("Compare last step");
+    // A step that is not the last asks nothing of the bundle.
+    request.mockClear();
+    saveChain(localStorage, { digest: DIGEST, steps: 2, runs: ["r-8"], stopped: false, at: 2 });
+    const first = render(<ChainCard client={client} run="r-8" />);
+    await settle();
+    expect(request).not.toHaveBeenCalled();
+    first.unmount();
+    other.unmount();
   });
 });

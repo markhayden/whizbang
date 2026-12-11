@@ -3,7 +3,7 @@
 // "Report viewer and export"): a rascal result's and a squint result's evidence in the
 // isolated frame, the same after a restart, squint's exported as one offline document, text
 // with markup shown as text, and a frame that reaches neither the page nor the API. Carried
-// from ui/e2e/report.spec.ts.
+// from ui/e2e/report.spec.ts, with its Export run, the run's archive (plan mU, task P1).
 import { readFileSync } from "node:fs";
 import { expect, test } from "./fixtures";
 import { check, openReport, picturesDecoded, removal, withKeptHost } from "./kept";
@@ -98,6 +98,13 @@ test("squint's export is one offline document with its pictures", async ({ page,
   await exportMenu.click();
   const [bundle] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: /The run, as a bundle/ }).click()]);
   expect(bundle.suggestedFilename()).toBe(`reality-checks-${run}.whizbang-bundle`);
+  // Export run: the run's archive, its record and outputs, as one .tar (plan mU, task P1).
+  await exportMenu.click();
+  const [archive] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: /Export run/ }).click()]);
+  expect(archive.suggestedFilename()).toBe(`reality-checks-${run}.tar`);
+  const tar = readFileSync(await archive.path());
+  expect(tar.subarray(257, 262).toString("latin1")).toBe("ustar");
+  await expect(page.locator(".report__saved")).toHaveText(`Saved reality-checks-${run}.tar.`);
 });
 
 test("model and tool text with markup shows as text", async ({ page, request, host }) => {

@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 // History and Copy command (plan mU, task B7; frame D3.3): rows from the API with what was
 // asked as text, the filter kept in the address (kit, result, words, a task's earlier runs),
-// the figures of the same filter, and the command a row copies, with the config's note.
+// the figures of the same filter, and the command a row copies, with the config's note. And
+// the replays filter and a chain made of picked runs (plan mU, task P1).
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Client } from "../../api/client";
 import type { Hello } from "../../api/types";
@@ -38,6 +39,7 @@ function asked(client: Client): string[] {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe("history", () => {
@@ -194,6 +196,89 @@ describe("history", () => {
     await settle();
     expect(view.get(".command__text").textContent).toBe("whizbang run x");
     expect(view.get(".command__said").textContent).toBe("Select the command and copy it: the page could not reach the clipboard.");
+    view.unmount();
+  });
+
+  it("keeps the replays asked for in the address, and leaves them out by default", async () => {
+    const client = answering({ "/api/runs": { runs: [ROW], more: false }, "/api/stats": STATS });
+    const go = vi.fn();
+    const view = render(<History hello={HELLO} client={client} query={new URLSearchParams("kit=rascal&replayed=only")} go={go} />);
+    await settle();
+    expect(asked(client)).toContain("/api/runs?kit=rascal&replayed=only&limit=50");
+    expect(asked(client)).toContain("/api/stats?kit=rascal&replayed=only");
+    const select = view.get<HTMLSelectElement>(".history__result--replays");
+    expect(select.value).toBe("only");
+    expect(Array.from(select.options).map((one) => [one.value, one.textContent])).toEqual([["", "Without replays"], ["include", "With replays"], ["only", "Replays only"]]);
+    select.value = "include";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(go).toHaveBeenLastCalledWith("#/history?kit=rascal&replayed=include");
+    select.value = "";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(go).toHaveBeenLastCalledWith("#/history?kit=rascal");
+    view.unmount();
+  });
+
+  it("makes a chain of runs picked in order, checked by the host, and bundles it as one file", async () => {
+    const SUMMARY = {
+      digest: `sha256:${"d".repeat(64)}`,
+      steps: [
+        { step: 0, run: "r-1", action: "remove_prompt", version: "1", runs: 1, replayable: true, why: null, inputs: [] },
+        { step: 1, run: "r-2", action: "source-fidelity", version: "1", runs: 1, replayable: true, why: null, inputs: [{ port: "candidate", place: 0, artifact: null, from: { step: 0, port: "image", place: 0 } }] },
+      ],
+      holds: { records: 2, files: 2 },
+      withheld: [],
+    };
+    const client = answering({ "/api/runs": { runs: [{ ...ROW, run: "r-2" }, ROW], more: false }, "/api/stats": STATS, "/api/bundles/chain": SUMMARY });
+    const postBytes = vi.fn(() => Promise.resolve(new Blob([new Uint8Array(2048)])));
+    (client as unknown as { postBytes: unknown }).postBytes = postBytes;
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:chain");
+    const names: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      names.push(this.download);
+    });
+    const view = render(<History hello={HELLO} client={client} query={new URLSearchParams()} />);
+    await settle();
+    expect(view.all(".history__pick")).toHaveLength(0);
+    const make = () => view.all<HTMLButtonElement>("button").find((one) => one.textContent === "Make a chain" || one.textContent === "Cancel the chain")!;
+    click(make());
+    const bundle = () => view.all<HTMLButtonElement>(".history__chain button").find((one) => one.textContent === "Bundle chain")!;
+    expect(bundle().disabled).toBe(true);
+    expect(view.get(".history__chain-title").textContent).toBe("Making a chain · 0 picked");
+    const pick = (run: string) => view.get<HTMLButtonElement>(`[data-run="${run}"] .history__pick`);
+    // Picked in the order they ran: the older first.
+    click(pick("r-1"));
+    click(pick("r-2"));
+    expect(pick("r-1").textContent).toBe("Picked 1");
+    expect(pick("r-2").getAttribute("aria-pressed")).toBe("true");
+    await settle();
+    expect(client.request).toHaveBeenLastCalledWith("POST", "/api/bundles/chain", { runs: ["r-1", "r-2"], check: true });
+    expect(view.get(".history__chain-title").textContent).toBe("Making a chain · 2 picked · 1 link");
+    expect(view.get(".history__chain-link").textContent).toBe("↳ link: 1's image → 2's candidate");
+    expect(bundle().disabled).toBe(false);
+    click(bundle());
+    await settle();
+    expect(postBytes).toHaveBeenCalledWith("/api/bundles/chain", { runs: ["r-1", "r-2"] });
+    expect(names).toEqual(["chain-r-1.whizbang-bundle"]);
+    expect(view.all(".history__chain")).toHaveLength(0);
+    expect(view.get(".history__saved").textContent).toBe("Saved chain-r-1.whizbang-bundle: a chain of 2 steps, 2.0 KB. Take it into another playground on its Bundles page.");
+    view.unmount();
+  });
+
+  it("says the host's refusal of a chain and offers no bundle", async () => {
+    const client = answering({ "/api/runs": { runs: [ROW], more: false }, "/api/stats": STATS });
+    client.request = vi.fn((method: string, path: string) => (method === "POST" ? Promise.reject(new Error(`run r-1 was called by another run: ${HOSTILE}`)) : Promise.resolve(path.startsWith("/api/runs") ? { runs: [ROW], more: false } : STATS))) as Client["request"];
+    const view = render(<History hello={HELLO} client={client} query={new URLSearchParams()} />);
+    await settle();
+    click(view.all<HTMLButtonElement>("button").find((one) => one.textContent === "Make a chain")!);
+    click(view.get(`[data-run="r-1"] .history__pick`));
+    await settle();
+    expect(view.get(".history__chain").className).toContain("history__chain--refused");
+    expect(view.get(".history__chain [role=alert]").textContent).toContain("was called by another run");
+    expectShownAsText(view);
+    expect(view.all<HTMLButtonElement>(".history__chain button").find((one) => one.textContent === "Bundle chain")!.disabled).toBe(true);
+    // Cancel the chain: the picks go with it.
+    click(view.all<HTMLButtonElement>("button").find((one) => one.textContent === "Cancel the chain")!);
+    expect(view.all(".history__chain, .history__pick")).toHaveLength(0);
     view.unmount();
   });
 

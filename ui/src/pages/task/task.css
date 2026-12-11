@@ -6,6 +6,9 @@
 .task-form__title { margin: 0; color: var(--color-ink); font: 700 26px/32px var(--font-display); letter-spacing: var(--tracking-tight); }
 .task-form__said { margin: 0; color: var(--color-ink-2); font-size: 14px; line-height: 21px; }
 .task-form__use { margin: 0; color: var(--color-muted); font-size: var(--text-sm); line-height: 17px; }
+.task-form__record { align-self: flex-start; color: var(--color-ink-2); font-size: var(--text-sm); line-height: 16px; text-decoration: underline 1px; text-underline-position: from-font; }
+.task-form__record:hover { color: var(--color-ink); }
+.task-form__record:focus-visible { outline: 2px solid var(--color-brass); outline-offset: 2px; }
 .task-form__draft { display: flex; align-items: center; gap: var(--spacing-2); color: var(--color-muted); }
 .task-form__link { margin-left: auto; padding: 0; border: 0; background: transparent; color: var(--color-ink-2); font: inherit; text-decoration: underline 1px; text-underline-position: from-font; cursor: pointer; }
 .task-form__problem { margin: 0; padding: 10px 12px; border-left: 3px solid var(--color-lacquer); border-radius: var(--radius-sm); background: var(--color-lacquer-soft); color: var(--color-ink); line-height: 17px; }
