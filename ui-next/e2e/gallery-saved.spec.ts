@@ -3,10 +3,19 @@
 // another case did is in them. Compared on Ubuntu only, where their baselines are made
 // (playwright.config.ts runs gallery*.spec.ts on Linux alone). What moves from one run to the
 // next (times, ids, when) is masked.
-import type { Page } from "@playwright/test";
-import { expect, test, withHost } from "./fixtures";
+import type { APIRequestContext, Page } from "@playwright/test";
+import { expect, test, withHost, type Host } from "./fixtures";
 import { call, script } from "./models";
 import { ran, stored } from "./results";
+
+/** A run whose fill the fixture holds for `ms` before letting it go: a run that takes at least that long. */
+async function held(request: APIRequestContext, host: Host, action: string, args: Record<string, unknown>, ms: number) {
+  await script(request, host, "hold-fill");
+  const going = ran(request, host, action, args);
+  await new Promise((done) => setTimeout(done, ms));
+  await script(request, host, "release");
+  return going;
+}
 
 async function still(page: Page, moving: string[] = []) {
   await page.evaluate(async () => {
@@ -22,7 +31,9 @@ test("Compare, Saved examples, a tool's page and Quit at 1440", async ({ page, r
     await page.setViewportSize({ width: 1440, height: 900 });
     const image = await stored(request, host, "porch.png", 7, [640, 480]);
     const baseline = await ran(request, host, "remove_prompt", { image, prompt: "the hose" });
-    const attempt = await ran(request, host, "remove_prompt", { image, prompt: "the garden hose" });
+    // The attempt's fill is held two seconds, so the two runs' times always differ and the
+    // masked time row is always there: on real timing alone it came and went.
+    const attempt = await held(request, host, "remove_prompt", { image, prompt: "the garden hose" }, 2000);
 
     // D3.7: the two runs side by side, what differs on the right.
     await page.goto(host.opening);

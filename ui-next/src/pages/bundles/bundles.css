@@ -104,7 +104,7 @@
 .chain-input__row { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .chain-input__thumb { flex-shrink: 0; width: 40px; height: 30px; border-radius: var(--radius-xs); background: var(--color-line-strong); object-fit: cover; }
 .chain-input__words { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
-.chain-input__name { color: var(--color-ink); font-size: var(--text-md); line-height: 17px; overflow-wrap: anywhere; }
+.chain-input__name { overflow: hidden; color: var(--color-ink); font-size: var(--text-md); line-height: 17px; white-space: nowrap; text-overflow: ellipsis; }
 .chain-input__said { color: var(--color-muted); font: var(--text-xs)/14px var(--font-mono); }
 .chain-input__value { margin: 0; color: var(--color-ink); font-size: var(--text-md); line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chain-input__differs { display: flex; flex-direction: column; gap: 2px; padding-top: 8px; border-top: 1px solid var(--color-line); color: var(--color-muted); font: var(--text-xs)/15px var(--font-mono); }
