@@ -36,10 +36,12 @@ report 1500 flaky >"$tmp/flaky.json"
 expect_fail "a case that passed only on a retry" "a case failed (2 of 3 passed)" here "$e2e" --report "$tmp/flaky.json"
 
 report 240000 expected >"$tmp/long.json"
-expect_fail "a run over 240 s" "test time 240.750s exceeds the limit of 240s" here "$e2e" --report "$tmp/long.json"
+expect_pass "a run over 240 s" here "$e2e" --report "$tmp/long.json"
+grep -q -F "warning: test time 240.750s exceeds the limit of 240s" "$tmp/out" || { cat "$tmp/out"; fail "a run over 240 s: warned, not failed"; }
 expect_pass "--limit" here "$e2e" --report "$tmp/long.json" --limit 260
 grep -q -F 'limit 260s: from --limit' "$tmp/out" || { cat "$tmp/out"; fail "--limit says so"; }
-expect_fail "the environment's limit" "exceeds the limit of 1s" env WHIZBANG_E2E_LIMIT=1 "$e2e" --report "$tmp/ok.json"
+expect_pass "the environment's limit" env WHIZBANG_E2E_LIMIT=1 "$e2e" --report "$tmp/ok.json"
+grep -q -E "warning: test time [0-9.]+s exceeds the limit of 1s" "$tmp/out" || { cat "$tmp/out"; fail "the environment's limit: warned, not failed"; }
 expect_fail "a limit that is not a number" "must be a number of seconds" here "$e2e" --report "$tmp/ok.json" --limit 1e3
 
 # A shard: its own cases are held to the limit of one shard, 120 s (half the tier's 240), and the line says
@@ -47,7 +49,8 @@ expect_fail "a limit that is not a number" "must be a number of seconds" here "$
 expect_pass "a shard" env -u WHIZBANG_E2E_LIMIT WHIZBANG_E2E_SHARD=2/2 "$e2e" --report "$tmp/ok.json"
 grep -q -F "limit 120s: the Chrome tier's limit for one shard (plan m5), shard 2/2" "$tmp/out" || { cat "$tmp/out"; fail "a shard says its limit and which it is"; }
 report 120000 expected >"$tmp/shard-long.json"
-expect_fail "a shard over 120 s" "test time 120.750s exceeds the limit of 120s" env -u WHIZBANG_E2E_LIMIT WHIZBANG_E2E_SHARD=1/2 "$e2e" --report "$tmp/shard-long.json"
+expect_pass "a shard over 120 s" env -u WHIZBANG_E2E_LIMIT WHIZBANG_E2E_SHARD=1/2 "$e2e" --report "$tmp/shard-long.json"
+grep -q -F "warning: test time 120.750s exceeds the limit of 120s" "$tmp/out" || { cat "$tmp/out"; fail "a shard over 120 s: warned, not failed"; }
 expect_pass "the whole tier at the same time, under 240 s" here "$e2e" --report "$tmp/shard-long.json"
 expect_pass "a shard's --limit" env -u WHIZBANG_E2E_LIMIT WHIZBANG_E2E_SHARD=1/2 "$e2e" --report "$tmp/shard-long.json" --limit 130
 expect_fail "a shard that is not k/n" "must be <k>/<n>" env -u WHIZBANG_E2E_LIMIT WHIZBANG_E2E_SHARD=half "$e2e" --report "$tmp/ok.json"
@@ -98,8 +101,10 @@ expect_pass "two trees' reports" here "$e2e" --report "$tmp/old.json" --report "
 [ "$(grep -c -E '^shell\.spec\.ts ' "$tmp/out")" = 2 ] || { cat "$tmp/out"; fail "a table for each tree"; }
 grep -q -F 'test time 103.000s over 6 cases, limit 240s' "$tmp/out" || { cat "$tmp/out"; fail "both trees summed, each once"; }
 report 120000 expected >"$tmp/next.json"
-expect_fail "two trees over the limit together" "test time 241.500s exceeds the limit of 240s" here "$e2e" --report "$tmp/shard-long.json" --report "$tmp/next.json"
-expect_fail "two trees in a shard over its 120 s together" "exceeds the limit of 120s" env -u WHIZBANG_E2E_LIMIT WHIZBANG_E2E_SHARD=1/2 "$e2e" --report "$tmp/old.json" --report "$tmp/next.json"
+expect_pass "two trees over the limit together" here "$e2e" --report "$tmp/shard-long.json" --report "$tmp/next.json"
+grep -q -F "warning: test time 241.500s exceeds the limit of 240s" "$tmp/out" || { cat "$tmp/out"; fail "two trees over the limit together: warned, not failed"; }
+expect_pass "two trees in a shard over its 120 s together" env -u WHIZBANG_E2E_LIMIT WHIZBANG_E2E_SHARD=1/2 "$e2e" --report "$tmp/old.json" --report "$tmp/next.json"
+grep -q -E "warning: test time [0-9.]+s exceeds the limit of 120s" "$tmp/out" || { cat "$tmp/out"; fail "two trees in a shard over its 120 s together: warned, not failed"; }
 report 1500 unexpected >"$tmp/next-failed.json"
 expect_fail "a failed case of the second tree" "a case failed (5 of 6 passed)" here "$e2e" --report "$tmp/old.json" --report "$tmp/next-failed.json"
 expect_fail "--old-all with a saved report" "usage" here "$e2e" --old-all --report "$tmp/old.json"

@@ -226,8 +226,10 @@ if [ "$status" -ne 0 ] || [ "$passed" -ne "$cases" ]; then
   exit 1
 fi
 if awk -v t="$total" -v l="$limit" 'BEGIN { exit !(t + 0 > l + 0) }'; then
-  echo "e2e: test time ${total}s exceeds the limit of ${limit}s; merge or move cases before anything is raised (plan m5, Risks)" >&2
-  exit 1
+  # A warning, not a failure, until milestone U's switch-over (the owner's decision of
+  # 2026-12-10; task S turns it back into a failure: docs/carry-over.md).
+  echo "e2e: warning: test time ${total}s exceeds the limit of ${limit}s; merge or move cases before anything is raised (plan m5, Risks)" >&2
+  [ "${GITHUB_ACTIONS:-}" != true ] || echo "::warning title=Chrome tier past its limit::test time ${total}s of ${limit}s"
 fi
 }
 main "$@"; exit
