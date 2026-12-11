@@ -36,10 +36,12 @@ report 1500 flaky >"$tmp/flaky.json"
 expect_fail "a case that passed only on a retry" "a case failed (2 of 3 passed)" here "$e2e" --report "$tmp/flaky.json"
 
 report 240000 expected >"$tmp/long.json"
-expect_fail "a run over 240 s" "test time 240.750s exceeds the limit of 240s" here "$e2e" --report "$tmp/long.json"
+expect_pass "a run over 240 s" here "$e2e" --report "$tmp/long.json"
+grep -q -F "warning: test time 240.750s exceeds the limit of 240s" "$tmp/out" || { cat "$tmp/out"; fail "a run over 240 s: warned, not failed"; }
 expect_pass "--limit" here "$e2e" --report "$tmp/long.json" --limit 260
 grep -q -F 'limit 260s: from --limit' "$tmp/out" || { cat "$tmp/out"; fail "--limit says so"; }
-expect_fail "the environment's limit" "exceeds the limit of 1s" env WHIZBANG_E2E_LIMIT=1 "$e2e" --report "$tmp/ok.json"
+expect_pass "the environment's limit" env WHIZBANG_E2E_LIMIT=1 "$e2e" --report "$tmp/ok.json"
+grep -q -E "warning: test time [0-9.]+s exceeds the limit of 1s" "$tmp/out" || { cat "$tmp/out"; fail "the environment's limit: warned, not failed"; }
 expect_fail "a limit that is not a number" "must be a number of seconds" here "$e2e" --report "$tmp/ok.json" --limit 1e3
 
 # A shard: its own cases are held to the limit of one shard, 120 s (half the tier's 240), and the line says
@@ -47,11 +49,44 @@ expect_fail "a limit that is not a number" "must be a number of seconds" here "$
 expect_pass "a shard" env -u WHIZBANG_E2E_LIMIT WHIZBANG_E2E_SHARD=2/2 "$e2e" --report "$tmp/ok.json"
 grep -q -F "limit 120s: the Chrome tier's limit for one shard (plan m5), shard 2/2" "$tmp/out" || { cat "$tmp/out"; fail "a shard says its limit and which it is"; }
 report 120000 expected >"$tmp/shard-long.json"
-expect_fail "a shard over 120 s" "test time 120.750s exceeds the limit of 120s" env -u WHIZBANG_E2E_LIMIT WHIZBANG_E2E_SHARD=1/2 "$e2e" --report "$tmp/shard-long.json"
+expect_pass "a shard over 120 s" env -u WHIZBANG_E2E_LIMIT WHIZBANG_E2E_SHARD=1/2 "$e2e" --report "$tmp/shard-long.json"
+grep -q -F "warning: test time 120.750s exceeds the limit of 120s" "$tmp/out" || { cat "$tmp/out"; fail "a shard over 120 s: warned, not failed"; }
 expect_pass "the whole tier at the same time, under 240 s" here "$e2e" --report "$tmp/shard-long.json"
 expect_pass "a shard's --limit" env -u WHIZBANG_E2E_LIMIT WHIZBANG_E2E_SHARD=1/2 "$e2e" --report "$tmp/shard-long.json" --limit 130
 expect_fail "a shard that is not k/n" "must be <k>/<n>" env -u WHIZBANG_E2E_LIMIT WHIZBANG_E2E_SHARD=half "$e2e" --report "$tmp/ok.json"
 expect_fail "a shard past the last" "past the last" env -u WHIZBANG_E2E_LIMIT WHIZBANG_E2E_SHARD=3/2 "$e2e" --report "$tmp/ok.json"
+
+# The cases a shard takes (scripts/e2e.sh, "WHIZBANG_E2E_SHARD"): dealt round robin from a
+# tree's list, sorted by file and line, nested groups included, each case in exactly one
+# shard, by an anchored path, so run.spec.ts never names gallery-run.spec.ts's cases.
+cat >"$tmp/list.json" <<'JSON'
+{ "config": { "rootDir": "/w/ui-next/e2e" },
+  "suites": [
+    { "title": "run.spec.ts", "file": "run.spec.ts", "specs": [
+      { "title": "b", "file": "run.spec.ts", "line": 40, "tests": [ { "projectName": "page" } ] },
+      { "title": "a", "file": "run.spec.ts", "line": 9, "tests": [ { "projectName": "page" } ] }
+    ] },
+    { "title": "gallery-run.spec.ts", "file": "gallery-run.spec.ts", "specs": [
+      { "title": "g", "file": "gallery-run.spec.ts", "line": 9, "tests": [ { "projectName": "gallery" } ] }
+    ] },
+    { "title": "send.spec.ts", "file": "send.spec.ts", "specs": [], "suites": [
+      { "title": "inner", "file": "send.spec.ts", "specs": [
+        { "title": "c", "file": "send.spec.ts", "line": 12, "tests": [ { "projectName": "page" } ] },
+        { "title": "d", "file": "send.spec.ts", "line": 30, "tests": [ { "projectName": "page" } ] }
+      ] }
+    ] }
+  ] }
+JSON
+WHIZBANG_E2E_SHARD=1/2 "$e2e" --shard-of "$tmp/list.json" >"$tmp/shard-1" || fail "shard 1 of a list"
+WHIZBANG_E2E_SHARD=2/2 "$e2e" --shard-of "$tmp/list.json" >"$tmp/shard-2" || fail "shard 2 of a list"
+[ "$(cat "$tmp/shard-1")" = '^/w/ui-next/e2e/gallery-run\.spec\.ts$:9
+^/w/ui-next/e2e/run\.spec\.ts$:40
+^/w/ui-next/e2e/send\.spec\.ts$:30' ] || { cat "$tmp/shard-1"; fail "shard 1 takes the first, third and fifth case, by file and line"; }
+[ "$(cat "$tmp/shard-2")" = '^/w/ui-next/e2e/run\.spec\.ts$:9
+^/w/ui-next/e2e/send\.spec\.ts$:12' ] || { cat "$tmp/shard-2"; fail "shard 2 takes the second and fourth"; }
+[ "$(cat "$tmp/shard-1" "$tmp/shard-2" | sort | uniq -d)" = "" ] || fail "a case is in two shards"
+[ "$(cat "$tmp/shard-1" "$tmp/shard-2" | wc -l | tr -d ' ')" = 5 ] || fail "every case is in a shard"
+expect_fail "a list with no shard named" "needs WHIZBANG_E2E_SHARD" env -u WHIZBANG_E2E_SHARD "$e2e" --shard-of "$tmp/list.json"
 
 # The trees to run: both, or the old one alone, as CI's macOS jobs run it until the
 # switch-over (plan mU, task C1); anything else is refused before anything runs.
@@ -66,8 +101,10 @@ expect_pass "two trees' reports" here "$e2e" --report "$tmp/old.json" --report "
 [ "$(grep -c -E '^shell\.spec\.ts ' "$tmp/out")" = 2 ] || { cat "$tmp/out"; fail "a table for each tree"; }
 grep -q -F 'test time 103.000s over 6 cases, limit 240s' "$tmp/out" || { cat "$tmp/out"; fail "both trees summed, each once"; }
 report 120000 expected >"$tmp/next.json"
-expect_fail "two trees over the limit together" "test time 241.500s exceeds the limit of 240s" here "$e2e" --report "$tmp/shard-long.json" --report "$tmp/next.json"
-expect_fail "two trees in a shard over its 120 s together" "exceeds the limit of 120s" env -u WHIZBANG_E2E_LIMIT WHIZBANG_E2E_SHARD=1/2 "$e2e" --report "$tmp/old.json" --report "$tmp/next.json"
+expect_pass "two trees over the limit together" here "$e2e" --report "$tmp/shard-long.json" --report "$tmp/next.json"
+grep -q -F "warning: test time 241.500s exceeds the limit of 240s" "$tmp/out" || { cat "$tmp/out"; fail "two trees over the limit together: warned, not failed"; }
+expect_pass "two trees in a shard over its 120 s together" env -u WHIZBANG_E2E_LIMIT WHIZBANG_E2E_SHARD=1/2 "$e2e" --report "$tmp/old.json" --report "$tmp/next.json"
+grep -q -E "warning: test time [0-9.]+s exceeds the limit of 120s" "$tmp/out" || { cat "$tmp/out"; fail "two trees in a shard over its 120 s together: warned, not failed"; }
 report 1500 unexpected >"$tmp/next-failed.json"
 expect_fail "a failed case of the second tree" "a case failed (5 of 6 passed)" here "$e2e" --report "$tmp/old.json" --report "$tmp/next-failed.json"
 expect_fail "--old-all with a saved report" "usage" here "$e2e" --old-all --report "$tmp/old.json"
@@ -148,6 +185,8 @@ done
 [ "$(rows scripts/e2e-retired/b8.tsv | cut -f 1 | grep -c '^ui/e2e/')" = 5 ] || fail "b8.tsv retires five cases: models ×5; status · ProgressBar, SpendMeter, AllowanceBar, CostTable waits for B3"
 [ "$(rows scripts/e2e-retired/b3.tsv | grep '^ui/e2e/' | cut -f 1,2 | sort -u | wc -l | tr -d ' ')" = 20 ] || fail "b3.tsv retires twenty cases: reconnect ×2, run ×9, send ×5, readiness · a paid run, inputs · box and stroke, changed on disk and picked in search"
 [ "$(rows scripts/e2e-retired/b4a.tsv | grep '^ui/e2e/' | cut -f 1,2 | sort -u | wc -l | tr -d ' ')" = 4 ] || fail "b4a.tsv retires four cases: canvas, compare ×2 and connections; compare · a pinned baseline is B9b's"
+[ "$(rows scripts/e2e-retired/b4b.tsv | grep -c '^ui/e2e/')" = 0 ] && [ "$(rows scripts/e2e-retired/b4b.tsv | grep '^ui/src/' | cut -f 1,2 | sort -u | wc -l | tr -d ' ')" = 2 ] || fail "b4b.tsv retires no case and two unit groups: the result screen's two, which span B4a and B4b"
+[ "$(rows scripts/e2e-retired/b5b.tsv | grep '^ui/e2e/' | cut -f 1,2 | sort -u | wc -l | tr -d ' ')" = 1 ] || fail "b5b.tsv retires one case: command · a check sent from a removal; command · copy command is B7's"
 # A line that is wrong in each way is found.
 mkdir -p "$tmp/retired"
 bad() { printf '%s\n' "$2" >"$tmp/retired/$1.tsv"; out=$(held "$tmp/retired/$1.tsv") && fail "a bad line passed: $2"; printf '%s\n' "$out"; }

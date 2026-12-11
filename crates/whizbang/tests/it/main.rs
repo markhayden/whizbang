@@ -47,6 +47,7 @@ mod pairs_page;
 mod parity;
 mod play;
 mod play_bundles;
+mod play_calls;
 mod play_chain;
 mod play_compare;
 mod play_data;

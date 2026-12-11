@@ -168,6 +168,7 @@ const TABLES: &[&[Route]] = &[
     super::saved::ROUTES,
     super::bundles::ROUTES,
     super::data::ROUTES,
+    super::calls::ROUTES,
 ];
 
 /// The route of this method and path, with the parts of the path its pattern names: a
