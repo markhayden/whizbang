@@ -29,7 +29,8 @@
 # - ui: a path under ui/ but its dist/, which the binary embeds, and its package.json,
 #   package-lock.json, licences/ and public/ (the fonts, which the release archive's licence
 #   check reads, scripts/package.sh, and the files the build copies into dist/ as they
-#   are). A change to the sources changes the build's hashed names, and so dist/ and the
+#   are), and its e2e/ (the Chrome cases, whose files the crates' tests read by name: the
+#   playground guide's test, crates/whizbang/tests/it/guides.rs, opens each case it names). A change to the sources changes the build's hashed names, and so dist/ and the
 #   host's list of them in crates/, both other paths; a change of a source alone, with
 #   dist/ not built again, is one `ui` job's check refuses (`scripts/ui.sh check`). No read
 #   check here: the read check above is for docs paths only, and a ui path always gets the
@@ -84,7 +85,7 @@ read_by_a_skipped_job() {
 }
 kind_of() {
   case "$1" in
-    ui/dist/* | ui/package.json | ui/package-lock.json | ui/licences/* | ui/public/*) echo other ;;
+    ui/dist/* | ui/package.json | ui/package-lock.json | ui/licences/* | ui/public/* | ui/e2e/*) echo other ;;
     ui/*) echo ui ;;
     docs/reference/* | docs/results/* | docs/baseline/* | docs/guides/*) echo other ;;
     docs/* | [!/]*.md)

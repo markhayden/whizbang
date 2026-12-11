@@ -1,8 +1,8 @@
 // A task run from its form to its end, on the run page (plan mU, task B3; frames 02, 03, 03b,
 // 04, D2.4, D4.03; SPEC.md section 7, "Run both tools"). Every assertion of
 // ui/e2e/run.spec.ts's nine cases, of ui/e2e/readiness.spec.ts's paid run past its
-// preparation, and of ui/e2e/inputs.spec.ts's cases that run to their end (retired in
-// scripts/e2e-retired/b3.tsv, whose header names where the new design differs); and the
+// preparation, and of ui/e2e/inputs.spec.ts's cases that run to their end (the old tree's,
+// deleted at the switch-over); and the
 // new case of a fill the config does not approve, stopped before it sends (O1-64).
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

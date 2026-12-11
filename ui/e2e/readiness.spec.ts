@@ -1,7 +1,7 @@
 // Readiness per choice and a paid run's bound, before Run, on the task form (plan mU, task
 // B2a; frames 01, D4.05, D4.06; O1-14, 39, 64). Every assertion of ui/e2e/readiness.spec.ts's
-// case "each choice shows ready, no key or get with its size, …" (retired in
-// scripts/e2e-retired/b2a.tsv), with the recipient not approved that task B0a added; and the
+// case "each choice shows ready, no key or get with its size, …" (the old tree's), with the
+// recipient not approved that task B0a added; and the
 // preparation half of its paid-run case, whose stale start and completion task B3 carries.
 import { expect, test } from "./fixtures";
 import { give, openForm, runButton } from "./form";

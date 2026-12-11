@@ -1,7 +1,7 @@
 // The guard's cases of `SPEC.md` section 10, as a hostile page would try them in Chrome:
 // the old tree's cases of ui/e2e/security.spec.ts, each with every assertion it made, against
-// the host serving the new page (plan mU, task B1b, item 9; retired in
-// scripts/e2e-retired/b1b.tsv). The upload's case is B2b's, the bundle's B9a's.
+// the host serving the new page (plan mU, task B1b, item 9). The upload's case is B2b's, the
+// bundle's B9a's.
 import { request as http } from "node:http";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";

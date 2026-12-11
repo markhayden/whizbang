@@ -1,7 +1,7 @@
 // Home's kits and pictures in Chrome (plan mU, task B6; frame D3.1). A kit the interface has
 // never heard of shows wherever kits do (SPEC.md section 1: a new kit needs no change to a
 // door): every assertion of ui/e2e/home.spec.ts's case "a third kit of fake actions shows on
-// home, in the switcher and in search" (retired in scripts/e2e-retired/b6.tsv), where the
+// home, in the switcher and in search" (the old tree's), where the
 // task opens from its kit's page, whose card is headed by its title. And the library lists a
 // store filled from the command line, with each picture's runs and its first use: Home's half
 // of the old case "home lists the pictures of a store filled from the command line", which is

@@ -2,7 +2,7 @@
 // the interface"): Get with its progress in bytes of bytes (task B0f), a second Get attached,
 // Cancel, Remove of a model in use, the keys never shown, and the allowance changed only with
 // the amount and the word reset. Every assertion of ui/e2e/models.spec.ts's five cases
-// (retired in scripts/e2e-retired/b8.tsv), the first now counting bytes. The model installed
+// (the old tree's), the first now counting bytes. The model installed
 // is the fixture's `pocket`, whose files a fake download serves from memory; no real model
 // is ever fetched. Each case runs a host of its own, so no case sees another's install.
 import { expect, test, withHost } from "./fixtures";

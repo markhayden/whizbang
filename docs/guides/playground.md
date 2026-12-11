@@ -640,6 +640,10 @@ takes in (`docs/guides/bundles-and-replay.md` says what it holds and how it is c
   record, steps and pictures, unencrypted) and never holds (no key, token or endpoint), and
   its size: about the sum of what the store holds of the run before it is written, and
   exactly once it is. **Download bundle** saves `<run>.whizbang-bundle`.
+- **Make a chain**, in History, bundles several runs as one chain: pick runs in the order
+  they ran (up to 16). The host checks each pick and names the links it finds, a later run's
+  input that is an earlier pick's output ("↳ link: 1's image → 2's candidate"), or says why
+  it refuses the chain; **Bundle chain** saves `chain-<first run>.whizbang-bundle`.
 - **Bundles** (⋯ › Bundles, or `#/bundles`) lists the bundles the store holds. A bundle
   file dropped anywhere on the page, or chosen, is first read in the page for what it says
   it holds, and nothing of it is in the store yet; **Import** sends it to the host, which
@@ -691,7 +695,9 @@ the same way. A link whose new run made another number of outputs at its port th
 recorded run did stops the chain there, and the step says why, naming both counts. **Stop**
 (or **Stop the chain**) stops it; the runs it made stay. The chain's place is kept in the
 browser, so closing the tab loses nothing, and the chain's page reads it again from its runs
-and its bundle. At the end, **Chain done** offers **Bundle the new chain**.
+and its bundle. At the end, **Chain done** offers **Bundle the new chain**, and **Compare
+last step** when this store holds the run the bundle recorded for the last step: it opens
+the new run beside the recorded one (`#/compare/<recorded>/<new>`).
 
 Held by `play_bundles::a_bundle_uploaded_is_read_whole_before_anything_is_imported`,
 `play_bundles::a_bundle_over_256_mib_is_refused_413_before_it_is_read_whole`,
@@ -711,8 +717,9 @@ Held by `play_bundles::a_bundle_uploaded_is_read_whole_before_anything_is_import
 `replay.spec.ts: reproduced, and a changed one shows where it differs`,
 `chain.spec.ts: removal and check replay a step at a time and bind the new output`,
 `chain.spec.ts: stop leaves the chain and a reopened tab finds its runs`,
-`chain.spec.ts: a link whose output count changed stops the chain and says why` and the
-screenshot case `gallery-bundles.spec.ts: Bundles, Replay and Chain replay at 1440` (Chrome
+`chain.spec.ts: a link whose output count changed stops the chain and says why`,
+`history.spec.ts: make a chain: runs picked in the order they ran, their link named,
+bundled as one file` and the screenshot case `gallery-bundles.spec.ts: Bundles, Replay and Chain replay at 1440` (Chrome
 tier).
 
 ## History
@@ -730,9 +737,10 @@ report.
   (`#/history?kit=…&result=…&words=…&task=…`), and every filter of `whizbang runs stats`
   too (`#/history?action=check&since=2026-11-01`), so a filtered list can be reopened or
   shared with yourself.
-- **Replays** are left out unless the address asks for them (`replayed=include|only`, as
-  `whizbang runs stats --replayed` takes it). A run of a replayed family, a chain's step
-  among them, is a replay.
+- **Replays** are left out unless asked for: the filter **With replays** or **Replays only**
+  puts `replayed=include` or `replayed=only` in the address (as `whizbang runs stats
+  --replayed` takes it). A run of a replayed family, a chain's step among them, is a replay.
+- **Make a chain** turns each row's actions into **Pick** (above, "Bundles and replay").
 - **Under the list**, the figures `whizbang runs stats` gives for the same filter: the runs
   with their steps, how many completed and how many ended as errors, and what these runs
   were charged; and **Bundles ›**.
@@ -743,7 +751,8 @@ Held by `play::history_filters_by_kit_task_result_and_words`,
 `play::cache_hits_are_counted_from_the_records` (fast tier);
 `history.spec.ts: listed after a restart with result, cost and time`,
 `history.spec.ts: filters by kit, result and words`,
-`history.spec.ts: a finished run's evidence is the same after a restart` and the screenshot
+`history.spec.ts: a finished run's evidence is the same after a restart`,
+`history.spec.ts: replays show only when asked: with replays, or replays only` and the screenshot
 case `gallery-history.spec.ts: History and a report of each kit at 1440` (Chrome tier).
 
 ## A run's report, and Export
@@ -758,7 +767,8 @@ picture or a failed turn said as such), and the cost. It is shown in a frame tha
 nothing and has an origin of its own, so it can reach neither the page nor its token.
 
 **Export** offers **This page, as one file**, the document saved as one HTML file that opens
-alone, offline, with its pictures inside; and **The run, as a bundle** (above).
+alone, offline, with its pictures inside; **The run, as a bundle** (above); and **Export
+run**, the run's archive, its record and outputs as one `<task>-<run>.tar`.
 
 Held by `play::a_squint_report_holds_its_verdict_findings_places_and_turns_and_no_script`,
 `play::every_text_from_a_model_or_a_person_is_escaped`,
@@ -780,10 +790,12 @@ what to look for (a blind spot marked), what it takes and gives, how well it wor
 limits. **Try it on your pictures** opens its form; **Try this ›** opens an example's
 pictures as a draft, running nothing, and asks first when that form has a draft not yet run.
 The developer's file stays behind **The full record**. It opens from a kit's page, Home's
-Tools and search.
+Tools and search, and from a task's form (**Read this task's record**, or a tool's **Read this
+tool's record**).
 
 Held by `play::the_embedded_records_are_the_reference_folder` (fast tier) and
-`records.spec.ts: a task's page reads as a person's page, not the developer file` (Chrome
+`records.spec.ts: a task's page reads as a person's page, not the developer file` and
+`records.spec.ts: a task's form links to its record, and a tool's form to the tool's` (Chrome
 tier).
 
 ## Models and keys
