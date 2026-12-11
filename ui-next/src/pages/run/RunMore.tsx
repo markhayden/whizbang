@@ -1,29 +1,39 @@
 // The run page's More (plan mU, task B9b; carried from the old result's More menu, which task
 // B4b left for this task): Pin as baseline, Compare with baseline once a baseline of the same
 // task is pinned (frame D3.7), and Save as example…, which names the run's pictures and
-// settings and keeps them (frame D3b.1). Saving runs nothing; the dialog says so. The menu
-// shuts on Escape and on a press outside it, giving the focus back to More.
+// settings and keeps them (frame D3b.1). Saving runs nothing; the dialog says so. Task B9a's
+// Replay… and Bundle this run… (frames 05a and D3.8) share this one menu, each opening its
+// dialog over the page. The menu shuts on Escape and on a press outside it, giving the focus
+// back to More.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { ApiError, type Client } from "../../api/client";
 import { readPin, savePin, type Pin } from "../../api/compare";
 import { localStore } from "../../api/drafts";
+import type { RunRecordView } from "../../api/resume";
 import { EXAMPLE_NAME_LIMIT, EXAMPLE_NOTES_LIMIT, saveExample } from "../../api/examples";
 import { Button } from "../../components/Button";
 import { useModal } from "../../components/modal";
 import { COPY } from "../../copy/glossary";
 import { hrefOf } from "../../shell/routes";
 import { pinOffers } from "../compare/compare";
+import { BundleDialog } from "../bundles/BundleDialog";
+import { ReplayDialog } from "../replay/ReplayDialog";
+import "../bundles/bundles.css";
 
 export interface RunMoreProps {
   client: Client;
-  run: string;
-  action: string | null;
-  /** The name a new example starts from: the task's title. */
+  record: RunRecordView;
+  /** The run's task, as a person reads it; a new example's name starts from it. */
   title: string;
+  /** Where the page goes: the replay's own run. */
+  go: (href: string) => void;
 }
 
-export function RunMore({ client, run, action, title }: RunMoreProps) {
+export function RunMore({ client, record, title, go }: RunMoreProps) {
+  const run = record.run;
+  const action = record.action;
   const [open, setOpen] = useState(false);
+  const [dialog, setDialog] = useState<"replay" | "bundle" | null>(null);
   const [saving, setSaving] = useState(false);
   const [said, setSaid] = useState<{ words: string; examples?: boolean } | null>(null);
   const [pin, setPin] = useState<Pin | null>(() => readPin(localStore()));
@@ -84,7 +94,49 @@ export function RunMore({ client, run, action, title }: RunMoreProps) {
           >
             {COPY.runMore.save}
           </button>
+          <button
+            type="button"
+            class="menu__item menu__item--action"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              setDialog("replay");
+            }}
+          >
+            {COPY.replayRun.menu}
+          </button>
+          <button
+            type="button"
+            class="menu__item menu__item--action"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              setDialog("bundle");
+            }}
+          >
+            {COPY.replayRun.bundle}
+          </button>
         </span>
+      ) : null}
+      {dialog === "replay" ? (
+        <div class="bundles-scrim">
+          <ReplayDialog
+            client={client}
+            run={run}
+            title={title}
+            again={record.again ?? null}
+            onCancel={() => setDialog(null)}
+            onStarted={(replay) => {
+              setDialog(null);
+              go(`#/run/${encodeURIComponent(replay)}`);
+            }}
+          />
+        </div>
+      ) : null}
+      {dialog === "bundle" ? (
+        <div class="bundles-scrim">
+          <BundleDialog client={client} run={run} onClose={() => setDialog(null)} />
+        </div>
       ) : null}
       {said ? (
         <span class="run-more__said" role="status">
