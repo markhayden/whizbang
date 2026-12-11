@@ -13,9 +13,12 @@ export interface BundleRowProps {
   when: string;
   onReplay?: () => void;
   onShow?: () => void;
+  /** The two buttons' words, when not the board's ("Replay offline", "Show in Finder"). */
+  replayLabel?: string;
+  showLabel?: string;
 }
 
-export function BundleRow({ picture, name, line, from, when, onReplay, onShow }: BundleRowProps) {
+export function BundleRow({ picture, name, line, from, when, onReplay, onShow, replayLabel, showLabel }: BundleRowProps) {
   return (
     <div class="bundle-row">
       {picture ? <img class="bundle-row__picture" src={picture} alt="" /> : <span class="bundle-row__picture" />}
@@ -29,10 +32,10 @@ export function BundleRow({ picture, name, line, from, when, onReplay, onShow }:
       </div>
       <div class="bundle-row__buttons">
         <button type="button" class="bundle-row__button" onClick={onReplay}>
-          {COPY.bundle.replay}
+          {replayLabel ?? COPY.bundle.replay}
         </button>
         <button type="button" class="bundle-row__button" onClick={onShow}>
-          {COPY.bundle.show}
+          {showLabel ?? COPY.bundle.show}
         </button>
       </div>
     </div>
