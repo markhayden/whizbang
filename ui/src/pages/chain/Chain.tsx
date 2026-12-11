@@ -15,7 +15,7 @@ import { COPY } from "../../copy/glossary";
 import { middle } from "../../format";
 import { amount, type SpendAnswer } from "../../shell/money";
 import { hrefOf } from "../../shell/routes";
-import { bundleChain, callOfStep, currentStep, draftOfStep, saveChain, saveFile, sizeWords, stepStates, titlesOf, leftOf, whyNotStart, withRun, type Binding, type Left, type OpenedStep, type StepState } from "../bundles/bundling";
+import { bundleChain, callOfStep, chainFileName, currentStep, draftOfStep, saveChain, saveFile, sizeWords, stepStates, titlesOf, leftOf, whyNotStart, withRun, type Binding, type Left, type OpenedStep, type StepState } from "../bundles/bundling";
 import { Viewer } from "../result/Viewer";
 import { giveSession, NOTHING, takeSession, type ChainSession, type ChainState } from "./session";
 
@@ -270,7 +270,7 @@ function NewChain({ client, runs }: { client: Client; runs: Array<string | null>
   const [problem, setProblem] = useState<string | null>(null);
   const ran = runs.filter((one): one is string => typeof one === "string");
   const write = () => {
-    const name = `chain-${ran[0] ?? "runs"}.whizbang-bundle`;
+    const name = chainFileName(ran);
     setSaid(null);
     setProblem(null);
     bundleChain(client, ran).then(

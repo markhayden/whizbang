@@ -1,7 +1,7 @@
 // Runs belong to the host, not to the page (plan mU, task B3, item 2; frame 02; plan m5,
 // "Reconnecting"): a reloaded page follows the run it shows, and a run whose tab was closed
-// goes on, found in Home's Continue by a new tab. Every assertion of ui/e2e/reconnect.spec.ts
-// (retired in scripts/e2e-retired/b3.tsv).
+// goes on, found in Home's Continue by a new tab. Every assertion of the old tree's
+// ui/e2e/reconnect.spec.ts.
 import { expect, test } from "./fixtures";
 import { give, openForm } from "./form";
 import { script } from "./models";

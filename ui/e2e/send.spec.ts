@@ -1,8 +1,7 @@
 // Use it › In whizbang and Run again (plan mU, task B3, item 5; frames 05a and D6.2; O1-17,
 // O1-81): a result handed to another task, or to its own again, as a new draft that changes
 // nothing of the run it came from. Every assertion of ui/e2e/send.spec.ts's five cases of
-// sending (retired in scripts/e2e-retired/b3.tsv, whose header names where the new design
-// differs).
+// sending (the old tree's, deleted at the switch-over).
 import type { Page } from "@playwright/test";
 import { expect, test, type Host } from "./fixtures";
 import { give, openForm } from "./form";

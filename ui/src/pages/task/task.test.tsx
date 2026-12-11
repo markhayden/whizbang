@@ -3,7 +3,7 @@
 // a third one too, opens its form with its heading; a picture given by upload is prepared;
 // Run is pressed only on the preparation of exactly the values shown; a choice not ready is
 // said on the form with its way out; the draft is said when the form opens again and is
-// forgotten once the run starts.
+// forgotten once the run starts; and the form links to its task's page (plan mU, task P1).
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type Client } from "../../api/client";
@@ -100,6 +100,18 @@ describe("the task form", () => {
     expect(view.text()).toContain("TINKER");
     view.unmount();
     expect(form(client(), "nothing").text()).toContain("This build has no task named nothing.");
+  });
+
+  it("links a task to its record's page, and a tool to the tool's", () => {
+    const view = form(client());
+    expect(view.get(".task-form__record").textContent).toBe("Read this task's record");
+    expect(view.get(".task-form__record").getAttribute("href")).toBe("#/record/remove_prompt");
+    view.unmount();
+    const tools = { ...HELLO, kits: [...HELLO.kits!, { id: "tools", name: "Tools", tasks: [{ name: "change_map", title: "Change map", kind: "primitive", fields: [] }] }] } as Hello;
+    const tool = render(<TaskForm hello={tools} client={client() as unknown as Client} kit="tools" task="change_map" go={vi.fn()} now={() => 2_000_000} prepareDelay={0} />);
+    shown.push(tool);
+    expect(tool.get(".task-form__record").textContent).toBe("Read this tool's record");
+    expect(tool.get(".task-form__record").getAttribute("href")).toBe("#/record/change_map");
   });
 
   it("prepares the call of a picture given by upload and the words typed, and runs only that preparation", async () => {

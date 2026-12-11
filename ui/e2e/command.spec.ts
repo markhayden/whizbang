@@ -1,7 +1,7 @@
 // The command line of a check sent from a removal (plan mU, task B5b; frame 05b): every
 // assertion of ui/e2e/command.spec.ts's case "the command of a check sent from a removal
-// carries its whole job" (retired in scripts/e2e-retired/b5b.tsv, whose header names where
-// the new design differs), read from Use it › In your app's command line.
+// carries its whole job" (the old tree's, deleted at the switch-over), read from Use it › In
+// your app's command line.
 import { expect, test } from "./fixtures";
 import { give, openForm } from "./form";
 import { badge, runWhenReady } from "./run";

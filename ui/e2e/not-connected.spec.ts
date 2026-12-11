@@ -1,8 +1,8 @@
 // Not connected (plan mU, task B1c; D4.07): a page without the host's key, or with the key of
 // an earlier start, says so and says the way back, and acts on nothing in its address. Every
 // assertion of ui/e2e/home.spec.ts's case "a request from the page without the token is
-// refused and the page says to run whizbang play again", on the new page (retired in
-// scripts/e2e-retired/b1c.tsv): where the old page said "Run whizbang play again", the new
+// refused and the page says to run whizbang play again", on the new page: where the old
+// page said "Run whizbang play again", the new
 // one shows the command to run, visibly, and the host's own sentence under Details.
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";

@@ -1,8 +1,8 @@
 // An upload over the pixel limit (plan mU, task B2b; frame D6.2, 2): the page refuses it
 // before it is sent, naming the limit, and the host, sent it anyway, refuses it 413 naming
 // the limit in pixels. Every assertion of ui/e2e/security.spec.ts's case "an upload of a
-// picture over the pixel limit is refused, naming the limit" (retired in
-// scripts/e2e-retired/b2b.tsv), and the page's half the new form adds.
+// picture over the pixel limit is refused, naming the limit" (the old tree's), and the page's
+// half the new form adds.
 import { expect, test } from "./fixtures";
 import { openForm } from "./form";
 import { largePng } from "./png";

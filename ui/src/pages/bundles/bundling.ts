@@ -75,6 +75,37 @@ export function bundleChain(client: Client, runs: string[]): Promise<Blob> {
   return client.postBytes("/api/bundles/chain", { runs });
 }
 
+/** A chain's steps and their links, or the refusal the writer would give, without writing it. */
+export function checkChain(client: Client, runs: string[]): Promise<BundleSummary> {
+  return client.request<BundleSummary>("POST", "/api/bundles/chain", { runs, check: true });
+}
+
+/**
+ * The run a bundle recorded for its step `step`, when this store holds that run's record; null
+ * when the bundle names none there or the store does not keep it (a bundle from elsewhere).
+ */
+export async function recordedRunOf(client: Client, digest: string, step: number): Promise<string | null> {
+  const recorded = (await showBundle(client, digest)).steps[step]?.run;
+  if (typeof recorded !== "string" || recorded === "") return null;
+  try {
+    await client.request("GET", `${run(recorded)}/record`);
+    return recorded;
+  } catch {
+    return null;
+  }
+}
+
+/** The name a chain's bundle is saved under: by its first run. */
+export function chainFileName(runs: readonly string[]): string {
+  return `chain-${runs[0] ?? "runs"}.whizbang-bundle`;
+}
+
+/** The runs picked for a chain once `run` is pressed: picked again it leaves, and the order kept; past the limit nothing is added. */
+export function pickInChain(picked: readonly string[], run: string): string[] {
+  if (picked.includes(run)) return picked.filter((one) => one !== run);
+  return picked.length >= CHAIN_LIMIT ? [...picked] : [...picked, run];
+}
+
 /** The most bytes of a bundle the host takes (ADR 0048). */
 export const BUNDLE_LIMIT = 256 * 1024 * 1024;
 

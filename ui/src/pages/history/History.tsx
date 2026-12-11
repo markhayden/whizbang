@@ -2,8 +2,11 @@
 // run the store keeps, newest first, by pages, named by its task and what was asked, with its
 // outcome, time, cost and when; narrowed by kit, result and words, and to one task's earlier
 // runs (`?task=<action>`), the filter kept in the address. A row opens its run; hovered it
-// offers Copy command, and ⋯ its report. Under the list, the figures `runs stats` gives for
-// the same filter. Every word a run carries is put in as text.
+// offers Copy command, and ⋯ its report. Replays are left out unless asked (`?replayed=`). Make
+// a chain picks runs in the order they ran, the host checking each pick and naming its links,
+// and Bundle chain saves them as one file (plan mU, task P1; carried from the old History).
+// Under the list, the figures `runs stats` gives for the same filter. Every word a run carries
+// is put in as text.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { ApiError, type Client } from "../../api/client";
 import { tasksOf, type Hello } from "../../api/types";
@@ -15,8 +18,9 @@ import { COPY } from "../../copy/glossary";
 import { ago } from "../../format";
 import { amount } from "../../shell/money";
 import { hrefOf } from "../../shell/routes";
+import { bundleChain, chainFileName, checkChain, linksOf, pickInChain, sizeWords, type BundleSummary } from "../bundles/bundling";
 import { useStored } from "../homepage/StoredPicture";
-import { figuresOf, listRuns, RESULTS, withFilter, type Figures, type HistoryRun } from "./calls";
+import { figuresOf, listRuns, REPLAYED, RESULTS, save, withFilter, type Figures, type HistoryRun } from "./calls";
 import { CommandShown, useCopyCommand } from "./command";
 
 export interface HistoryProps {
@@ -43,6 +47,43 @@ export function askedOf(run: Pick<HistoryRun, "words" | "pictures">): string {
 /** The picture a row shows: the first it made, else the first it was given. */
 export function pictureOf(run: Pick<HistoryRun, "outputs" | "thumb">): string | null {
   return run.outputs?.find((one) => one.type === "image")?.id ?? run.thumb ?? null;
+}
+
+/** A row's Pick, while a chain is being made: its place in the chain once picked. */
+function Pick({ run, at, onPick }: { run: string; at: number; onPick: () => void }) {
+  return (
+    <button type="button" class={`history__pick${at >= 0 ? " history__pick--on" : ""}`} aria-label={COPY.historyPage.chain.pickLabel(run)} aria-pressed={at >= 0} onClick={onPick}>
+      {at >= 0 ? COPY.historyPage.chain.picked(at + 1) : COPY.historyPage.chain.pick}
+    </button>
+  );
+}
+
+/** The chain being made: how many picked and the links the host found, or why it refuses them; and Bundle chain. */
+function Chaining({ picked, checked, saving, problem, onBundle }: { picked: number; checked: BundleSummary | null; saving: boolean; problem: string | null; onBundle: () => void }) {
+  const links = checked ? linksOf(checked) : [];
+  const words = COPY.historyPage.chain;
+  return (
+    <section class={`history__chain${problem ? " history__chain--refused" : ""}`} aria-label={words.label}>
+      <div class="history__chain-words">
+        <p class="history__chain-title">{words.title(picked, links.length)}</p>
+        {links.map((link) => (
+          <p key={link} class="history__chain-link">
+            {COPY.bundles.shown.link(link)}
+          </p>
+        ))}
+        {problem ? (
+          <p class="history__chain-link history__chain-link--refused" role="alert">
+            {problem}
+          </p>
+        ) : (
+          <p class="history__chain-said">{picked > 0 && !checked ? words.checking : words.said}</p>
+        )}
+      </div>
+      <Button kind="main" disabled={!checked || saving} onClick={onBundle}>
+        {words.bundle}
+      </Button>
+    </section>
+  );
 }
 
 function Row(props: { client: Client; run: HistoryRun; tone?: Tone; now: number; copying: boolean; onCopy: () => void }) {
@@ -108,6 +149,68 @@ export function History({ hello, client, query, go = goTo, now = Date.now }: His
   // Which asking of the list an answer belongs to: a page asked for before the filter
   // changed is not added to the new list.
   const asking = useRef(0);
+  // A chain being made: the runs picked in order, what the host found of them (or its refusal),
+  // and what Bundle chain saved, said once the panel closes.
+  const [chaining, setChaining] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [checked, setChecked] = useState<BundleSummary | null>(null);
+  const [chainProblem, setChainProblem] = useState<string | null>(null);
+  const [chainSaved, setChainSaved] = useState<string | null>(null);
+  // Which picks an answer belongs to: a new pick, or the chain cancelled or started again, makes
+  // the answer of the picks before it no one's.
+  const checking = useRef(0);
+  // One bundle written at a time: a second press while one is saved sends nothing.
+  const [saving, setSaving] = useState(false);
+  const savingNow = useRef(false);
+  useEffect(() => {
+    const mine = (checking.current += 1);
+    // A bundle being written of the picks before is no longer these picks': its answer is
+    // dropped, and these picks may be bundled.
+    savingNow.current = false;
+    setSaving(false);
+    setChecked(null);
+    setChainProblem(null);
+    if (picked.length === 0) return;
+    checkChain(client, picked).then(
+      (found) => mine === checking.current && setChecked(found),
+      (error: unknown) => mine === checking.current && setChainProblem(error instanceof ApiError ? error.message : String(error)),
+    );
+  }, [client, picked.join(",")]);
+  const toggleChain = () => {
+    checking.current += 1;
+    savingNow.current = false;
+    setSaving(false);
+    setChaining(!chaining);
+    setPicked([]);
+    setChainSaved(null);
+  };
+  const bundlePicked = () => {
+    if (!checked || savingNow.current) return;
+    const mine = checking.current;
+    const runs = picked;
+    const name = chainFileName(runs);
+    savingNow.current = true;
+    setSaving(true);
+    setChainProblem(null);
+    const done = () => {
+      if (mine !== checking.current) return false;
+      savingNow.current = false;
+      setSaving(false);
+      return true;
+    };
+    bundleChain(client, runs).then(
+      (blob) => {
+        if (!done()) return;
+        save(blob, name);
+        setChaining(false);
+        setPicked([]);
+        setChainSaved(COPY.historyPage.chain.saved(name, runs.length, sizeWords(blob.size)));
+      },
+      (error: unknown) => {
+        if (done()) setChainProblem(error instanceof ApiError ? error.message : String(error));
+      },
+    );
+  };
 
   useEffect(() => {
     let live = true;
@@ -195,7 +298,7 @@ export function History({ hello, client, query, go = goTo, now = Date.now }: His
   const time = now();
   const columns = COPY.historyPage.columns;
   return (
-    <div class="history">
+    <div class={`history${chaining ? " history--chaining" : ""}`}>
       <header class="history__head">
         <div class="history__words-head">
           <h1 class="history__title">{COPY.historyPage.title}</h1>
@@ -235,8 +338,24 @@ export function History({ hello, client, query, go = goTo, now = Date.now }: His
             value={words}
             onInput={(event) => setWords((event.currentTarget as HTMLInputElement).value)}
           />
+          <select class="history__result history__result--replays" aria-label={COPY.historyPage.replays.label} value={query.get("replayed") === "exclude" ? "" : (query.get("replayed") ?? "")} onChange={(event) => set("replayed", (event.currentTarget as HTMLSelectElement).value)}>
+            {REPLAYED.map((which) => (
+              <option key={which} value={which === "exclude" ? "" : which}>
+                {COPY.historyPage.replays[which]}
+              </option>
+            ))}
+          </select>
+          <Button pressed={chaining} onClick={toggleChain}>
+            {chaining ? COPY.historyPage.chain.cancel : COPY.historyPage.chain.make}
+          </Button>
         </div>
       </header>
+      {chaining ? <Chaining picked={picked.length} checked={checked} saving={saving} problem={chainProblem} onBundle={bundlePicked} /> : null}
+      {chainSaved && !chaining ? (
+        <p class="history__saved" role="status">
+          {chainSaved}
+        </p>
+      ) : null}
       {problem ? (
         <p class="history__problem" role="alert">
           {problem}
@@ -263,6 +382,7 @@ export function History({ hello, client, query, go = goTo, now = Date.now }: His
             {runs.map((run) => (
               <div key={run.run} class="history__entry" role="listitem" data-run={run.run}>
                 <Row client={client} run={run} tone={toneOf(run.kit)} now={time} copying={copied?.run === run.run} onCopy={() => copy(run.run)} />
+                {chaining ? <Pick run={run.run} at={picked.indexOf(run.run)} onPick={() => setPicked((now) => pickInChain(now, run.run))} /> : null}
                 {copied?.run === run.run ? <CommandShown copied={copied} onClose={close} /> : null}
               </div>
             ))}
