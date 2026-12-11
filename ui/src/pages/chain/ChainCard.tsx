@@ -32,7 +32,7 @@ export function ChainCard({ client, run, title }: { client: Client; run: string;
     return () => {
       live = false;
     };
-  }, [digest, last]);
+  }, [client, digest, last, found?.step]);
   if (!found) return null;
   const { place, step } = found;
   const named = (at: number) => place.titles?.[at] ?? (at === step ? title : null) ?? "";

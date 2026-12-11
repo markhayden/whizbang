@@ -59,7 +59,7 @@ function Pick({ run, at, onPick }: { run: string; at: number; onPick: () => void
 }
 
 /** The chain being made: how many picked and the links the host found, or why it refuses them; and Bundle chain. */
-function Chaining({ picked, checked, problem, onBundle }: { picked: number; checked: BundleSummary | null; problem: string | null; onBundle: () => void }) {
+function Chaining({ picked, checked, saving, problem, onBundle }: { picked: number; checked: BundleSummary | null; saving: boolean; problem: string | null; onBundle: () => void }) {
   const links = checked ? linksOf(checked) : [];
   const words = COPY.historyPage.chain;
   return (
@@ -79,7 +79,7 @@ function Chaining({ picked, checked, problem, onBundle }: { picked: number; chec
           <p class="history__chain-said">{picked > 0 && !checked ? words.checking : words.said}</p>
         )}
       </div>
-      <Button kind="main" disabled={!checked} onClick={onBundle}>
+      <Button kind="main" disabled={!checked || saving} onClick={onBundle}>
         {words.bundle}
       </Button>
     </section>
@@ -156,9 +156,18 @@ export function History({ hello, client, query, go = goTo, now = Date.now }: His
   const [checked, setChecked] = useState<BundleSummary | null>(null);
   const [chainProblem, setChainProblem] = useState<string | null>(null);
   const [chainSaved, setChainSaved] = useState<string | null>(null);
+  // Which picks an answer belongs to: a new pick, or the chain cancelled or started again, makes
+  // the answer of the picks before it no one's.
   const checking = useRef(0);
+  // One bundle written at a time: a second press while one is saved sends nothing.
+  const [saving, setSaving] = useState(false);
+  const savingNow = useRef(false);
   useEffect(() => {
     const mine = (checking.current += 1);
+    // A bundle being written of the picks before is no longer these picks': its answer is
+    // dropped, and these picks may be bundled.
+    savingNow.current = false;
+    setSaving(false);
     setChecked(null);
     setChainProblem(null);
     if (picked.length === 0) return;
@@ -168,23 +177,38 @@ export function History({ hello, client, query, go = goTo, now = Date.now }: His
     );
   }, [client, picked.join(",")]);
   const toggleChain = () => {
+    checking.current += 1;
+    savingNow.current = false;
+    setSaving(false);
     setChaining(!chaining);
     setPicked([]);
     setChainSaved(null);
   };
   const bundlePicked = () => {
-    if (!checked) return;
+    if (!checked || savingNow.current) return;
+    const mine = checking.current;
     const runs = picked;
     const name = chainFileName(runs);
+    savingNow.current = true;
+    setSaving(true);
     setChainProblem(null);
+    const done = () => {
+      if (mine !== checking.current) return false;
+      savingNow.current = false;
+      setSaving(false);
+      return true;
+    };
     bundleChain(client, runs).then(
       (blob) => {
+        if (!done()) return;
         save(blob, name);
         setChaining(false);
         setPicked([]);
         setChainSaved(COPY.historyPage.chain.saved(name, runs.length, sizeWords(blob.size)));
       },
-      (error: unknown) => setChainProblem(error instanceof ApiError ? error.message : String(error)),
+      (error: unknown) => {
+        if (done()) setChainProblem(error instanceof ApiError ? error.message : String(error));
+      },
     );
   };
 
@@ -314,7 +338,7 @@ export function History({ hello, client, query, go = goTo, now = Date.now }: His
             value={words}
             onInput={(event) => setWords((event.currentTarget as HTMLInputElement).value)}
           />
-          <select class="history__result history__result--replays" aria-label={COPY.historyPage.replays.label} value={query.get("replayed") ?? ""} onChange={(event) => set("replayed", (event.currentTarget as HTMLSelectElement).value)}>
+          <select class="history__result history__result--replays" aria-label={COPY.historyPage.replays.label} value={query.get("replayed") === "exclude" ? "" : (query.get("replayed") ?? "")} onChange={(event) => set("replayed", (event.currentTarget as HTMLSelectElement).value)}>
             {REPLAYED.map((which) => (
               <option key={which} value={which === "exclude" ? "" : which}>
                 {COPY.historyPage.replays[which]}
@@ -326,7 +350,7 @@ export function History({ hello, client, query, go = goTo, now = Date.now }: His
           </Button>
         </div>
       </header>
-      {chaining ? <Chaining picked={picked.length} checked={checked} problem={chainProblem} onBundle={bundlePicked} /> : null}
+      {chaining ? <Chaining picked={picked.length} checked={checked} saving={saving} problem={chainProblem} onBundle={bundlePicked} /> : null}
       {chainSaved && !chaining ? (
         <p class="history__saved" role="status">
           {chainSaved}

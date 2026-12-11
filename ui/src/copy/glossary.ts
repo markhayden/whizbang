@@ -1335,7 +1335,6 @@ export const COPY = {
       picked: (at: number) => `Picked ${at}`,
       pickLabel: (run: string) => `Pick run ${run} for the chain`,
       bundle: "Bundle chain",
-      first: "Pick a run first.",
       checking: "Checking the chain…",
       saved: (name: string, steps: number, size: string) => `Saved ${name}: a chain of ${steps} ${steps === 1 ? "step" : "steps"}, ${size}. Take it into another playground on its Bundles page.`,
     },
