@@ -6,8 +6,18 @@ import type { APIRequestContext } from "@playwright/test";
 import { expect, test, type Host } from "./fixtures";
 import { openRun, ran, stored, viewButton } from "./results";
 
-/** A panorama cut at its seam, a line down the canvas, fan's band and profile's mask: each run's record. */
-async function seam(request: APIRequestContext, host: Host, seed: number) {
+/**
+ * A panorama cut at its seam, a line down the canvas, fan's band and profile's mask: each
+ * run's record. Made once a host, and shared by the cases that read it, so the tier's time
+ * goes to what each case looks at (five runs, not fifteen).
+ */
+const seams = new Map<string, ReturnType<typeof cutAndBand>>();
+function seam(request: APIRequestContext, host: Host, seed: number) {
+  if (!seams.has(host.address)) seams.set(host.address, cutAndBand(request, host, seed));
+  return seams.get(host.address)!;
+}
+
+async function cutAndBand(request: APIRequestContext, host: Host, seed: number) {
   const panorama = await stored(request, host, `pano-${seed}.png`, seed, [256, 128], "equirectangular");
   const cut = await ran(request, host, "cut", { image: panorama, strip: 0.25 });
   const canvas = cut.outputs.find((one) => one.type === "image")!.id;
