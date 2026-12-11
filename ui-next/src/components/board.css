@@ -31,6 +31,7 @@
 .run-row__picture { flex-shrink: 0; width: 44px; height: 32px; border-radius: var(--radius-xs); background: var(--color-line-strong); object-fit: cover; }
 .run-row__task { display: flex; flex-shrink: 0; align-items: center; gap: 6px; width: 190px; color: var(--color-ink); font-size: var(--text-md); line-height: 16px; }
 .run-row__tone { flex-shrink: 0; width: 10px; height: 10px; border-radius: var(--radius-xs); }
+.run-row__tone--tool { border-radius: 50%; background: var(--color-faint); }
 .run-row__asked { flex-shrink: 0; width: 240px; overflow: hidden; color: var(--color-ink-2); font-size: var(--text-sm); line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
 .run-row__outcome { display: flex; flex-shrink: 0; width: 340px; align-items: center; gap: var(--spacing-2); min-width: 0; }
 .run-row__said { overflow: hidden; color: var(--color-ink-2); font-size: var(--text-sm); line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }

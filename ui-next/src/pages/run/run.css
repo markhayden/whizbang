@@ -36,6 +36,10 @@
 .run-side__steps { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; }
 .run-side__foot { margin-top: auto; color: var(--color-muted); }
 .run-side__foot a { color: var(--color-muted); }
+.run-side__foot:has(.run-side__copy) { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.run-side__copy { padding: 4px 8px; border: 0; border-radius: var(--radius-sm); background: transparent; box-shadow: inset 0 0 0 1px var(--color-line-strong); color: var(--color-ink); font: var(--text-sm)/16px var(--font-sans); cursor: pointer; }
+.run-side__copy:focus-visible { outline: 2px solid var(--color-brass); outline-offset: 2px; }
+.run-side > .command { margin-top: 8px; }
 .run-steps { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .run-steps__step { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 12px; padding: 8px; border-radius: var(--radius-md); }
 .run-steps__step--running { background: var(--color-brass-soft); }

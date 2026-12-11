@@ -1,0 +1,54 @@
+/* History (frame D3.3): the head with its filters, the runs as rows under their columns, the
+   command a row copied, and the figures of these runs under the list. */
+.history { display: flex; flex-direction: column; gap: 14px; padding: 16px; box-sizing: border-box; }
+.history__head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.history__words-head { display: flex; flex-direction: column; gap: 2px; }
+.history__title { margin: 0; color: var(--color-ink); font: 800 var(--text-2xl)/30px var(--font-display); letter-spacing: -0.03em; }
+.history__line { margin: 0; color: var(--color-muted); font-size: var(--text-sm); line-height: 16px; }
+.history__filters { display: flex; flex-shrink: 0; align-items: center; gap: var(--spacing-2); }
+.history__kits { display: flex; border-radius: var(--radius-sm); box-shadow: inset 0 0 0 1px var(--color-line); }
+.history__kit { padding: 5px 10px; border: 0; background: transparent; color: var(--color-muted); font: var(--text-sm)/16px var(--font-sans); cursor: pointer; }
+.history__kit + .history__kit { border-left: 1px solid var(--color-line); }
+.history__kit--on { background: var(--color-hover); color: var(--color-ink); }
+.history__result { height: 28px; padding: 0 10px; border: 0; border-radius: var(--radius-sm); background: transparent; box-shadow: inset 0 0 0 1px var(--color-line-strong); color: var(--color-ink-2); font: var(--text-sm)/16px var(--font-sans); }
+.history__find { box-sizing: border-box; width: 220px; height: 28px; padding: 0 10px; border: 0; border-radius: var(--radius-sm); background: var(--color-raised); box-shadow: inset 0 0 0 1px var(--color-line-strong); color: var(--color-ink); font: var(--text-sm)/16px var(--font-sans); }
+.history__find::placeholder { color: var(--color-faint); }
+.history__task { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 4px 0 10px; border-radius: var(--radius-sm); background: var(--color-hover); color: var(--color-ink); font-size: var(--text-sm); line-height: 16px; }
+.history__task-clear { width: 22px; height: 22px; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--color-muted); cursor: pointer; }
+
+.history__table { display: flex; flex-direction: column; overflow: clip; border-radius: var(--radius-md); background: var(--color-panel); box-shadow: 0 0 0 1px var(--color-edge); }
+.history__columns { display: flex; flex-shrink: 0; align-items: center; gap: 12px; height: 32px; padding: 0 12px; border-bottom: 1px solid var(--color-line); }
+.history__col { flex-shrink: 0; color: var(--color-faint); font: 10px/12px var(--font-mono); letter-spacing: var(--tracking-caps); }
+.history__col--made { width: 44px; }
+.history__col--task { width: 190px; }
+.history__col--asked { width: 270px; }
+.history__col--outcome { width: 390px; }
+.history__col--num { width: 64px; text-align: right; }
+.history__col--gap { flex-grow: 1; }
+.history__col--when { width: 80px; text-align: right; }
+.history__col--actions { width: 150px; }
+.history .run-row__asked { width: 270px; }
+.history .run-row__outcome { width: 390px; }
+.history__entry:last-child .run-row { border-bottom: 0; }
+.history__item { position: relative; }
+.history__menu { position: absolute; z-index: 20; top: 44px; right: 12px; display: flex; flex-direction: column; min-width: 160px; padding: 4px; border-radius: var(--radius-md); background: var(--color-raised); box-shadow: 0 0 0 1px var(--color-line-strong); }
+.history__menu-item { padding: 7px 10px; border-radius: var(--radius-sm); color: var(--color-ink); font-size: var(--text-md); text-decoration: none; }
+.history__menu-item:hover, .history__menu-item:focus-visible { background: var(--color-hover); }
+.history__entry > .command { margin: 0; padding: 12px; border-bottom: 1px solid var(--color-line); background: var(--color-raised); }
+
+.history__empty { margin: 0; padding: 24px 0; color: var(--color-muted); font-size: var(--text-md); }
+.history__problem { margin: 0; color: var(--color-lacquer); font-size: var(--text-sm); }
+.history__more { display: flex; justify-content: center; }
+.history__foot { display: flex; justify-content: space-between; color: var(--color-muted); font: var(--text-xs)/14px var(--font-mono); }
+.history__link { color: inherit; text-decoration: none; }
+.history__link:hover { color: var(--color-ink); }
+.history__kit:focus-visible, .history__task-clear:focus-visible, .history__menu-item:focus-visible, .history__link:focus-visible, .history__result:focus-visible, .history__find:focus-visible, .command__close:focus-visible { outline: 2px solid var(--color-brass); outline-offset: 2px; }
+
+/* Copy command's command, shown wherever it was asked for. */
+.command { display: flex; flex-direction: column; gap: var(--spacing-2); }
+.command__text { margin: 0; max-height: 140px; overflow: auto; padding: var(--spacing-2); border-radius: var(--radius-sm); background: var(--color-canvas); color: var(--color-ink); font: var(--text-xs)/16px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+.command__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-3); }
+.command__said { margin: 0; color: var(--color-muted); font-size: var(--text-sm); line-height: 16px; }
+.command__said--problem { color: var(--color-lacquer); }
+.command__close { padding: 4px 8px; border: 0; border-radius: var(--radius-sm); background: transparent; box-shadow: inset 0 0 0 1px var(--color-line-strong); color: var(--color-ink); font: var(--text-sm)/16px var(--font-sans); cursor: pointer; }
+.command__note { margin: 0; color: var(--color-brass); font-size: var(--text-sm); line-height: 16px; }

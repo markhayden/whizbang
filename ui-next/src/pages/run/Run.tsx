@@ -34,6 +34,7 @@ import { destinationsOf } from "./useit";
 import { selectDraft } from "../../families/finding/answer";
 import { mainOf, ResultFacts, ResultViewer, SaveButton, useResult } from "../result/Result";
 import { Viewer } from "../result/Viewer";
+import { CommandShown, useCopyCommand } from "../history/command";
 
 export interface RunProps {
   id: string;
@@ -514,6 +515,7 @@ export function RunSide(props: RunProps) {
   const reserved = state.last?.reserved ?? 0;
   const first = state.heard.find((line) => !("skipped" in line)) as { at_ms: number } | undefined;
   const blocked = !going && record?.continue?.case === "stopped" ? notApproved(state.next) : null;
+  const { copied, copy, close } = useCopyCommand(props.client);
   const line = (label: string, value: ComponentChildren) => (
     <div class="run-side__line" key={label}>
       <dt>{label}</dt>
@@ -556,7 +558,21 @@ export function RunSide(props: RunProps) {
           />
         ) : null}
       </div>
-      <div class="run-side__foot">{going ? COPY.run.leave : <a href={hrefOf({ name: "report", id: props.id })}>{COPY.run.report}</a>}</div>
+      <div class="run-side__foot">
+        {going ? (
+          COPY.run.leave
+        ) : (
+          <>
+            <a href={hrefOf({ name: "report", id: props.id })}>{COPY.run.report}</a>
+            {record ? (
+              <button type="button" class="run-side__copy" onClick={() => copy(props.id)}>
+                {COPY.command.copy}
+              </button>
+            ) : null}
+          </>
+        )}
+      </div>
+      {copied && !going ? <CommandShown copied={copied} onClose={close} /> : null}
     </div>
   );
 }
