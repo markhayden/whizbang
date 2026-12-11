@@ -53,6 +53,38 @@ expect_pass "a shard's --limit" env -u WHIZBANG_E2E_LIMIT WHIZBANG_E2E_SHARD=1/2
 expect_fail "a shard that is not k/n" "must be <k>/<n>" env -u WHIZBANG_E2E_LIMIT WHIZBANG_E2E_SHARD=half "$e2e" --report "$tmp/ok.json"
 expect_fail "a shard past the last" "past the last" env -u WHIZBANG_E2E_LIMIT WHIZBANG_E2E_SHARD=3/2 "$e2e" --report "$tmp/ok.json"
 
+# The cases a shard takes (scripts/e2e.sh, "WHIZBANG_E2E_SHARD"): dealt round robin from a
+# tree's list, sorted by file and line, nested groups included, each case in exactly one
+# shard, by an anchored path, so run.spec.ts never names gallery-run.spec.ts's cases.
+cat >"$tmp/list.json" <<'JSON'
+{ "config": { "rootDir": "/w/ui-next/e2e" },
+  "suites": [
+    { "title": "run.spec.ts", "file": "run.spec.ts", "specs": [
+      { "title": "b", "file": "run.spec.ts", "line": 40, "tests": [ { "projectName": "page" } ] },
+      { "title": "a", "file": "run.spec.ts", "line": 9, "tests": [ { "projectName": "page" } ] }
+    ] },
+    { "title": "gallery-run.spec.ts", "file": "gallery-run.spec.ts", "specs": [
+      { "title": "g", "file": "gallery-run.spec.ts", "line": 9, "tests": [ { "projectName": "gallery" } ] }
+    ] },
+    { "title": "send.spec.ts", "file": "send.spec.ts", "specs": [], "suites": [
+      { "title": "inner", "file": "send.spec.ts", "specs": [
+        { "title": "c", "file": "send.spec.ts", "line": 12, "tests": [ { "projectName": "page" } ] },
+        { "title": "d", "file": "send.spec.ts", "line": 30, "tests": [ { "projectName": "page" } ] }
+      ] }
+    ] }
+  ] }
+JSON
+WHIZBANG_E2E_SHARD=1/2 "$e2e" --shard-of "$tmp/list.json" >"$tmp/shard-1" || fail "shard 1 of a list"
+WHIZBANG_E2E_SHARD=2/2 "$e2e" --shard-of "$tmp/list.json" >"$tmp/shard-2" || fail "shard 2 of a list"
+[ "$(cat "$tmp/shard-1")" = '^/w/ui-next/e2e/gallery-run\.spec\.ts$:9
+^/w/ui-next/e2e/run\.spec\.ts$:40
+^/w/ui-next/e2e/send\.spec\.ts$:30' ] || { cat "$tmp/shard-1"; fail "shard 1 takes the first, third and fifth case, by file and line"; }
+[ "$(cat "$tmp/shard-2")" = '^/w/ui-next/e2e/run\.spec\.ts$:9
+^/w/ui-next/e2e/send\.spec\.ts$:12' ] || { cat "$tmp/shard-2"; fail "shard 2 takes the second and fourth"; }
+[ "$(cat "$tmp/shard-1" "$tmp/shard-2" | sort | uniq -d)" = "" ] || fail "a case is in two shards"
+[ "$(cat "$tmp/shard-1" "$tmp/shard-2" | wc -l | tr -d ' ')" = 5 ] || fail "every case is in a shard"
+expect_fail "a list with no shard named" "needs WHIZBANG_E2E_SHARD" env -u WHIZBANG_E2E_SHARD "$e2e" --shard-of "$tmp/list.json"
+
 # The trees to run: both, or the old one alone, as CI's macOS jobs run it until the
 # switch-over (plan mU, task C1); anything else is refused before anything runs.
 expect_pass "the old tree alone" here env WHIZBANG_E2E_TREES=ui "$e2e" --report "$tmp/ok.json"
