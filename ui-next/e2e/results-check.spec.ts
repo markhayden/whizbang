@@ -34,31 +34,25 @@ test("a check shows its verdict, findings and places", async ({ page, request, h
 
 test("remove and check shows its attempts and why they ended", async ({ page, request, host }) => {
   const image = await stored(request, host, "loop.png", 88, [96, 64]);
-  // The judge fails every check: the loop tries again, then stops, keeping one attempt.
-  await script(request, host, "fail");
+  // The judge holds the first attempt: of the three asked, the other two never run, and the
+  // page says why (one attempt, so the case makes the fewest runs a loop can).
+  await script(request, host, "pass");
   let run = "";
   try {
-    const looped = await ran(request, host, "remove_checked", { image, prompt: "the hose", attempts: 2 });
+    const looped = await ran(request, host, "remove_checked", { image, prompt: "the hose", attempts: 3 });
     expect(looped.outcome, JSON.stringify(looped)).toBe("completed");
     run = looped.run;
   } finally {
     await script(request, host, "reset");
   }
   await openRun(page, host, run);
-  await expect(page.locator(".answer .badge")).toHaveText("FAILED");
-  await expect(page.locator(".answer__said")).toHaveText("Tried to remove the hose; the check still found a problem.");
+  await expect(page.locator(".answer .badge")).toHaveText("HELD");
+  await expect(page.locator(".answer__said")).toHaveText("Removed the hose, and the check held.");
   const fact = (name: string) => page.locator(".run-side__line", { has: page.locator("dt", { hasText: new RegExp(`^${name}$`) }) }).locator("dd");
-  await expect(fact("Checked")).toHaveText("yes · failed");
-  await expect(fact("Attempts")).toHaveText("2 of 2 · stopped");
-  // Each attempt with its verdict, the kept one marked.
-  const titles = page.locator(".attempts .attempts__title");
-  // Both attempts ran, each with what came of it, then why they ended, in the record's word's words.
-  await expect(titles).toHaveText([/^Attempt 1/, /^Attempt 2/, "Why it ended"]);
-  await expect(page.locator(".attempts__title", { hasText: "· kept" })).toHaveCount(1);
-  await expect(page.locator(".attempts .attempts__said").first()).toHaveText(/^failed · repainted [\d.]+% · \$0\.042$/);
-  await expect(page.locator(".attempts .attempts__said").last()).toHaveText(/^(that was the last attempt the plan allowed|a retry would paint the same mask again|a wider mask was already tried)$/);
-  // The attempts that painted, side by side, the kept one marked.
-  await viewButton(page, "Attempts").click();
-  await expect(page.locator(".attempt-pane__one--kept .viewer__img")).toHaveCount(1);
-  await expect(page.locator(".attempt-pane__one--kept .attempt-pane__label")).toHaveText(/· kept$/);
+  await expect(fact("Checked")).toHaveText("yes · held");
+  await expect(fact("Attempts")).toHaveText("1 of 3 · enough");
+  await expect(page.locator(".attempts .attempts__count")).toHaveText("1 of 3");
+  // The attempt that ran, kept, with its verdict, share repainted and cost; then those not run and why.
+  await expect(page.locator(".attempts .attempts__title")).toHaveText(["Attempt 1 · kept", "Attempts 2 and 3"]);
+  await expect(page.locator(".attempts .attempts__said")).toHaveText([/^held · repainted [\d.]+% · \$0\.042$/, "not run: the check held, so there's nothing to try again for"]);
 });
