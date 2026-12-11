@@ -19,6 +19,24 @@ export interface Example {
   run: string;
   at_ms: number;
   picture?: string | null;
+  /** What it was given, by port (task B9b's cards count its pictures). */
+  inputs?: Array<{ port: string; type: string; id: string }>;
+  /** The name and notes as given, unescaped. */
+  given?: { name: string; notes: string };
+}
+
+/** The most examples a store keeps, and the longest name and notes (the host's limits). */
+export const EXAMPLES_LIMIT = 1000;
+export const EXAMPLE_NAME_LIMIT = 80;
+export const EXAMPLE_NOTES_LIMIT = 2000;
+
+/** Saves a run's inputs and settings as an example (frame D3b.1; task B9b). */
+export function saveExample(client: Client, run: string, name: string, notes: string): Promise<Example> {
+  return client.request<Example>("POST", "/api/examples", { run, name, notes });
+}
+
+export function deleteExample(client: Client, id: string): Promise<{ id: string; deleted: boolean }> {
+  return client.request("DELETE", `/api/examples/${encodeURIComponent(id)}`);
 }
 
 export async function listExamples(client: Client): Promise<Example[]> {

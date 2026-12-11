@@ -69,11 +69,7 @@
 .bundle-dialog__line--written { color: var(--color-pass); }
 .bundle-dialog__said { margin: 0; padding: 0 16px; color: var(--color-muted); font-size: var(--text-sm); line-height: 17px; }
 
-/* ---- The ⋯ beside a result's actions. ---- */
-.run-more { position: relative; display: inline-flex; }
-.run-more__button { min-width: 36px; }
-.run-more__menu { top: 42px; }
-.run-more__item { border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+/* The run page's More menu, which holds Replay… and Bundle this run…, is styled in compare.css. */
 
 /* ---- A replay's report at the top of its result (D3.8, B). ---- */
 .replay-report { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; padding: 12px 14px; border-radius: var(--radius-md); background: var(--color-raised); box-shadow: inset 0 0 0 1px var(--color-line-strong); }
@@ -108,7 +104,7 @@
 .chain-input__row { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .chain-input__thumb { flex-shrink: 0; width: 40px; height: 30px; border-radius: var(--radius-xs); background: var(--color-line-strong); object-fit: cover; }
 .chain-input__words { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
-.chain-input__name { color: var(--color-ink); font-size: var(--text-md); line-height: 17px; overflow-wrap: anywhere; }
+.chain-input__name { overflow: hidden; color: var(--color-ink); font-size: var(--text-md); line-height: 17px; white-space: nowrap; text-overflow: ellipsis; }
 .chain-input__said { color: var(--color-muted); font: var(--text-xs)/14px var(--font-mono); }
 .chain-input__value { margin: 0; color: var(--color-ink); font-size: var(--text-md); line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chain-input__differs { display: flex; flex-direction: column; gap: 2px; padding-top: 8px; border-top: 1px solid var(--color-line); color: var(--color-muted); font: var(--text-xs)/15px var(--font-mono); }

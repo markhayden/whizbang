@@ -31,11 +31,11 @@ import { hrefOf } from "../../shell/routes";
 import { followers, going as goingOf, START, type Followed, type Follower } from "./follow";
 import { endBadge, failedStep, lastStep, nothingFound, progressOf, stepsOf, type StepEntry, type StepRow } from "./steps";
 import { destinationsOf } from "./useit";
+import { RunMore } from "./RunMore";
 import { InYourApp } from "./useit/InYourApp";
 import { selectDraft } from "../../families/finding/answer";
 import { mainOf, ResultFacts, ResultViewer, SaveButton, useResult } from "../result/Result";
 import { Viewer } from "../result/Viewer";
-import { RunMore } from "../replay/RunMore";
 import { RunTies } from "../replay/RunTies";
 
 export interface RunProps {
@@ -474,7 +474,7 @@ function Ended(props: RunProps & { seen: Seen; follower: Follower | null }) {
             <Button kind={main?.kind === "use-it" ? "main" : "second"} pressed={using} onClick={() => setUsing(!using)}>
               {`${COPY.useIt.label} ▾`}
             </Button>
-            <RunMore client={props.client} record={record} title={seen.task?.title ?? record.title ?? record.action ?? ""} go={goOf(props)} />
+            <RunMore client={props.client} record={record} title={seen.task?.title ?? record.title ?? record.action ?? COPY.run.title} go={goOf(props)} />
           </>
         }
       />

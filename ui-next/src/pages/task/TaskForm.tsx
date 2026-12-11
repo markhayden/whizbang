@@ -26,6 +26,8 @@ import { kitTone } from "../../components/kitTone";
 import { NotReady } from "../../components/NotReady";
 import { fits } from "../../components/RunDockCost";
 import { SentFrom } from "../../components/SentFrom";
+import { FromExample } from "../examples/FromExample";
+import { fromExampleOf } from "../examples/examples";
 import { COPY } from "../../copy/glossary";
 import { ago } from "../../format";
 import { actionOf } from "../../shell/keys";
@@ -165,6 +167,7 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
   const [corner, setCorner] = useState<"read" | "dragged" | "ask" | null>(null);
   const latest = useRef<Record<string, number>>({});
   const sent = sentOf(carried);
+  const fromExample = fromExampleOf(carried);
   const kept = keptOf(carried);
   const continued = continuedOf(carried);
   const jobOf = carried.jobOf ?? sent?.jobOf;
@@ -661,6 +664,7 @@ function Form({ hello, client, kit, task, go = (href) => (window.location.hash =
             onBack={() => go(hrefOf({ name: "run", id: sent.run }))}
           />
         ) : null}
+        {fromExample ? <FromExample example={fromExample} /> : null}
         <header class="task-form__intro">
           <div class={`task-form__kit tone-text--${tone}`}>
             {`${task.kit ?? COPY.form.kind.tool} · ${kindWord(task)}`.toUpperCase()}
