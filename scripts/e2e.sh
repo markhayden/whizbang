@@ -17,9 +17,11 @@
 # the committed ui/dist/ as the binary ships it, and `gallery` on the gallery build through
 # `--page-dir`. It reads the report (target/e2e/report.json) once, prints the seconds by
 # file, and fails when a case failed, when no report was written or it holds no case, or
-# when the test time is over the limit: 240 seconds, or --limit, or WHIZBANG_E2E_LIMIT. The
-# limit is the Chrome tier's own, apart from the fast tier's 300 (SPEC.md section 13); it is
-# not raised without the owner, who raised it from 180 to 240 on 2026-11-22.
+# warns when the test time is over the limit: 300 seconds, or --limit, or WHIZBANG_E2E_LIMIT.
+# The limit is the Chrome tier's own, apart from the fast tier's 360 (SPEC.md section 13); it
+# is not raised without the owner, who raised it from 180 to 240 on 2026-11-22 and to 300 on
+# 2026-12-10, a warning rather than a failure, after hosted runners passed 120 a shard by
+# 1-3 s on unchanged tests ("its ok to raise for now and we can address later").
 #
 # WHIZBANG_E2E_SHARD=<k>/<n> runs only the k-th of n shards of the cases, as CI's jobs
 # `e2e (<runner>, shard <k>)` do. The cases are dealt round robin, not cut in blocks
@@ -31,9 +33,9 @@
 # the cases after it by one place, each shard taking every n-th of them, so the shards stay
 # within a case's seconds of each other as cases are added. `scripts/e2e.sh --shard-of
 # FILE` prints the locations a shard takes from a saved list (scripts/tests/test-e2e.sh).
-# A shard's own test time is then held to 120 seconds, the limit of one shard: half of the
-# owner's 240 for the whole tier, so two shards together stay within it. Unset, as
-# `just e2e` runs locally, every case runs and all of them are held to the 240.
+# A shard's own test time is then held to 150 seconds, the limit of one shard: half of the
+# owner's 300 for the whole tier, so two shards together stay within it. Unset, as
+# `just e2e` runs locally, every case runs and all of them are held to the 300.
 #
 # The packages are installed as scripts/ui.sh installs them. The report is kept in
 # target/e2e/ (and html/ for a person), where CI keeps it when a case fails.
@@ -53,15 +55,15 @@ usage() {
   echo "usage: scripts/e2e.sh [--limit SECONDS] | --report FILE [--limit SECONDS] | --shard-of FILE" >&2
   exit 2
 }
-limit=240
+limit=300
 why="the Chrome tier's limit (plan m5)"
 shard=${WHIZBANG_E2E_SHARD:-}
 if [ -n "$shard" ]; then
   echo "$shard" | grep -E '^[1-9][0-9]*/[1-9][0-9]*$' >/dev/null ||
     die "WHIZBANG_E2E_SHARD must be <k>/<n>, as 1/2: $shard"
   [ "${shard%/*}" -le "${shard#*/}" ] || die "WHIZBANG_E2E_SHARD names a shard past the last: $shard"
-  # Half of the owner's 240 for the whole tier, which is not raised by sharding it.
-  limit=120
+  # Half of the owner's 300 for the whole tier, which is not raised by sharding it.
+  limit=150
   why="the Chrome tier's limit for one shard (plan m5), shard $shard"
 fi
 if [ -n "${WHIZBANG_E2E_LIMIT:-}" ]; then
@@ -153,8 +155,10 @@ if [ "$status" -ne 0 ] || [ "$passed" -ne "$cases" ]; then
   exit 1
 fi
 if awk -v t="$total" -v l="$limit" 'BEGIN { exit !(t + 0 > l + 0) }'; then
-  echo "e2e: test time ${total}s exceeds the limit of ${limit}s; merge or move cases before anything is raised (plan m5, Risks)" >&2
-  exit 1
+  # A warning, not a failure (the owner's decision of 2026-12-10, after milestone U's
+  # switch-over, until the process review that follows it; docs/carry-over.md).
+  echo "e2e: warning: test time ${total}s exceeds the limit of ${limit}s; merge or move cases before anything is raised (plan m5, Risks)" >&2
+  [ "${GITHUB_ACTIONS:-}" != true ] || echo "::warning title=Chrome tier past its limit::test time ${total}s of ${limit}s"
 fi
 }
 main "$@"; exit

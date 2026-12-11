@@ -3,13 +3,15 @@
 #
 #   scripts/timing.sh [--limit SECONDS] [--junit FILE] [--part fast|sweeps]
 #
-# Fails when a test fails, and when test time exceeds the limit. The limit is --limit, else
-# WHIZBANG_TIMING_LIMIT, else 300 seconds everywhere: on GitHub's hosted runners, on a
+# Fails when a test fails, and warns when test time exceeds the limit (the owner's decision of
+# 2026-12-10, after milestone U's switch-over, until the process review that follows it). The
+# limit is --limit, else WHIZBANG_TIMING_LIMIT, else 360 seconds everywhere: on GitHub's hosted runners, on a
 # self-hosted runner, and on any machine outside CI, the owner's Mac among them (SPEC.md
 # section 13). The owner set 300 seconds on the hosted macOS runner on 2026-11-17, whose
 # test time varies about two-fold on unchanged code, and everywhere else on 2026-11-19
 # (until then 180), answering "raise local (and Linux) from 180 to 300 seconds?" with
-# "that is ok also i think". The line with the total names the limit that applied and
+# "that is ok also i think", and to 360 on 2026-12-10, after the hosted macOS runner took
+# 309 seconds on unchanged tests ("its ok to raise for now and we can address later"). The line with the total names the limit that applied and
 # why. Raising a limit needs the owner.
 #
 # Compilation is not counted. Test time is the elapsed time nextest reports for the run,
@@ -54,9 +56,9 @@ main() {
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-limit=300
+limit=360
 # No apostrophes in this line: scripts/tests/test-syntax.sh reads one as quoting.
-why="the default, on every runner and machine (the decisions of the owner, 2026-11-17 for the hosted macOS runner and 2026-11-19 everywhere else)"
+why="the default, on every runner and machine (the decisions of the owner, 2026-11-17 for the hosted macOS runner and 2026-11-19 everywhere else, raised to 360 on 2026-12-10)"
 if [ -n "${WHIZBANG_TIMING_LIMIT:-}" ]; then
   limit=$WHIZBANG_TIMING_LIMIT
   why="from WHIZBANG_TIMING_LIMIT"
@@ -211,9 +213,11 @@ if [ "$test_status" -ne 0 ]; then
   exit "$test_status"
 fi
 if awk -v t="$total" -v l="$limit" 'BEGIN { exit !(t + 0 > l + 0) }'; then
-  echo "timing: test time ${total}s exceeds the limit of ${limit}s" >&2
+  # A warning, not a failure (the owner's decision of 2026-12-10, after milestone U's
+  # switch-over, until the process review that follows it; docs/carry-over.md).
+  echo "timing: warning: test time ${total}s exceeds the limit of ${limit}s" >&2
   echo "timing: review coverage first, then speed a test up or move it to another tier (SPEC.md section 13)" >&2
-  exit 1
+  [ "${GITHUB_ACTIONS:-}" != true ] || echo "::warning title=Test time past its limit::${what}: test time ${total}s of ${limit}s"
 fi
 }
 main "$@"; exit
