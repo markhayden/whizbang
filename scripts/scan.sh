@@ -4,7 +4,7 @@
 #
 #   scripts/scan.sh                        the working tree: tracked and untracked files that
 #                                          are not ignored, and their paths
-#   scripts/scan.sh --range <base> <head>  every commit in base..head, and the tree of head
+#   scripts/scan.sh --range <base> <head>  every commit in base..head
 #   scripts/scan.sh --pre-push <remote> <url>
 #                                          what a push would publish; reads the lines git
 #                                          gives a pre-push hook on stdin
@@ -16,10 +16,13 @@
 #   --secrets-only                         with any but --message: skip the clean-room scan
 #                                          (CI: the word list is never there)
 #
-# For a range or a push, the material is: the files each commit changed, as they were in
-# that commit (so a secret added in one commit and deleted in the next is found); each
-# commit's changed paths and its message; the tree of each tip and its paths; the names of
-# the pushed branches and tags; and the message of an annotated tag.
+# For a range or a push, the material is: the files each commit added or changed, as they
+# were in that commit (so a secret added in one commit and deleted in the next is found),
+# and the targets of the links among them; each commit's changed paths and its message;
+# the names of the pushed branches and tags; and the message of an annotated tag. That is
+# everything the commits publish: what else a commit holds came from a parent, and is
+# searched where it was brought or is in base, or on the remote, already (`scan_commits`
+# says why). The cost follows what the commits change, not the size of their trees.
 #
 # For a push, what is outgoing is every commit reachable from a pushed tip and not from a
 # ref the destination has now. The destination is asked (git ls-remote); remote-tracking
@@ -106,6 +109,9 @@ export LC_ALL=C
 # Anything git says on stderr during a search fails the scan, so git must not be told to
 # talk: tracing is switched off for this run.
 for name in ${!GIT_TRACE@} GIT_CURL_VERBOSE; do unset "$name"; done
+# Replacements (refs/replace/*) are not followed: a push sends the objects themselves, so
+# what is searched is what they hold, not what a replacement shows in their place.
+export GIT_NO_REPLACE_OBJECTS=1
 # Nor may grep be given options from outside (some greps read GREP_OPTIONS).
 unset GREP_OPTIONS
 # Configuration that comes in environment variables holding the settings themselves
@@ -350,25 +356,34 @@ if [ -f .env ]; then
   done <.env
 fi
 
-# What `search` looks in: the working tree; some commits (all of their trees, or some
-# paths of them); or files of this script's own, under a folder, reported under a label.
+# What `search` looks in: the working tree; the files some commits brought (trees the scan
+# makes, one for each commit); or files of this script's own, under a folder, reported
+# under a label.
 target=
 target_dir=
 target_revs=()
 target_items=()
 label_sha=
 label_path=
+label_map=
 # Set by each of the three below: the next search starts with a census of its target.
 censused=0
 # The tracked files that an ignore rule matches (working tree only).
 ignored_tracked=()
 look_in_worktree() { target=worktree censused=0; }
-# The commits in $target_revs, and of them the paths in $target_items (none: whole trees).
+# The trees in $target_revs (made by scan_commits), and of them the paths in $target_items
+# (none: the whole of each).
 look_in_commits() { target=commits censused=0; }
 look_in_files() { # <folder> <sha label> <path label, or empty for the file's name> <file...>
-  target=files target_dir=$1 label_sha=$2 label_path=$3 censused=0
+  target=files target_dir=$1 label_sha=$2 label_path=$3 label_map= censused=0
   shift 3
   target_items=("$@")
+}
+# The copies scan_contents made of files with NUL bytes, each under the commit and path
+# that $work/copy-labels gives its name.
+look_in_copies() { # <file...>
+  look_in_files "$work/copies" "" "" "$@"
+  label_map="$work/copy-labels"
 }
 
 # run_grep <to> <git grep options...>: one git grep over the current target. When
@@ -734,10 +749,32 @@ search() {
     worktree) tr '\0' "$S" <"$work/raw" | sed "s/^/$S/" ;;
     files)
       tr '\0' "$S" <"$work/raw" |
-        LABEL_SHA=$label_sha LABEL_PATH=$label_path awk -F "$S" -v OFS="$S" \
-          '{ if (ENVIRON["LABEL_PATH"] != "") $1 = ENVIRON["LABEL_PATH"]; print ENVIRON["LABEL_SHA"], $0 }'
+        LABEL_SHA=$label_sha LABEL_PATH=$label_path LABEL_MAP=$label_map awk -F "$S" -v OFS="$S" '
+          BEGIN {
+            if (ENVIRON["LABEL_MAP"] != "")
+              while ((getline line < ENVIRON["LABEL_MAP"]) > 0) { split(line, f, FS); sha[f[1]] = f[2]; path[f[1]] = f[3] }
+          }
+          {
+            if (ENVIRON["LABEL_MAP"] != "") {
+              if (!($1 in path)) { print "scan: a copy searched has no label; refusing to pass" >"/dev/stderr"; exit 1 }
+              name = $1
+              $1 = path[name]
+              print sha[name], $0
+            } else {
+              if (ENVIRON["LABEL_PATH"] != "") $1 = ENVIRON["LABEL_PATH"]
+              print ENVIRON["LABEL_SHA"], $0
+            }
+          }'
       ;;
-    commits) tr '\0' "$S" <"$work/raw" | sed -e "s/^\([0-9a-f]\{40,64\}\):/\1$S/" -e t -e "s/^/$S/" ;;
+    # The trees searched are the scan's own, one for each commit: each is named for its
+    # commit.
+    commits)
+      tr '\0' "$S" <"$work/raw" | sed -e "s/^\([0-9a-f]\{40,64\}\):/\1$S/" -e t -e "s/^/$S/" |
+        TREES="$work/tree-commits" awk -F "$S" -v OFS="$S" '
+          BEGIN { while ((getline line < ENVIRON["TREES"]) > 0) { split(line, f, " "); commit[f[1]] = f[2] } }
+          $1 != "" { if (!($1 in commit)) { print "scan: a tree searched is not one the scan made; refusing to pass" >"/dev/stderr"; exit 1 } $1 = commit[$1] }
+          { print }'
+      ;;
   esac | awk -F "$S" 'NF >= 4 && $3 ~ /^[0-9]+$/' >"$work/found"
 }
 
@@ -810,10 +847,12 @@ words_here() {
   fi
 }
 
-# Both scans over the contents of the current target; then, for each file there that
-# holds a NUL byte, both again over the file with those bytes removed.
+# Both scans over the contents of the current target; then, for the files there that hold
+# a NUL byte, both again over each file with those bytes removed. Those copies are
+# searched together, a thousand at a time, each reported under its own commit and path
+# (`look_in_copies`).
 scan_contents() {
-  local where=$target p sha blob seen=" "
+  local where=$target p sha blob seen=" " n=0 copies=()
   secrets_here
   words_here contents
   # The names of the files with a NUL byte, one to a line, a newline in a name held as
@@ -821,25 +860,36 @@ scan_contents() {
   search -l -E -e "[^$(printf '\001')-$(printf '\377')]"
   [ -s "$work/raw" ] || return 0
   tr '\n\0' '\002\n' <"$work/raw" >"$work/nul-files"
+  rm -rf "$work/copies"
+  mkdir "$work/copies"
+  : >"$work/copy-labels"
   while IFS= read -r p; do
     p=${p//$'\002'/$'\n'}
     if [ "$where" = worktree ]; then
       [ -f "$p" ] && [ ! -L "$p" ] || continue
-      tr -d '\0' <"$p" >"$work/strip/blob"
-      look_in_files "$work/strip" "" "${p//$'\n'/?}" blob
+      tr -d '\0' <"$p" >"$work/copies/$n"
+      sha=
     else
       sha=${p%%:*}
       p=${p#*:}
       blob=$(git rev-parse --verify --quiet "$sha:$p") || die "cannot read $sha:$p; refusing to pass"
-      # The same file in the next commit is the same blob: once is enough.
+      # The same file in another commit is the same blob: once is enough.
       case "$seen" in *" $blob "*) continue ;; esac
       seen="$seen$blob "
-      git cat-file blob "$blob" | tr -d '\0' >"$work/strip/blob"
-      look_in_files "$work/strip" "$sha" "${p//$'\n'/?}" blob
+      git cat-file blob "$blob" | tr -d '\0' >"$work/copies/$n"
+      sha=$(commit_of "$sha") || exit 1
     fi
+    printf '%s\n' "$n$S$sha$S${p//$'\n'/?}" >>"$work/copy-labels"
+    copies+=("$n")
+    n=$((n + 1))
+  done <"$work/nul-files"
+  n=0
+  while [ "$n" -lt "${#copies[@]}" ]; do
+    look_in_copies "${copies[@]:$n:1000}"
     secrets_here
     words_here contents
-  done <"$work/nul-files"
+    n=$((n + 1000))
+  done
 }
 
 zero() {
@@ -866,15 +916,79 @@ link() {
 }
 
 commits=0
-# Everything about the outgoing commits but the trees of the tips: messages, makers,
-# changed paths, link targets, and the changed files as they were in each commit.
+brought=0
+# Everything about the outgoing commits: messages, makers, changed paths, link targets,
+# and the files each commit added or changed, as that commit has them.
+#
+# What is searched is what the commits bring, not their whole trees. A file of an
+# outgoing commit is one of two things. It is as a parent has it, and that parent is
+# outgoing too (so it is searched there) or is not (so it is in base, or on the remote,
+# already: not what this range or push publishes). Or the commit changed it against every
+# parent, and then it is among the changes searched here. So every file each commit
+# publishes is searched, in every commit, and a secret added in one commit and deleted in
+# a later one is found in the first. A merge's changes against one parent alone are the
+# other parent's files: they are listed as paths, and the files are searched in the
+# commit that brought them. (Until 2026-12-11 the paths any commit changed were searched
+# in every commit, and past 400 paths every commit's whole tree, with the whole tree of
+# each tip: a pull request that moved a big tree took 15 minutes in CI.)
+#
+# The files are searched as trees of their own: one for each commit that changed any,
+# holding just those files at their paths, made in a folder of objects inside $work that
+# reads the repository's own (git's alternates), so the repository is not written to. A
+# file brought twice under one path (moved back, or restored) is searched once, where it
+# came first. The names go to git through a file, never on a command line, so there is
+# no bound on how many there are.
+#
+# pick <parents> <changes> <folder>: of the changes, NUL-ended "<commit> <mode> <blob>
+# <tab> <path>", those of a regular file that its commit made against every parent (a
+# commit with none was compared once, with nothing), the first time that path and blob
+# come; written as update-index reads them, to one file a commit under the folder. It
+# reports how many it read and wrote, and ends with a line of its own.
+pick='
+  use strict;
+  my ($parents, $changes, $folder) = @ARGV;
+  my (%parents, %times, @order, %seen, $out, $open);
+  my %n = (read => 0, out => 0);
+  open(my $p, "<", $parents) or die "$parents: $!\n";
+  while (<$p>) { chomp; my ($sha, $count) = split / /; $parents{$sha} = $count }
+  close($p);
+  local $/ = "\0";
+  open(my $in, "<", $changes) or die "$changes: $!\n";
+  while (<$in>) { chomp; $n{read}++; push @order, $_ unless $times{$_}++ }
+  close($in);
+  for (@order) {
+    my ($sha, $mode, $blob, $path) = /\A([0-9a-f]+) ([0-7]+) ([0-9a-f]+)\t(.*)\z/s or die "a change that cannot be read\n";
+    defined $parents{$sha} or die "a change of a commit that is not outgoing\n";
+    next unless $mode eq "100644" || $mode eq "100755";
+    my $parents = $parents{$sha} > 1 ? $parents{$sha} : 1;
+    next if $times{$_} < $parents;
+    next if $seen{"$blob\t$path"}++;
+    # One file open at a time, whatever the number of commits: the changes come commit by
+    # commit, and a commit that came before is appended to.
+    if (!defined $open || $open ne $sha) {
+      !$out or close($out) or die "$folder/$open: $!\n";
+      open($out, ">>", "$folder/$sha") or die "$folder/$sha: $!\n";
+      $open = $sha;
+    }
+    print $out "$mode $blob\t$path\0";
+    $n{out}++;
+  }
+  !$out or close($out) or die "$folder/$open: $!\n";
+  print STDERR "$_ $n{$_}\n" for sort keys %n;
+  print STDERR "end 1\n";
+'
 scan_commits() { # reads $work/outgoing
-  local record sha i meta p mode blob all=() union=()
+  local record sha i meta p mode blob tree read= out= end= key value rc all=() seen
   commits=$(wc -l <"$work/outgoing" | tr -d ' ')
   [ "$commits" -gt 0 ] || return 0
-  git log -z --no-walk=unsorted --stdin --format='%H%n%an%n%ae%n%cn%n%ce%n%B' <"$work/outgoing" >"$work/log"
+  git log -z --no-walk=unsorted --stdin --format='%H%n%P%n%an%n%ae%n%cn%n%ce%n%B' <"$work/outgoing" >"$work/log"
+  : >"$work/parents"
   while IFS= read -r -d '' record; do
     sha=${record%%$'\n'*}
+    record=${record#*$'\n'}
+    # The parents, by how many there are.
+    set -- ${record%%$'\n'*}
+    echo "$sha $#" >>"$work/parents"
     record=${record#*$'\n'}
     i=0
     while [ "$i" -lt 4 ]; do
@@ -884,9 +998,12 @@ scan_commits() { # reads $work/outgoing
     done
     printf '%s\n' "$record" >"$text/commit-message/$sha"
   done <"$work/log"
+  [ "$(wc -l <"$work/parents" | tr -d ' ')" = "$commits" ] ||
+    die "git log did not give every outgoing commit; refusing to pass"
   # Against every parent, so a change made in a merge itself is covered.
   git diff-tree --stdin -r --root -m -z <"$work/outgoing" >"$work/changes"
   : >"$work/changed"
+  : >"$work/brought"
   sha=
   while IFS= read -r -d '' meta; do
     case "$meta" in
@@ -896,52 +1013,63 @@ scan_commits() { # reads $work/outgoing
         printf '%s\0' "$p" >>"$work/changed"
         read -r _ mode _ blob _ <<<"$meta"
         link "$mode" "$blob" "$text/link-targets/$sha"
+        printf '%s %s %s\t%s\0' "$sha" "$mode" "$blob" "$p" >>"$work/brought"
         ;;
       *) sha=$meta ;;
     esac
   done <"$work/changes"
   [ -s "$work/changed" ] || return 0
   plain_names "$work/changed"
-  # The changed files are searched in every outgoing commit, as each commit had them. A
-  # newline in a name is held as \002 while the names are lines.
-  tr '\n\0' '\002\n' <"$work/changed" | sort -u >"$work/union"
-  # Too many paths for one command line: look in the commits' whole trees instead.
-  if [ "$(wc -l <"$work/union" | tr -d ' ')" -le 400 ]; then
-    while IFS= read -r p; do union+=("${p//$'\002'/$'\n'}"); done <"$work/union"
-  fi
-  while read -r sha; do all+=("$sha"); done <"$work/outgoing"
+  mkdir "$work/brought.d" "$work/objects"
+  rc=0
+  perl -e "$pick" "$work/parents" "$work/brought" "$work/brought.d" 2>"$work/pick-report" || rc=$?
+  [ "$rc" -eq 0 ] || die "the files the commits brought could not be listed (perl: exit $rc); refusing to pass"
+  while read -r key value; do
+    case "$key" in read) read=$value ;; out) out=$value ;; end) end=$value ;; esac
+  done <"$work/pick-report"
+  [ "$end" = 1 ] && [ "$read" = "$(tr -c -d '\0' <"$work/brought" | wc -c | tr -d ' ')" ] &&
+    [ "$out" = "$(find "$work/brought.d" -type f -exec cat {} + | tr -c -d '\0' | wc -c | tr -d ' ')" ] ||
+    die "perl did not finish listing the files the commits brought; refusing to pass"
+  [ "$out" -gt 0 ] || return 0
+  brought=$out
+  # The trees are made in a folder of objects of the scan's own, which reads the
+  # repository's: every git from here on sees both.
+  GIT_ALTERNATE_OBJECT_DIRECTORIES="$(git rev-parse --path-format=absolute --git-path objects)${GIT_ALTERNATE_OBJECT_DIRECTORIES:+:$GIT_ALTERNATE_OBJECT_DIRECTORIES}" ||
+    die "cannot find the repository's objects; refusing to pass"
+  export GIT_ALTERNATE_OBJECT_DIRECTORIES
+  export GIT_OBJECT_DIRECTORY="$work/objects"
+  : >"$work/tree-commits"
+  seen=" "
+  while read -r sha; do
+    [ -f "$work/brought.d/$sha" ] || continue
+    rm -f "$work/index"
+    # Settings that would write beside the index, or read the working tree, are off.
+    GIT_INDEX_FILE="$work/index" git -c core.splitIndex=false -c core.untrackedCache=false \
+      -c core.fsmonitor=false -c core.protectNTFS=false -c core.protectHFS=false \
+      update-index -z --index-info <"$work/brought.d/$sha" ||
+      die "the files of $sha could not be put in a tree to search; refusing to pass"
+    tree=$(GIT_INDEX_FILE="$work/index" git -c core.splitIndex=false write-tree) && [ -n "$tree" ] ||
+      die "the files of $sha could not be put in a tree to search; refusing to pass"
+    # Each tree holds files no other holds, so no two are the same.
+    case "$seen" in *" $tree "*) die "two commits gave the same tree to search; refusing to pass" ;; esac
+    seen="$seen$tree "
+    echo "$tree $sha" >>"$work/tree-commits"
+    all+=("$tree")
+  done <"$work/outgoing"
   i=0
   while [ "$i" -lt "${#all[@]}" ]; do
     look_in_commits
     target_revs=("${all[@]:$i:200}")
-    target_items=(${union[@]+"${union[@]}"})
+    target_items=()
     scan_contents
     i=$((i + 200))
   done
 }
 
-trees=0
-# The whole tree of each tip, its paths and its links.
-scan_trees() { # <sha...>
-  local sha meta mode blob revs=() seen=" "
-  for sha in "$@"; do
-    case "$seen" in *" $sha "*) continue ;; esac
-    seen="$seen$sha "
-    revs+=("$sha")
-    trees=$((trees + 1))
-    : >"$text/tree-paths/$sha"
-    git ls-tree -r -z "$sha" >"$work/entries"
-    plain_names "$work/entries"
-    while IFS= read -r -d '' meta; do
-      printf '%s\n' "${meta#*$'\t'}" >>"$text/tree-paths/$sha"
-      read -r mode _ blob <<<"${meta%%$'\t'*}"
-      link "$mode" "$blob" "$text/link-targets/tree-$sha"
-    done <"$work/entries"
-  done
-  look_in_commits
-  target_revs=("${revs[@]}")
-  target_items=()
-  scan_contents
+# commit_of <tree>: the commit whose files a tree that scan_commits made holds.
+commit_of() {
+  awk -v tree="$1" '$1 == tree { print $2; found = 1; exit } END { exit !found }' "$work/tree-commits" ||
+    die "a tree searched is not one the scan made; refusing to pass"
 }
 
 tags=0
@@ -1141,7 +1269,6 @@ case "$mode" in
       git rev-list --reverse --stdin <"$work/revs" >"$work/outgoing" ||
         die "cannot establish the range; refusing to pass"
       scan_commits
-      scan_trees "${tips[@]}"
     fi
     flag "$text/commit-message" "$credit_line" commit "$has_credit"
     flag "$text/commit-message" "$agent_line" commit "$credits_agent"
@@ -1149,7 +1276,7 @@ case "$mode" in
     flag "$text/tag-message" "$credit_line" tag "$has_credit"
     flag "$text/tag-message" "$agent_line" tag "$credits_agent"
     flag "$work/taggers" "$agent" tag "the tagger is an agent or a model"
-    covered="$commits commits, $trees trees, $tags tags"
+    covered="$commits commits, $brought files, $tags tags"
     ;;
 esac
 

@@ -8,7 +8,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -541,6 +541,8 @@ struct Hosted {
     token: Token,
     released: Arc<AtomicBool>,
     gate: Arc<Gate>,
+    /// How many runs of `waits` have begun their action.
+    waits_began: Arc<AtomicUsize>,
 }
 
 impl Hosted {
@@ -553,8 +555,11 @@ impl Hosted {
         let gate = Arc::new(Gate::default());
         let mut registry = Registry::new();
         registry.register(judged()).unwrap();
+        let waits_began = Arc::new(AtomicUsize::new(0));
+        let began = waits_began.clone();
         registry
-            .register(scripted("waits", |context| {
+            .register(scripted("waits", move |context| {
+                began.fetch_add(1, Ordering::SeqCst);
                 context.events().progress("waiting for a stop");
                 wait_for_stop(context)
             }))
@@ -607,6 +612,7 @@ impl Hosted {
             token,
             released,
             gate,
+            waits_began,
         }
     }
 
@@ -775,29 +781,49 @@ fn a_run_started_by_the_host_is_found_by_its_id_after_its_caller_is_gone() {
 
 #[test]
 fn a_run_past_its_stated_time_is_cancelled_with_its_children() {
+    // The case needs the child's action to have begun before the parent's stated time
+    // comes: a call made after it is refused, and one whose signal is set before its
+    // publication is still admitted and ends cancelled without running its action (ADR
+    // 0008, "And refuses new ones"), both as they should be. The test knows the child began before the stated
+    // time only when it saw it begin within the limit, counted from before the start was
+    // asked for. On a machine too busy for that, the case is run again with twice the
+    // limit; it never passes without having been run whole.
+    for limit_ms in [800, 1600, 3200, 6400] {
+        if stated_time_cancels_the_run_with_its_children(Duration::from_millis(limit_ms)) {
+            return;
+        }
+        // Said, so that a machine this slow is seen and not only tolerated.
+        eprintln!(
+            "the child did not begin within {limit_ms} ms of the start; running the case \
+             again with twice the limit"
+        );
+    }
+    panic!("the child never began before the stated time, even at 6.4 seconds");
+}
+
+/// One run of the case with this stated time: false, having asserted nothing of the
+/// cancel, when the child's action was not seen to begin before it.
+fn stated_time_cancels_the_run_with_its_children(limit: Duration) -> bool {
     let mut hosted = Hosted::start("play-stated", |settings| {
-        settings.run_limit = Duration::from_millis(800);
+        settings.run_limit = limit;
     });
+    // Before the start is asked for: the stated time is counted from a moment after this.
     let started = Instant::now();
     let run = hosted.run("nest");
-    // The child is called before the stated time comes: its run is in the store.
-    let limit = Instant::now() + Duration::from_secs(20);
-    let root = hosted.root();
-    while whizbang_core::store::Reader::open(&root, Arc::new(RealFs))
-        .and_then(|reader| reader.snapshot())
-        .map_or(0, |generation| generation.runs().len())
-        < 2
-    {
-        assert!(Instant::now() < limit, "the child was never called");
+    let give_up = Instant::now() + Duration::from_secs(20);
+    while hosted.waits_began.load(Ordering::SeqCst) == 0 {
+        assert!(Instant::now() < give_up, "the child was never called");
+        if started.elapsed() >= limit {
+            return false;
+        }
         std::thread::sleep(Duration::from_millis(5));
     }
-    assert!(
-        started.elapsed() < Duration::from_millis(800),
-        "the child came after the stated time, on a machine too busy for this case"
-    );
+    if started.elapsed() >= limit {
+        return false;
+    }
     let ended = hosted.until_state(&run, "ended");
     assert_eq!(ended["outcome"], "cancelled", "{ended}");
-    assert!(started.elapsed() >= Duration::from_millis(780));
+    assert!(started.elapsed() >= limit.saturating_sub(Duration::from_millis(20)));
     hosted.host.as_ref().unwrap().stopper().quit();
     assert_eq!(hosted.wait().left, 0);
     // The child it called was cancelled with it.
@@ -807,6 +833,7 @@ fn a_run_past_its_stated_time_is_cancelled_with_its_children() {
     let runs: Vec<&str> = runs.iter().map(String::as_str).collect();
     let outcomes = hosted.outcomes_after_reopening(&runs);
     assert_eq!(outcomes, [Outcome::Cancelled, Outcome::Cancelled]);
+    true
 }
 
 #[test]

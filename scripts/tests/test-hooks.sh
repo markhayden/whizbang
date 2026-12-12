@@ -412,7 +412,7 @@ for way in environment options; do
   expect_fail "a push around the folder ($way), with a key" "$with_key:config.txt:1" around "$way" push origin around-key
   [ -z "$(on_remote around-key)" ] || fail "a push around the folder ($way): the key did not reach the remote"
   grep -q -F -e "$key" "$tmp/out" && fail "a push around the folder ($way): the key is not printed"
-  expect_fail "a push around the folder ($way), with a listed word" "clean-room scan: 2 matching lines" around "$way" push origin around-word
+  expect_fail "a push around the folder ($way), with a listed word" "clean-room scan: 1 matching lines" around "$way" push origin around-word
   [ -z "$(on_remote around-word)" ] || fail "a push around the folder ($way): the word did not reach the remote"
   expect_fail "a push around the folder ($way), of a branch named with a listed word" "ref names 1" \
     around "$way" push origin zorblaxquint-branch

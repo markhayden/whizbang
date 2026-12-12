@@ -322,6 +322,19 @@ impl Engined {
         self.ran.lock().unwrap().get(action).copied().unwrap_or(0)
     }
 
+    /// Polls until `count` runs of `action` have begun, 20 seconds at most. A run says it
+    /// is running from its admission, before its action begins: a test that counts the
+    /// runs an action began waits for them here, not for the state.
+    pub fn until_ran(&self, action: &str, count: usize) {
+        for _ in 0..4000 {
+            if self.ran(action) >= count {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("{count} runs of {action} never began");
+    }
+
     /// A request's bytes with the Host, the token, and JSON when a body is given.
     pub fn bytes(&self, method: &str, path: &str, body: Option<&Json>) -> Vec<u8> {
         let host = self.host_header();

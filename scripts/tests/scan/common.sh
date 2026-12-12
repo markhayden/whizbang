@@ -31,6 +31,10 @@ git init -q -b main "$repo"
 cd "$repo"
 git config user.name "A Tester"
 git config user.email "tester@example.com"
+# No packing in the background: a part that makes hundreds of commits set off git's own
+# collection, which then raced the next commit ("unable to read tree").
+git config gc.auto 0
+git config maintenance.auto false
 mkdir -p scripts/hooks
 cp "$scan" scripts/scan.sh
 cp "$root/scripts/hooks/pre-push" "$root/scripts/hooks/commit-msg" scripts/hooks/

@@ -1085,6 +1085,9 @@ fn a_repeat_while_its_run_is_being_started_follows_it_and_is_never_told_it_was_g
     let run = first.run();
     assert_eq!(second.run(), run);
     engined.until_state(&run, "running");
+    // Running is said from the admission, before the action begins: the count is read
+    // once the action has begun.
+    engined.until_ran("waits", 1);
     assert_eq!(engined.ran("waits"), 1);
     let cancel = engined.api("POST", &format!("/v1/runs/{run}/cancel"), None);
     assert_eq!(cancel.status, 202);

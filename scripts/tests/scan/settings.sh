@@ -51,7 +51,7 @@ fresh by-another-name
 commit_file "docs: plain" plain.txt "nothing to see"
 by_name() { env GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$tmp/.insteadOf" GIT_CONFIG_VALUE_0=elsewhere: "$@"; }
 expect_pass "a clean push to a remote named through the environment" by_name git push elsewhere:remote.git by-another-name
-says "secrets scan: clean (1 commits, 1 trees, 0 tags)"
+says "secrets scan: clean (1 commits, 1 files, 0 tags)"
 [ "$(git ls-remote "$remote" refs/heads/by-another-name | cut -f1)" = "$(git rev-parse HEAD)" ] || fail "the clean push did not arrive"
 commit_file "feat: a key" config.txt "token = $key"
 expect_fail "a push with a key to a remote named through the environment" "config.txt:1" \
@@ -85,7 +85,7 @@ commit_file "docs: plain" plain.txt "nothing to see"
 expect_pass "a clean scan with careless settings" careless "$scan"
 says "secrets scan: clean (2 files)"
 expect_pass "a clean range with careless settings" careless "$scan" --range "$first" HEAD
-says "secrets scan: clean (1 commits, 1 trees, 0 tags)"
+says "secrets scan: clean (1 commits, 1 files, 0 tags)"
 # A commit that adds a submodule: what the submodule holds is another repository's to
 # scan, with the setting as without it.
 git init -q -b main "$tmp/inner"
