@@ -12,21 +12,22 @@ case "${WHIZBANG_BASELINES_MODE:-}" in
   all | changed | none) ;;
   *) echo "ui baselines: WHIZBANG_BASELINES_MODE must be all, changed or none" >&2; exit 2 ;;
 esac
-export CARGO_HOME=/cache/cargo CARGO_TARGET_DIR=/cache/target npm_config_cache=/cache/npm
+# The build of the fixture host has a target folder of its own, apart from /cache/target,
+# which the script before scripts/ui-baselines/mtimes.sh built into and which a worktree
+# made before it may still build into, keeping no record of what it built.
+export CARGO_HOME=/cache/cargo CARGO_TARGET_DIR=/cache/target-hashed npm_config_cache=/cache/npm
 echo "ui baselines: $(google-chrome --version), Node $(node --version), $(uname -m)"
 
-# The copied files' times are set by their hashes against the tree the cache last built, so
-# a changed source is always rebuilt and an unchanged one never is (scripts/ui-baselines/mtimes.sh).
+# The fixture host, built with the copied files dated by their hashes against the tree the
+# cache last built, under the cache's lock, and copied out of the cache before the lock is
+# let go, so another run's build cannot change it under this one (scripts/ui-baselines/mtimes.sh).
 mkdir -p "$CARGO_TARGET_DIR"
-record=$CARGO_TARGET_DIR/whizbang-sources.sha256
-started=$(date +%s)
-scripts/ui-baselines/mtimes.sh /work "$record"
-echo "ui baselines: the times set in $(($(date +%s) - started)) s"
-scripts/ui.sh build --gallery
-cargo build --quiet -p whizbang --example play_fixture --features page-dir
-mv "$record.next" "$record"
-fixture=$CARGO_TARGET_DIR/debug/examples/play_fixture
+fixture=/work/target/ui-baselines/play_fixture
+scripts/ui-baselines/mtimes.sh /work "$CARGO_TARGET_DIR/whizbang-sources.sha256" bash -c \
+  'cargo build --quiet -p whizbang --example play_fixture --features page-dir &&
+   mkdir -p "$(dirname "$1")" && cp "$CARGO_TARGET_DIR/debug/examples/play_fixture" "$1"' _ "$fixture"
 [ -x "$fixture" ] || { echo "ui baselines: no fixture host at $fixture" >&2; exit 1; }
+scripts/ui.sh build --gallery
 status=0
 (cd ui && WHIZBANG_PLAY_FIXTURE="$fixture" ../scripts/thread-guard.sh node_modules/.bin/playwright test \
   --project gallery --update-snapshots="$WHIZBANG_BASELINES_MODE" e2e/gallery) || status=$?

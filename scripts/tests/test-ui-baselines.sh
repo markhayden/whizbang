@@ -37,42 +37,77 @@ changed '/sha256sum -c -; \\$/{/chrome/d;}' "checked against its hash"
 
 expect_fail "an argument it does not know" "usage:" scripts/ui-baselines.sh --all
 
-# --- The cache in the Docker volume never keeps a stale binary (scripts/ui-baselines/mtimes.sh).
-# A crate of one file stands in for the fixture host, built as the container builds it: from
-# a copy whose times are the copied files' own, into a target folder that outlives the copy.
+# --- Cargo's cache in the Docker volume rebuilds what changed (scripts/ui-baselines/mtimes.sh).
+# Two crates stand in for the workspace: a library whose word the binary prints. They are
+# built as the container builds them: from a copy whose times are the copied files' own,
+# into a target folder that outlives the copy.
 rust=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
-mkdir -p "$tmp/tree/src" "$tmp/cache"
-printf '[package]\nname = "fixture"\nversion = "0.1.0"\nedition = "2021"\n' >"$tmp/tree/Cargo.toml"
-says() { printf 'fn main() { println!("%s"); }\n' "$1" >"$tmp/tree/src/main.rs"; }
-build() { (cd "$tmp/tree" && RUSTUP_TOOLCHAIN=$rust CARGO_TARGET_DIR="$tmp/cache/target" cargo build --offline 2>&1); }
-draws() { # <word>: what the built binary prints
+mkdir -p "$tmp/tree/word/src" "$tmp/tree/fixture/src" "$tmp/cache"
+printf '[workspace]\nmembers = ["word", "fixture"]\nresolver = "2"\n' >"$tmp/tree/Cargo.toml"
+printf '[package]\nname = "word"\nversion = "0.1.0"\nedition = "2021"\n' >"$tmp/tree/word/Cargo.toml"
+printf '[package]\nname = "fixture"\nversion = "0.1.0"\nedition = "2021"\n[dependencies]\nword = { path = "../word" }\n' >"$tmp/tree/fixture/Cargo.toml"
+says() { printf 'pub fn word() -> &'"'"'static str { "%s" }\n' "$1" >"$tmp/tree/word/src/lib.rs"; }
+main_rs() { printf '%s\n' "$1" >"$tmp/tree/fixture/src/main.rs"; }
+good_main='fn main() { println!("{}", word::word()); }'
+record=$tmp/cache/sources.sha256
+printf '#!/usr/bin/env bash\nRUSTUP_TOOLCHAIN=%q CARGO_TARGET_DIR=%q exec cargo build --offline -p fixture 2>&1\n' "$rust" "$tmp/cache/target" >"$tmp/cargo-build"
+chmod +x "$tmp/cargo-build"
+build() { scripts/ui-baselines/mtimes.sh "$tmp/tree" "$record" "$tmp/cargo-build"; }
+draws() { # <word> <what>: what the built binary prints
   [ "$("$tmp/cache/target/debug/fixture")" = "$1" ] || fail "$2: the binary prints $("$tmp/cache/target/debug/fixture"), not $1"
 }
-normalise() { scripts/ui-baselines/mtimes.sh "$tmp/tree" "$tmp/cache/sources.sha256"; }
 says one
-# Its lock, as the workspace has its own, so the copy holds three files from the start.
+main_rs "$good_main"
+# The lock, as the workspace has its own, so the copy holds six files from the start.
 (cd "$tmp/tree" && RUSTUP_TOOLCHAIN=$rust cargo generate-lockfile --offline >/dev/null 2>&1) || fail "the stand-in's lock"
-normalise | grep -F "3 of 3 files differ" >/dev/null || fail "a first run counts every file as changed"
-build >/dev/null || fail "the stand-in does not build"
-mv "$tmp/cache/sources.sha256.next" "$tmp/cache/sources.sha256"
+build >"$tmp/build.out" || { cat "$tmp/build.out" >&2; fail "the stand-in does not build"; }
+grep -F "6 of 6 files differ" "$tmp/build.out" >/dev/null || { cat "$tmp/build.out" >&2; fail "a first run counts every file as changed"; }
+[ -s "$record" ] && [ ! -e "$record.next" ] || fail "a build that succeeded writes its record"
 draws one "the first build"
 # The cause: a source changed in another worktree before this cache's last build keeps that
-# older time in the copy, and cargo keeps the old binary.
+# older time in the copy, and cargo alone keeps the old binary.
 says two
-touch -t 200501010000 "$tmp/tree/src/main.rs"
-build >/dev/null
+touch -t 200501010000 "$tmp/tree/word/src/lib.rs"
+(cd "$tmp/tree" && "$tmp/cargo-build" >/dev/null) || fail "cargo alone"
 draws one "a changed source with an older time is not rebuilt by cargo alone (the cause)"
 # The fix: the changed file is dated now, and the binary is rebuilt.
-normalise | grep -F "1 of 3 files differ" >/dev/null || fail "the changed source is found by its hash"
-build | grep "Compiling fixture" >/dev/null || fail "the changed source is rebuilt"
-mv "$tmp/cache/sources.sha256.next" "$tmp/cache/sources.sha256"
+build >"$tmp/build.out" || fail "the second build"
+grep -F "1 of 6 files differ" "$tmp/build.out" >/dev/null || { cat "$tmp/build.out" >&2; fail "the changed source is found by its hash"; }
+grep "Compiling word" "$tmp/build.out" >/dev/null || fail "the changed source is rebuilt"
 draws two "after the times are set by hash"
 # Nothing changed: nothing is rebuilt, whatever the copied times.
-touch "$tmp/tree/src/main.rs"
-normalise | grep -F "0 of 3 files differ" >/dev/null || fail "an unchanged tree has no changed file"
-build | grep "Compiling" >/dev/null && fail "an unchanged tree is built again"
+touch "$tmp/tree/word/src/lib.rs"
+build >"$tmp/build.out" || fail "the third build"
+grep -F "0 of 6 files differ" "$tmp/build.out" >/dev/null || fail "an unchanged tree has no changed file"
+grep "Compiling" "$tmp/build.out" >/dev/null && fail "an unchanged tree is built again"
 draws two "an unchanged tree"
-expect_fail "mtimes.sh with no tree" "usage:" scripts/ui-baselines/mtimes.sh "$tmp/none" "$tmp/cache/x"
+# A build that fails part way: another worktree's tree, whose library builds and whose
+# binary does not. Its library is in the cache now; the record of tree "two" must not
+# survive, or the next run of tree "two" would find every hash the same and keep it.
+says three
+main_rs 'fn main() { this does not build }'
+build >"$tmp/build.out" && fail "a binary that does not build"
+grep "Compiling word" "$tmp/build.out" >/dev/null || { cat "$tmp/build.out" >&2; fail "the failed build compiled the library first"; }
+[ ! -e "$record" ] || fail "a build that failed leaves no record"
+says two
+main_rs "$good_main"
+touch -t 200501010000 "$tmp/tree/word/src/lib.rs" "$tmp/tree/fixture/src/main.rs"
+build >"$tmp/build.out" || { cat "$tmp/build.out" >&2; fail "the old tree again"; }
+grep -F "6 of 6 files differ" "$tmp/build.out" >/dev/null || { cat "$tmp/build.out" >&2; fail "after a failed build every file counts as changed"; }
+draws two "the old tree, after another tree's build failed part way"
+# Two runs sharing the cache take turns: one waits while another holds the lock. Linux's
+# flock alone, which the container has.
+if command -v flock >/dev/null; then
+  flock "$record.lock" sleep 3 &
+  holder=$!
+  until [ -e "$record.lock" ] && ! flock -n "$record.lock" true; do sleep 0.1; done
+  started=$(date +%s)
+  build >/dev/null || fail "a build after waiting for the lock"
+  [ $(($(date +%s) - started)) -ge 1 ] || fail "a build waits while another run holds the cache's lock"
+  wait "$holder"
+fi
+expect_fail "mtimes.sh with no tree" "usage:" scripts/ui-baselines/mtimes.sh "$tmp/none" "$tmp/cache/x" true
+expect_fail "mtimes.sh with no build" "usage:" scripts/ui-baselines/mtimes.sh "$tmp/tree" "$tmp/cache/x"
 
 # --- The pictures CI draws (scripts/ui-baselines/ci.sh): collected from a failed run's
 # report under their baselines' paths, then fetched into a checkout with gh, which is faked.
