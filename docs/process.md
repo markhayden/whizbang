@@ -146,7 +146,8 @@ do. Every change to these files is read in full by the reviewer and by the orche
 
 ## Plans, the spec and decisions
 
-Read this when you write or review a plan or a change to `SPEC.md`.
+Read this when you write or review a plan, a brief, an ADR, a change to `SPEC.md`, a task
+that deletes old code, or a new gate.
 
 **Reviewing plans and the spec.**
 
@@ -166,6 +167,35 @@ Read this when you write or review a plan or a change to `SPEC.md`.
   a matter of wording or accuracy that brings the spec in line with what a reviewed pull
   request did, is reviewed with that pull request. Any other change to the spec gets the
   two rounds first.
+
+**ADRs.** An ADR (`docs/adr/`) is written only for a decision that is expensive to reverse:
+a stored format, the public API, egress or the network, cost and money, security. UI
+layout, wording and test mechanics are recorded in the pull request's description, not in
+an ADR.
+
+**Plans.** A plan for work that touches only the interface is a task list of at most about
+3,000 words. A plan for work that touches egress, cost or a stored format keeps whatever
+detail it needs.
+
+**Briefs.** The orchestrator gives each task a brief of one page. The brief links the
+owner's decisions that apply to the task (the plan's section, the ADR, the carry-over row,
+by path and heading) rather than paraphrasing them, and names any section of this file or
+any archived plan the task needs.
+
+**Tasks side by side.** Two tasks run at the same time only when they touch different
+files. Tasks that share a component run one after the other. `gh pr diff <n> --name-only`
+lists the files an open pull request changes.
+
+**Deleting old code.** A task that deletes old code first lists every feature the old code
+had and where each one lives in the new code, or that it was dropped and by whose
+decision. That inventory goes in the pull request.
+
+**New gates.** A new gate (a limit, a check, a ledger, a scan) lands with a note, in the
+pull request and beside the gate in the code or the script, saying what failure it catches.
+A gate of speed or process that has caught nothing real after one milestone is removed or
+made a warning. Safety gates are exempt and are never quarantined: secrets, the clean-room
+scan, egress, cost, cancellation and attribution. A flaky test that guards one of those is
+fixed, not quarantined.
 
 ## Working with the owner
 
