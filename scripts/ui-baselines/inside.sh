@@ -15,8 +15,16 @@ esac
 export CARGO_HOME=/cache/cargo CARGO_TARGET_DIR=/cache/target npm_config_cache=/cache/npm
 echo "ui baselines: $(google-chrome --version), Node $(node --version), $(uname -m)"
 
+# The copied files' times are set by their hashes against the tree the cache last built, so
+# a changed source is always rebuilt and an unchanged one never is (scripts/ui-baselines/mtimes.sh).
+mkdir -p "$CARGO_TARGET_DIR"
+record=$CARGO_TARGET_DIR/whizbang-sources.sha256
+started=$(date +%s)
+scripts/ui-baselines/mtimes.sh /work "$record"
+echo "ui baselines: the times set in $(($(date +%s) - started)) s"
 scripts/ui.sh build --gallery
 cargo build --quiet -p whizbang --example play_fixture --features page-dir
+mv "$record.next" "$record"
 fixture=$CARGO_TARGET_DIR/debug/examples/play_fixture
 [ -x "$fixture" ] || { echo "ui baselines: no fixture host at $fixture" >&2; exit 1; }
 status=0

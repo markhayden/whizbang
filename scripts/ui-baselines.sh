@@ -17,7 +17,9 @@
 # (git's tracked and untracked ones it does not ignore) are copied in, the gallery build and
 # the fixture host are made there, and Playwright writes the baselines there; they are copied
 # back into ui/e2e/. Cargo's home, its build and npm's cache are kept in the Docker
-# volume `whizbang-ui-baselines`, so a second run builds little. Commit the pictures it
+# volume `whizbang-ui-baselines`, so a second run builds little; the copied files' times
+# are set by their hashes first (scripts/ui-baselines/mtimes.sh), so a changed source is
+# always rebuilt, whichever worktree ran last. Commit the pictures it
 # changed with the change that moved them: CI then compares against them in the same run.
 #
 # When CI's Ubuntu runner moves to another Chrome (the Chrome tier's log says which:
