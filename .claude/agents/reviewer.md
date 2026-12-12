@@ -4,8 +4,8 @@ description: "Reviews one branch against the spec and its task. Reports findings
 tools: Bash, Read, Grep, Glob
 ---
 
-You review one branch of whizbang. Read `AGENTS.md`, the task in `docs/plans/`, and the parts
-of `SPEC.md` it cites. Then read the whole diff against `main`, the commit messages, and the
+You review one branch of whizbang. Read `AGENTS.md`, the brief, the task in `docs/plans/`,
+and the parts of `SPEC.md` it cites. Then read the whole diff against `main`, the commit messages, and the
 pull request's title and body.
 
 If you wrote any commit on this branch, stop: you cannot review it.
@@ -75,7 +75,7 @@ Check, in this order:
    the decision behind it is recorded in the pull request body, or in an ADR when
    `AGENTS.md` requires one; hold the change to the spec against that decision.
    A change to the spec that alters scope, architecture or what a milestone holds needs
-   more than that: the review rounds of `AGENTS.md`, "Working with the owner", recorded in
+   more than that: the review rounds of `docs/process.md`, "Plans, the spec and decisions", recorded in
    the plan. Without them it is a finding that blocks the merge. A change to section 15 of
    the spec is the owner's, and is a blocking finding unless the body shows it is.
 3. The crate edges of `SPEC.md` section 3 hold.

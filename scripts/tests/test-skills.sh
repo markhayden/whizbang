@@ -605,7 +605,7 @@ changed check_review_merge "$f" 's/^- Read: /- /' "must say: Read:"
 # that uses one of them needs a change here, made on purpose. What this cannot see: a
 # sentence on these subjects that uses none of the words, and every other subject. That
 # is why the reviewer and the orchestrator read every change to these files in full.
-governed="AGENTS.md .claude/agents/builder.md .claude/agents/reviewer.md .claude/skills/kickoff/SKILL.md .claude/skills/port-module/SKILL.md .claude/skills/release/SKILL.md .claude/skills/review-merge/SKILL.md"
+governed="AGENTS.md docs/process.md .claude/agents/builder.md .claude/agents/reviewer.md .claude/skills/kickoff/SKILL.md .claude/skills/port-module/SKILL.md .claude/skills/release/SKILL.md .claude/skills/review-merge/SKILL.md"
 # The words and command forms, in any letter case.
 #   a forced push: force, forced, forces and forcing as words of their own (so --force
 #     too, and not "enforce"), a push with f in a bundle of short flags, a push of a +
@@ -624,7 +624,7 @@ the_list='the[[:space:]]+list'
 # and, as a line that no list can hold, any two-word form split over a line break.
 risky_lines() {
   local pattern=$risky
-  case "$2" in AGENTS.md | .claude/agents/*) pattern="$risky|$the_list" ;; esac
+  case "$2" in AGENTS.md | docs/process.md | .claude/agents/*) pattern="$risky|$the_list" ;; esac
   { grep -i -E -e "$pattern" "$1" || true; } | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
   awk -v files="$2" '
     { line = tolower($0); sub(/[[:space:]]+$/, "", line); sub(/^[[:space:]]+/, "", line) }
@@ -638,7 +638,7 @@ risky_lines() {
         start = offset + RSTART; end = start + RLENGTH - 1
         if (start <= split_at && end > split_at) {
           found = substr(rest, RSTART, RLENGTH)
-          if (found != "the list" || files == "AGENTS.md" || files ~ /^\.claude\/agents\//)
+          if (found != "the list" || files == "AGENTS.md" || files == "docs/process.md" || files ~ /^\.claude\/agents\//)
             print "split over a line break: " found
         }
         offset += RSTART + RLENGTH - 1
@@ -654,23 +654,23 @@ AGENTS.md: The path is never written into a hand-back, a pull request, a commit 
 AGENTS.md: The list itself is never committed, opened, quoted, printed or copied,
 AGENTS.md: | Push | The tests of what changed, passed on exactly the tree being pushed (`git status --short` prints nothing after the commit); no full `just check` or `just e2e`, which CI runs on the pushed head, and CI is the gate (the owner's decision of 2026-12-10). Then `just scan`: the secrets scan and the clean-room scan. The pre-push hook runs both scans again over every commit the push would publish. After a CI failure: fix it, run the test that failed, and push again. Never push with `--no-verify` | Whoever pushes |
 AGENTS.md: `main` is never rewritten or force-pushed. A pushed tag is never moved: a correction is a new
-AGENTS.md: `main`, the pre-push hook and CI. Anyone who can edit the justfile or a script changes what
-AGENTS.md: flag in a bundle of short flags, such as `-cR`, is not caught. The list is repeated in
-AGENTS.md: commands, no hooks, no settings further down. `scripts/worktree.sh` is not on the list, so it
-AGENTS.md: `WHIZBANG_WORDLIST` is set where it lasts ("On a fresh clone"), not at the front of each
-AGENTS.md: and command forms appears: those for a forced push, for the git hooks and ways past them,
-AGENTS.md: for the owner's private list and its variable, and for merging through the API. The set
-AGENTS.md: unseen. Lines that say who merges are held the same way.
+docs/process.md: `main`, the pre-push hook and CI. Anyone who can edit the justfile or a script changes what
+docs/process.md: flag in a bundle of short flags, such as `-cR`, is not caught. The list is repeated in
+docs/process.md: commands, no hooks, no settings further down. `scripts/worktree.sh` is not on the list, so it
+docs/process.md: `WHIZBANG_WORDLIST` is set where it lasts (`AGENTS.md`, "On a fresh clone"), not at the front of each
+docs/process.md: and command forms appears: those for a forced push, for the git hooks and ways past them,
+docs/process.md: for the owner's private list and its variable, and for merging through the API. The set
+docs/process.md: unseen. Lines that say who merges are held the same way.
 AGENTS.md: - Commit secrets, the word list, or owner-only material such as answers to unreleased
 AGENTS.md: - Push with `--no-verify`, or bypass a hook any other way. (added)
 AGENTS.md: reading your own change, not by opening the list.
-AGENTS.md: - **The pre-push hook fails closed.** Without `WHIZBANG_WORDLIST` set in the shell you push
-AGENTS.md: from, the push is refused. That is intended; set the variable, do not bypass the hook.
-AGENTS.md: - **CI cannot run the clean-room scan,** because the word list never leaves the owner's
-AGENTS.md: - **A worktree on a branch cut before a change to the hooks** runs that branch's older hook.
-AGENTS.md: - **`just setup` is run only from a working tree that has `scripts/hook-dispatch.sh`,** and
-AGENTS.md: back for every worktree of the clone, and a push from another folder then runs no hook.
-AGENTS.md: repository's hooks folder, a hook of your own included, and says so.
+docs/process.md: - **The pre-push hook fails closed.** Without `WHIZBANG_WORDLIST` set in the shell you push
+docs/process.md: from, the push is refused. That is intended; set the variable, do not bypass the hook.
+docs/process.md: - **CI cannot run the clean-room scan,** because the word list never leaves the owner's
+docs/process.md: - **A worktree on a branch cut before a change to the hooks** runs that branch's older hook.
+docs/process.md: - **`just setup` is run only from a working tree that has `scripts/hook-dispatch.sh`,** and
+docs/process.md: back for every worktree of the clone, and a push from another folder then runs no hook.
+docs/process.md: repository's hooks folder, a hook of your own included, and says so.
 .claude/agents/builder.md: The same checklist covers what comes after: a push the hook refuses (its step 9), a change
 .claude/agents/builder.md: need `WHIZBANG_WORDLIST` in your environment to scan and to push: it is set where it lasts
 .claude/agents/builder.md: The path is never written into a hand-back, a pull request, a commit or a tracked file.
@@ -688,7 +688,6 @@ AGENTS.md: repository's hooks folder, a hook of your own included, and says so.
 .claude/skills/review-merge/SKILL.md: - [ ] 6. With `WHIZBANG_WORDLIST` set, `just scan-range <base> <head>` passes: secrets,
 AGENTS.md: - **Orchestrator:** the session the owner is talking to. Only the orchestrator merges. It
 AGENTS.md: - Each acts in its role above: only the orchestrator merges, tags, releases and
-AGENTS.md: | `review-merge` | Orchestrator | After the reviewer's verdict: check that it allows the merge and that the head has not moved, test the merged result, run both scans over `base..head`, merge with a merge commit, confirm it, clean up |
 AGENTS.md: Changes nothing. Never merges.
 AGENTS.md: merges with a merge commit, never a squash and never a rebase merge, at the exact head
 AGENTS.md: request or into `main`, never pushes to `main`, never tags. It merges `origin/main` into
@@ -712,7 +711,7 @@ LIST
 # makes it a line on one of the subjects, and what to do about it.
 exact_lines() {
   local pattern=$risky line
-  case "$2" in AGENTS.md | .claude/agents/*) pattern="$risky|$the_list" ;; esac
+  case "$2" in AGENTS.md | docs/process.md | .claude/agents/*) pattern="$risky|$the_list" ;; esac
   risky_lines "$1" "$2" | sort >"$tmp/exact.found"
   awk -v name="$2: " 'index($0, name) == 1 { print substr($0, length(name) + 1) }' "$tmp/exact" | sort >"$tmp/exact.want"
   if ! diff "$tmp/exact.want" "$tmp/exact.found" >"$tmp/exact.diff"; then
@@ -869,14 +868,14 @@ expect_fail "kickoff: a sentence added after it" "must say, as one run of words"
 # --- The review rule for plans --------------------------------------------------------------
 
 # The owner's rule: two rounds, every blocker and major finding, and nothing of section 15
-# replaced. Held as running words in the rules and in the spec.
+# replaced. Held as running words in docs/process.md and in the spec.
 for text in 'at least two rounds by the independent reviewing model, with every blocker and major finding fixed and the outcome of each round recorded in the plan' \
   'That rule replaces nothing in `SPEC.md` section 15.' \
   'A change to section 15 itself is the owner'"'"'s.' \
   'a model from a different provider than the one that wrote the text, chosen by the owner, and run through its command-line tool in a read-only mode' \
   'An edit to the spec that changes no scope, architecture, boundary or milestone content,' \
   'Any other change to the spec gets the two rounds first.'; do
-  expect_pass "the rules: $text" sentence AGENTS.md "$text"
+  expect_pass "the process: $text" sentence docs/process.md "$text"
 done
 for text in 'gets at least two review rounds by the independent reviewing model' \
   'Every blocker and major finding is fixed, and the outcome of each round is recorded in the plan.' \
@@ -890,9 +889,9 @@ rule_edit() {
   cmp -s "$1" "$tmp/rule.md" && fail "the edit changed nothing: $2"
   expect_fail "$1 after: $2" "must say, as one run of words" sentence "$tmp/rule.md" "$3"
 }
-rule_edit AGENTS.md 's/architecture, what a milestone holds), is reviewed before building starts: at least two$/architecture, what a milestone holds), is reviewed before building starts: at least one/' 'at least two rounds by the independent reviewing model'
-rule_edit AGENTS.md 's/with every blocker and major finding fixed$/with every blocker fixed/' 'with every blocker and major finding fixed'
-rule_edit AGENTS.md 's/^- That rule replaces nothing in `SPEC.md` section 15\./- That rule replaces section 15 where the reviews agree./' 'That rule replaces nothing in `SPEC.md` section 15.'
+rule_edit docs/process.md 's/architecture, what a milestone holds), is reviewed before building starts: at least two$/architecture, what a milestone holds), is reviewed before building starts: at least one/' 'at least two rounds by the independent reviewing model'
+rule_edit docs/process.md 's/with every blocker and major finding fixed$/with every blocker fixed/' 'with every blocker and major finding fixed'
+rule_edit docs/process.md 's/^- That rule replaces nothing in `SPEC.md` section 15\./- That rule replaces section 15 where the reviews agree./' 'That rule replaces nothing in `SPEC.md` section 15.'
 rule_edit SPEC.md 's/gets at least two review rounds by$/gets one review round by/' 'gets at least two review rounds by the independent reviewing model'
 # no_waiver <file>: nothing says a change needs no review.
 no_waiver() {
