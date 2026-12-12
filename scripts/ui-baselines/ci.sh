@@ -72,7 +72,7 @@ collect() {
 fetch() {
   [ $# -le 1 ] || usage
   command -v gh >/dev/null || die "gh is not installed; it downloads CI's pictures"
-  local which=${1:-} run sha branch json status conclusion url head names name dir file rel listed=0
+  local which=${1:-} run sha branch json status url head names name dir file rel listed=0
   if [ -z "$which" ]; then
     branch=$(git branch --show-current)
     [ -n "$branch" ] || die "not on a branch; name a pull request or a run id"
@@ -89,13 +89,16 @@ fetch() {
   else
     usage
   fi
-  json=$(gh run view "$run" --json status,conclusion,headSha,url) || die "no run $run"
+  json=$(gh run view "$run" --json status,conclusion,headSha,url,jobs) || die "no run $run"
   status=$(echo "$json" | jq -r .status)
-  conclusion=$(echo "$json" | jq -r .conclusion)
   sha=$(echo "$json" | jq -r .headSha)
   url=$(echo "$json" | jq -r .url)
-  [ "$status" = completed ] || die "run $run is $status; wait for it (gh run watch $run) and run this again"
-  echo "ui baselines: run $run ($conclusion), drawn from $sha: $url"
+  # The pictures are there once the Linux e2e jobs are done, whatever the rest of the run.
+  if [ "$status" != completed ]; then
+    [ "$(echo "$json" | jq '[.jobs[] | select(.name | startswith("e2e (ubuntu")) | select(.status != "completed")] | length')" = 0 ] ||
+      die "run $run's Linux e2e jobs are not done; wait for them (gh run watch $run) and run this again"
+  fi
+  echo "ui baselines: run $run ($status $(echo "$json" | jq -r '.conclusion // ""')), drawn from $sha: $url"
   head=$(git rev-parse HEAD)
   [ "$sha" = "$head" ] || echo "ui baselines: warning: this checkout is at $head, not $sha; the pictures are of $sha" >&2
   names=$(gh api "repos/{owner}/{repo}/actions/runs/$run/artifacts?per_page=100" \

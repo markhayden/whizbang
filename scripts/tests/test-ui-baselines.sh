@@ -129,7 +129,8 @@ echo "\$*" >>"$tmp/gh.log"
 case "\$1 \$2" in
   "run list") echo '[{"databaseId": 99887766554}]' ;;
   "pr view") echo "$head" ;;
-  "run view") echo '{"status": "'"\${FAKE_STATUS:-completed}"'", "conclusion": "failure", "headSha": "$head", "url": "https://example.invalid/run"}' ;;
+  "run view") echo '{"status": "'"\${FAKE_STATUS:-completed}"'", "conclusion": "", "headSha": "$head", "url": "https://example.invalid/run",
+    "jobs": [{"name": "e2e (ubuntu-22.04, shard 1)", "status": "completed"}, {"name": "e2e (ubuntu-22.04, shard 2)", "status": "'"\${FAKE_E2E:-completed}"'"}, {"name": "e2e (macos-15, shard 1)", "status": "queued"}]}' ;;
   "api "*) ls "\${FAKE_ARTIFACTS:-$artifacts}" ;;
   "run download") mkdir -p "\$7" && cp -R "\${FAKE_ARTIFACTS:-$artifacts}/\$5/." "\$7/" ;;
   *) echo "fake gh: \$*" >&2; exit 1 ;;
@@ -154,7 +155,11 @@ grep -q -F "pr view 12" "$tmp/gh.log" && grep -q -F "run list --workflow ci.yml 
 : >"$tmp/gh.log"
 expect_pass "fetch a run by its id" fetch 99887766554
 grep -q -F "run view 99887766554" "$tmp/gh.log" && ! grep -q -F "run list" "$tmp/gh.log" || fail "fetch: a run by its id"
-FAKE_STATUS=in_progress expect_fail "fetch a run still going" "wait for it" fetch
+FAKE_STATUS=in_progress FAKE_E2E=in_progress expect_fail "fetch a run whose Linux e2e is still going" "wait for them" fetch
+git -C "$repo" checkout -q -- .
+git -C "$repo" clean -q -f -d
+FAKE_STATUS=in_progress expect_pass "fetch a run going on once its Linux e2e is done" fetch
+grep -q -F "2 pictures to look at" "$tmp/out" || { cat "$tmp/out" >&2; fail "fetch: a run going on, its Linux e2e done"; }
 mkdir -p "$tmp/artifacts/none"
 FAKE_ARTIFACTS=$tmp/artifacts/none expect_fail "fetch a run that drew nothing" "drew no picture" fetch
 # An artifact holding anything but baselines writes nothing.
