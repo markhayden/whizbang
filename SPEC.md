@@ -800,10 +800,12 @@ committed, quoted or passed to another agent; the scan reports counts only, and 
 the list is not there.
 
 - **What is scanned.** By hand, the working tree. On a push (the pre-push hook) and before a
-  merge, everything that would be published: the files each outgoing commit changed, as they
-  were in that commit; each commit's paths and message; the tree of each tip; the names of
-  the pushed branches and tags; the message of an annotated tag. A secret added in one
-  commit and deleted in the next is found.
+  merge, everything that would be published: the files each outgoing commit added or
+  changed, as they were in that commit; each commit's paths and message; the names of the
+  pushed branches and tags; the message of an annotated tag. A secret added in one commit
+  and deleted in the next is found. The rest of a tip's tree came from commits that are
+  searched, or is on the destination already, so it is not searched again: the cost follows
+  what the commits change, not the size of the tree.
 - **Nothing is skipped.** Files are searched as bytes, whatever their encoding, their name
   or what `.gitattributes` says of them; a file with NUL bytes is searched again without
   them, which reads UTF-16. A symbolic link is never followed: the text of its target is
@@ -953,7 +955,7 @@ just docs               # regenerate the reference (docs/reference/) from
 just scan               # the secrets scan and the clean-room scan, over the working tree
 just scan-range <base> <head>
                         # the two scans and the attribution check over every commit in
-                        # base..head and the tree of head
+                        # base..head
 just scan-range-secrets <base> <head>
                         # the same without the clean-room scan: what CI runs over the
                         # commits of a pull request, there with the base branch's copy

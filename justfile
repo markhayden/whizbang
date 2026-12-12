@@ -197,7 +197,7 @@ scan-secrets:
     scripts/scan.sh --secrets-only
 
 # The secrets scan, the attribution check and the clean-room scan over every commit in
-# base..head (contents, paths and messages) and the tree of head.
+# base..head: the files each added or changed, its paths and its message.
 # The arguments reach the scan as "$1" and "$2", never as text a shell reads.
 [positional-arguments]
 scan-range base head:
