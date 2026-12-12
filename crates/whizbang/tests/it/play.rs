@@ -782,8 +782,9 @@ fn a_run_started_by_the_host_is_found_by_its_id_after_its_caller_is_gone() {
 #[test]
 fn a_run_past_its_stated_time_is_cancelled_with_its_children() {
     // The case needs the child's action to have begun before the parent's stated time
-    // comes: a call made after it is refused, and one whose admission it cuts short is
-    // abandoned, both as they should be. The test knows the child began before the stated
+    // comes: a call made after it is refused, and one whose signal is set before its
+    // publication is still admitted and ends cancelled without running its action (ADR
+    // 0008, "And refuses new ones"), both as they should be. The test knows the child began before the stated
     // time only when it saw it begin within the limit, counted from before the start was
     // asked for. On a machine too busy for that, the case is run again with twice the
     // limit; it never passes without having been run whole.
@@ -791,6 +792,11 @@ fn a_run_past_its_stated_time_is_cancelled_with_its_children() {
         if stated_time_cancels_the_run_with_its_children(Duration::from_millis(limit_ms)) {
             return;
         }
+        // Said, so that a machine this slow is seen and not only tolerated.
+        eprintln!(
+            "the child did not begin within {limit_ms} ms of the start; running the case \
+             again with twice the limit"
+        );
     }
     panic!("the child never began before the stated time, even at 6.4 seconds");
 }
