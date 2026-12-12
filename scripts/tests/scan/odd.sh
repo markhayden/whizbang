@@ -12,11 +12,11 @@ printf '*.cfg binary\n' >.gitattributes
 printf 'it says %s\n' "$word" >x.cfg
 ln -s "to-$word" link
 commit_all "feat: odd places"
-# Five in the commit and five in the tree of the tip.
-expect_fail "listed words in odd places, pushed" "clean-room scan: 10 matching lines (contents 10," git push origin HEAD
+# Five, in the commit that brought them.
+expect_fail "listed words in odd places, pushed" "clean-room scan: 5 matching lines (contents 5," git push origin HEAD
 says "secrets scan: clean"
 quiet "$word"
-expect_fail "listed words in odd places, as a range" "clean-room scan: 10 matching lines (contents 10," "$scan" --range "$first" HEAD
+expect_fail "listed words in odd places, as a range" "clean-room scan: 5 matching lines (contents 5," "$scan" --range "$first" HEAD
 quiet "$word"
 expect_fail "listed words in odd places, in the working tree" "clean-room scan: 5 matching lines (contents 5," "$scan"
 says "secrets scan: clean"

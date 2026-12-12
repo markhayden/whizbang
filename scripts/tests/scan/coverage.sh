@@ -34,7 +34,7 @@ expect_fail "a file lost from every search, working tree, secrets only" "were no
   losing always lost.txt env -u WHIZBANG_WORDLIST "$scan" --secrets-only
 expect_fail "a file lost from every search, a range" "were not looked in by the search (commits)" \
   losing always lost.txt "$scan" --range "$first" HEAD
-says "2 of the 3 files to cover"
+says "1 of the 2 files to cover"
 never_clean "a lost file, a range"
 # A file that can be executed is a file of the commit like any other.
 commit_file "feat: a tool" tool.sh "token = $key"

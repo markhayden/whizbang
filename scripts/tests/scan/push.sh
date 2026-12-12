@@ -32,16 +32,16 @@ commit_file "feat: one" one.txt "one"
 commit_file "feat: two" two.txt "two"
 git tag -a v-clean -m "a clean release" HEAD
 expect_pass "a clean range" "$scan" --range "$first" HEAD
-says "secrets scan: clean (2 commits, 1 trees, 0 tags)"
+says "secrets scan: clean (2 commits, 2 files, 0 tags)"
 expect_pass "a clean range, as CI runs it" env -u WHIZBANG_WORDLIST "$scan" --secrets-only --range "$first" HEAD
 expect_pass "a clean push" git push origin clean-work v-clean
-says "secrets scan: clean (2 commits, 1 trees, 1 tags)"
+says "secrets scan: clean (2 commits, 2 files, 1 tags)"
 says "attribution check: clean"
 says "clean-room scan: 0 matching lines"
 [ "$(git ls-remote "$remote" refs/heads/clean-work | cut -f1)" = "$(git rev-parse HEAD)" ] || fail "a clean push did not arrive"
 # A second push of the same commits under another name has nothing new but the name.
 expect_pass "published commits under a new name" git push origin clean-work:refs/heads/again
-says "secrets scan: clean (0 commits, 1 trees, 0 tags)"
+says "secrets scan: clean (0 commits, 0 files, 0 tags)"
 expect_pass "a deletion" git push origin :refs/heads/again
 
 finished

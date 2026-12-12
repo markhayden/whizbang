@@ -62,7 +62,7 @@ for byte in 001 002; do
   expect_fail "a commit that adds a file with byte $byte in its name" "1 $held" "$scan" --range HEAD~1 HEAD
   quiet "odd"
   never_clean "a commit that adds a file with byte $byte in its name"
-  # A commit that adds it and one that takes it away: the tree of the head has no such
+  # A commit that adds it and one that takes it away: the head has no such
   # name, the commits' changed paths do.
   git rm -q -- "$odd.txt"
   git commit -q --no-verify -m "feat: no such file"
@@ -90,10 +90,12 @@ for byte in 001 002; do
   git commit -q --no-verify -m "feat: a folder with a byte in its name"
   expect_fail "a tracked folder with byte $byte in its name" "1 $held" "$scan"
   never_clean "a tracked folder with byte $byte in its name"
-  # The tree of the head, when no commit of the range changed the path.
-  commit_file "docs: more" more.txt "nothing to see"
-  expect_fail "a tree that holds a folder with byte $byte in its name" "1 $held" "$scan" --range HEAD~1 HEAD
-  never_clean "a tree that holds a folder with byte $byte in its name"
+  # A later commit that changes a file in the folder. (A range whose commits leave the
+  # folder alone publishes nothing of it: its name was published with the commit that
+  # added it, and was refused there.)
+  commit_file "docs: more" "$odd/in.txt" "changed"
+  expect_fail "a commit that changes a file in a folder with byte $byte in its name" "1 $held" "$scan" --range HEAD~1 HEAD
+  never_clean "a commit that changes a file in a folder with byte $byte in its name"
   git reset -q --hard HEAD~2
 done
 
