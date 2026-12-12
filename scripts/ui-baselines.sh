@@ -9,7 +9,7 @@
 #                                       what this draws, as CI does, and fail on a difference
 #   scripts/ui-baselines.sh --from-ci [<pull request> | <run id>]
 #                                       no Docker: write the pictures a failed CI run drew,
-#                                       of this branch, a pull request or a run, and list
+#                                       of this commit, a pull request or a run, and list
 #                                       them to be looked at (scripts/ui-baselines/ci.sh)
 #
 # The usual way: push, let CI's Linux e2e fail on the pictures that moved, then

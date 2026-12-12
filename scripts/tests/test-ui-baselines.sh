@@ -143,7 +143,8 @@ expect_pass "collect with no report" scripts/ui-baselines/ci.sh collect "$tmp/no
 grep -q -F "no picture to collect" "$tmp/out" || fail "collect: no report, nothing collected"
 
 # A checkout of its own, with two baselines committed, and gh faked: the run's artifacts
-# are the folder collected above and a shard that drew one picture the same as committed.
+# are the folder collected above and a shard that drew one picture the same as committed,
+# each served as a zip, as GitHub serves them.
 repo=$tmp/repo
 mkdir -p "$repo/scripts/ui-baselines" "$repo/ui/e2e/gallery-pages.spec.ts-snapshots" "$repo/ui/e2e/gallery-form.spec.ts-snapshots" "$tmp/bin"
 cp scripts/ui-baselines/ci.sh "$repo/scripts/ui-baselines/"
@@ -158,23 +159,55 @@ artifacts=$tmp/artifacts/good
 mkdir -p "$artifacts/ui-baselines-ubuntu-22.04-shard-2/ui/e2e/gallery-form.spec.ts-snapshots"
 cp -R "$tmp/collected" "$artifacts/ui-baselines-ubuntu-22.04-shard-1"
 cp "$repo/ui/e2e/gallery-form.spec.ts-snapshots/form-1440-gallery-linux.png" "$artifacts/ui-baselines-ubuntu-22.04-shard-2/ui/e2e/gallery-form.spec.ts-snapshots/"
-cat >"$tmp/bin/gh" <<EOF
+# The fake reads FAKE_* from the environment: the run's status, its head, the second
+# Linux shard's conclusion and start in the latest attempt, the artifacts' folder, and a
+# name to add to every zip.
+cat >"$tmp/bin/gh" <<'EOF'
 #!/usr/bin/env bash
-echo "\$*" >>"$tmp/gh.log"
-case "\$1 \$2" in
+echo "$*" >>"$FAKE_LOG"
+artifacts=${FAKE_ARTIFACTS:-$FAKE_GOOD}
+case "$1 $2" in
   "run list") echo '[{"databaseId": 99887766554}]' ;;
-  "pr view") echo "$head" ;;
-  "run view") echo '{"status": "'"\${FAKE_STATUS:-completed}"'", "conclusion": "", "headSha": "$head", "url": "https://example.invalid/run",
-    "jobs": [{"name": "e2e (ubuntu-22.04, shard 1)", "status": "completed"}, {"name": "e2e (ubuntu-22.04, shard 2)", "status": "'"\${FAKE_E2E:-completed}"'"}, {"name": "e2e (macos-15, shard 1)", "status": "queued"}]}' ;;
-  "api "*) ls "\${FAKE_ARTIFACTS:-$artifacts}" ;;
-  "run download") mkdir -p "\$7" && cp -R "\${FAKE_ARTIFACTS:-$artifacts}/\$5/." "\$7/" ;;
-  *) echo "fake gh: \$*" >&2; exit 1 ;;
+  "pr view") echo "${FAKE_PR_HEAD:-$FAKE_HEAD}" ;;
+  "run view")
+    jq -n --arg status "${FAKE_STATUS:-completed}" --arg sha "${FAKE_RUN_HEAD:-$FAKE_HEAD}" --arg e2e "${FAKE_E2E:-completed}" \
+      --arg second "${FAKE_SECOND:-failure}" --arg started "${FAKE_STARTED:-2026-12-12T02:00:00Z}" '
+      {status: $status, conclusion: "", headSha: $sha, url: "https://example.invalid/run", jobs: [
+        {name: "e2e (ubuntu-22.04, shard 1)", status: "completed", conclusion: "failure", startedAt: "2026-12-12T02:00:00Z"},
+        {name: "e2e (ubuntu-22.04, shard 2)", status: $e2e, conclusion: $second, startedAt: $started},
+        {name: "e2e (macos-15, shard 1)", status: "queued", conclusion: "", startedAt: null}]}' ;;
+  "api "*)
+    case "$2" in
+      */runs/*/artifacts*)
+        ls "$artifacts" | jq -R -s 'split("\n") | map(select(. != "")) | to_entries
+          | {artifacts: map({id: (.key + 1), name: .value, created_at: "2026-12-12T03:00:00Z", expired: false})}' ;;
+      */artifacts/*/zip)
+        id=${2%/zip}
+        id=${id##*/}
+        folder="$artifacts/$(ls "$artifacts" | sed -n "${id}p")"
+        python3 -I - "$folder" "${FAKE_EXTRA:-}" "$FAKE_ZIP" <<'PY'
+import os, sys, zipfile
+folder, extra, out = sys.argv[1], sys.argv[2], sys.argv[3]
+with zipfile.ZipFile(out, "w") as z:
+    for base, _, files in os.walk(folder):
+        for f in sorted(files):
+            path = os.path.join(base, f)
+            z.write(path, os.path.relpath(path, folder))
+    if extra:
+        z.writestr(extra, b"\x89PNG\r\n\x1a\nextra")
+PY
+        cat "$FAKE_ZIP" ;;
+      *) echo "fake gh: $*" >&2; exit 1 ;;
+    esac ;;
+  *) echo "fake gh: $*" >&2; exit 1 ;;
 esac
 EOF
 chmod +x "$tmp/bin/gh"
+export FAKE_LOG=$tmp/gh.log FAKE_GOOD=$artifacts FAKE_HEAD=$head FAKE_ZIP=$tmp/fake.zip
 fetch() { (cd "$repo" && PATH="$tmp/bin:$PATH" scripts/ui-baselines/ci.sh fetch "$@"); }
-expect_pass "fetch this branch's run" fetch
-grep -q -F "run list --workflow ci.yml --branch feature" "$tmp/gh.log" || fail "fetch: the newest run of this branch"
+clean_repo() { git -C "$repo" checkout -q -- . && git -C "$repo" clean -q -f -d; }
+expect_pass "fetch this commit's run" fetch
+grep -q -F "run list --workflow ci.yml --commit $head" "$tmp/gh.log" || fail "fetch: the newest run of this checkout's commit"
 grep -q -x -F "  changed  ui/e2e/gallery-pages.spec.ts-snapshots/home-1440-gallery-linux.png" "$tmp/out" &&
   grep -q -x -F "  new      ui/e2e/gallery-pages.spec.ts-snapshots/fresh-1440-gallery-linux.png" "$tmp/out" &&
   grep -q -F "  same     ui/e2e/gallery-form.spec.ts-snapshots/form-1440-gallery-linux.png" "$tmp/out" &&
@@ -184,22 +217,35 @@ cmp -s "$repo/ui/e2e/gallery-pages.spec.ts-snapshots/home-1440-gallery-linux.png
   fail "fetch: the picture CI drew is written over the baseline"
 [ "$(git -C "$repo" rev-parse HEAD)" = "$head" ] || fail "fetch: nothing is committed"
 [ ! -e "$repo/target/ui-baselines-ci-fetch" ] || fail "fetch: the download is cleaned up"
+clean_repo
 : >"$tmp/gh.log"
 expect_pass "fetch a pull request's run" fetch 12
 grep -q -F "pr view 12" "$tmp/gh.log" && grep -q -F "run list --workflow ci.yml --commit $head" "$tmp/gh.log" || fail "fetch: a pull request's head"
+clean_repo
+FAKE_PR_HEAD=0123456789abcdef0123456789abcdef01234567 expect_fail "fetch a pull request whose head is not this checkout" "check out its head" fetch 12
+FAKE_RUN_HEAD=0123456789abcdef0123456789abcdef01234567 expect_fail "fetch a run of another commit, unnamed" "this checkout is at" fetch
+[ -z "$(git -C "$repo" status --short)" ] || fail "fetch: nothing is written for another commit"
 : >"$tmp/gh.log"
-expect_pass "fetch a run by its id" fetch 99887766554
+FAKE_RUN_HEAD=0123456789abcdef0123456789abcdef01234567 expect_pass "fetch a run of another commit, named by its id" fetch 99887766554
+grep -q -F "warning: this checkout is at" "$tmp/out" || fail "fetch: a named run of another commit warns"
 grep -q -F "run view 99887766554" "$tmp/gh.log" && ! grep -q -F "run list" "$tmp/gh.log" || fail "fetch: a run by its id"
+clean_repo
 FAKE_STATUS=in_progress FAKE_E2E=in_progress expect_fail "fetch a run whose Linux e2e is still going" "wait for them" fetch
-git -C "$repo" checkout -q -- .
-git -C "$repo" clean -q -f -d
 FAKE_STATUS=in_progress expect_pass "fetch a run going on once its Linux e2e is done" fetch
 grep -q -F "2 pictures to look at" "$tmp/out" || { cat "$tmp/out" >&2; fail "fetch: a run going on, its Linux e2e done"; }
+clean_repo
+# A re-run: the second shard passed in the latest attempt, or started after its artifact
+# was made. That artifact is the first attempt's, and is not taken.
+for rerun in "FAKE_SECOND=success" "FAKE_STARTED=2026-12-12T04:00:00Z"; do
+  (export "${rerun?}"; fetch) >"$tmp/out" 2>&1 || { cat "$tmp/out" >&2; fail "fetch after a re-run ($rerun)"; }
+  grep -q -F "gallery-form" "$tmp/out" && { cat "$tmp/out" >&2; fail "fetch: an earlier attempt's artifact is not taken ($rerun)"; }
+  grep -q -F "gallery-pages" "$tmp/out" || fail "fetch: the latest attempt's failed shard is taken ($rerun)"
+  clean_repo
+done
 mkdir -p "$tmp/artifacts/none"
 FAKE_ARTIFACTS=$tmp/artifacts/none expect_fail "fetch a run that drew nothing" "drew no picture" fetch
-# An artifact holding anything but baselines writes nothing.
-git -C "$repo" checkout -q -- .
-git -C "$repo" clean -q -f -d
+# An artifact holding anything but baselines writes nothing, and a zip's names are checked
+# before it is opened.
 n=0
 for bad in "ui/e2e/gallery-pages.spec.ts-snapshots/x.png:not a baseline" "scripts/evil-gallery-linux.png:not a baseline" \
   "ui/e2e/gallery-pages.spec.ts-snapshots/x-gallery-linux.png:not a PNG"; do
@@ -209,6 +255,11 @@ for bad in "ui/e2e/gallery-pages.spec.ts-snapshots/x.png:not a baseline" "script
   echo text >"$tmp/artifacts/bad$n/ui-baselines-ubuntu-22.04-shard-2/${bad%%:*}"
   FAKE_ARTIFACTS=$tmp/artifacts/bad$n expect_fail "fetch an artifact holding ${bad%%:*}" "${bad#*:}" fetch
   [ -z "$(git -C "$repo" status --short)" ] || fail "fetch: nothing is written when an artifact holds ${bad%%:*}"
+done
+for entry in "../../ui/e2e/gallery-pages.spec.ts-snapshots/x-gallery-linux.png" "/tmp/x-gallery-linux.png" \
+  "ui/e2e/../../x.spec.ts-snapshots/x-gallery-linux.png"; do
+  FAKE_EXTRA=$entry expect_fail "fetch a zip naming $entry" "not a baseline" fetch
+  [ -z "$(git -C "$repo" status --short)" ] && [ ! -e "$tmp/x-gallery-linux.png" ] || fail "fetch: nothing is written for a zip naming $entry"
 done
 expect_fail "fetch something not a run" "usage:" fetch main
 expect_fail "--from-ci, an argument too many" "usage:" scripts/ui-baselines.sh --from-ci 1 2
