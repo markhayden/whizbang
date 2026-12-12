@@ -1,5 +1,8 @@
 # Carry-over
 
+**Builders and reviewers: do not read this file unless your brief names a row.** The
+orchestrator reads it to plan and to write briefs, and links each row a task needs.
+
 The only backlog. It holds everything from the old repos that was not finished or not ported,
 with where to find it and the milestone that owns it. An item leaves this list when it is built
 in whizbang or deliberately dropped; a dropped item keeps one line saying why. Milestones are
