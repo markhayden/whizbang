@@ -50,8 +50,8 @@ further segmenter.
    settled 36.12 dollars of the milestone's 100 (`docs/plans/archive/e1-note.md`, "Spend").
 5. **Spend controls stay a guard and a record** (`SPEC.md` section 6). Nothing new is built
    to hold spend beyond what a round needs to stay inside its cap.
-6. **A plan is approved by two or more outside review rounds** (`AGENTS.md`, "Working with
-   the owner"). Building starts once they are recorded, and the owner is told.
+6. **A plan is approved by two or more outside review rounds** (`docs/process.md`, "Plans, the
+   spec and decisions"). Building starts once they are recorded, and the owner is told.
 
 ## What the spec says, and where it is silent
 

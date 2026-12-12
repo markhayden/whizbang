@@ -1099,7 +1099,8 @@ budget is not raised without the owner.
 
 Agents write most of this code. These pieces exist from milestone 0.
 
-**`AGENTS.md`** is the one instruction file for any agent, whatever its vendor. It starts from
+**`AGENTS.md`** is the one instruction file for any agent, whatever its vendor; the detail
+that only some tasks need is in `docs/process.md`, which it points to. It starts from
 the rules of the old coordination repo, cut to what one repo needs: where agents may work, the
 boundaries in section 15, secrets and private data, the definition of done, how to work with
 the owner, and known gotchas.

@@ -21,8 +21,9 @@ If one is missing, ask the orchestrator. Do not guess.
 ## Checklist
 
 - [ ] 1. Read `AGENTS.md`, your brief, the task in the plan file (its boxes and its "Done
-      when"), the parts of `SPEC.md` it cites, and the rows of `docs/carry-over.md` your
-      brief names; nothing else unless the brief or `AGENTS.md` points to it.
+      when"), the parts of `SPEC.md` it cites, and every row of `docs/carry-over.md` that names the
+      task (search the file for the task's id; do not read it whole) or that your brief
+      names; nothing else unless the brief or `AGENTS.md` points to it.
       Finding no row that names the task is normal.
 - [ ] 2. Choose a slug: the milestone, the task and two or three words, such as
       `m0-s6-describe-pretty`. Make the worktree with `scripts/worktree.sh add <slug>`, run
