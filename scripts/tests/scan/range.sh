@@ -76,6 +76,34 @@ says "secrets scan: clean (1 commits, 1 files, 0 tags)"
 expect_pass "a small range on a big tree" "$scan" --range HEAD~1 HEAD
 says "secrets scan: clean (1 commits, 1 files, 0 tags)"
 
+# A range of more commits than a process may hold files open (macOS gives 256 by
+# default), each bringing a file, with a key in one of them deleted later.
+fresh many-commits
+i=0
+while [ "$i" -lt 300 ]; do
+  if [ "$i" -eq 150 ]; then
+    commit_file "feat: file $i" "c/f$i.txt" "token = $key"
+    keyed=$(git rev-parse HEAD)
+  else
+    commit_file "feat: file $i" "c/f$i.txt" "file $i"
+  fi
+  i=$((i + 1))
+done
+commit_file "fix: no key" c/f150.txt "file 150"
+expect_fail "a key in one of 301 commits, with 256 files open at most" "$keyed:c/f150.txt:1" \
+  bash -c "ulimit -n 256 && exec env -u WHIZBANG_WORDLIST '$scan' --secrets-only --range '$first' HEAD"
+quiet "$key"
+quiet "perl"
+git reset -q --hard "$keyed~1"
+i=150
+while [ "$i" -lt 300 ]; do
+  commit_file "feat: file $i" "c/f$i.txt" "file $i"
+  i=$((i + 1))
+done
+expect_pass "301 clean commits, with 256 files open at most" \
+  bash -c "ulimit -n 256 && exec env -u WHIZBANG_WORDLIST '$scan' --secrets-only --range '$first' HEAD"
+says "secrets scan: clean (300 commits, 300 files, 0 tags)"
+
 # Merges. A key added on a side branch and deleted there before the merge is found in the
 # side branch's commit; a key the merge itself brings, in neither parent, in the merge.
 fresh merged

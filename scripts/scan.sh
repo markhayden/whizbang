@@ -874,7 +874,7 @@ scan_contents() {
       case "$seen" in *" $blob "*) continue ;; esac
       seen="$seen$blob "
       git cat-file blob "$blob" | tr -d '\0' >"$work/copies/$n"
-      sha=$(commit_of "$sha")
+      sha=$(commit_of "$sha") || exit 1
     fi
     printf '%s\n' "$n$S$sha$S${p//$'\n'/?}" >>"$work/copy-labels"
     copies+=("$n")
@@ -944,7 +944,7 @@ brought=0
 pick='
   use strict;
   my ($parents, $changes, $folder) = @ARGV;
-  my (%parents, %times, @order, %seen, %out);
+  my (%parents, %times, @order, %seen, $out, $open);
   my %n = (read => 0, out => 0);
   open(my $p, "<", $parents) or die "$parents: $!\n";
   while (<$p>) { chomp; my ($sha, $count) = split / /; $parents{$sha} = $count }
@@ -960,11 +960,17 @@ pick='
     my $parents = $parents{$sha} > 1 ? $parents{$sha} : 1;
     next if $times{$_} < $parents;
     next if $seen{"$blob\t$path"}++;
-    if (!$out{$sha}) { open($out{$sha}, ">", "$folder/$sha") or die "$folder/$sha: $!\n" }
-    print { $out{$sha} } "$mode $blob\t$path\0";
+    # One file open at a time, whatever the number of commits: the changes come commit by
+    # commit, and a commit that came before is appended to.
+    if (!defined $open || $open ne $sha) {
+      !$out or close($out) or die "$folder/$open: $!\n";
+      open($out, ">>", "$folder/$sha") or die "$folder/$sha: $!\n";
+      $open = $sha;
+    }
+    print $out "$mode $blob\t$path\0";
     $n{out}++;
   }
-  for (values %out) { close($_) or die "$!\n" }
+  !$out or close($out) or die "$folder/$open: $!\n";
   print STDERR "$_ $n{$_}\n" for sort keys %n;
   print STDERR "end 1\n";
 '
@@ -1019,7 +1025,7 @@ scan_commits() { # reads $work/outgoing
     case "$key" in read) read=$value ;; out) out=$value ;; end) end=$value ;; esac
   done <"$work/pick-report"
   [ "$end" = 1 ] && [ "$read" = "$(tr -c -d '\0' <"$work/brought" | wc -c | tr -d ' ')" ] &&
-    [ "$out" = "$(cat "$work/brought.d"/* 2>/dev/null | tr -c -d '\0' | wc -c | tr -d ' ')" ] ||
+    [ "$out" = "$(find "$work/brought.d" -type f -exec cat {} + | tr -c -d '\0' | wc -c | tr -d ' ')" ] ||
     die "perl did not finish listing the files the commits brought; refusing to pass"
   [ "$out" -gt 0 ] || return 0
   brought=$out
