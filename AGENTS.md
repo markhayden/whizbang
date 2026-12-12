@@ -7,7 +7,8 @@ your brief or a pointer here names it.
 - `docs/plans/archive/`: finished milestones' plans and notes. It is history: do not read it
   unless your brief names a file in it (an older comment's `docs/plans/<file>` is there).
 - `docs/process.md`: detail only some tasks need ("Read more, when", at the end).
-- `docs/adr/`, `docs/carry-over.md` (the only backlog): only what your brief names.
+- `docs/adr/`: only the ADRs your brief names. `docs/carry-over.md` (the only backlog):
+  search it for rows that name your task, and read those and the rows your brief names.
 - `docs/guides/`, `docs/reference/`, `docs/baseline/`: guides, generated reference, tool
   records, the baseline's public manifest.
 
@@ -18,6 +19,7 @@ your brief or a pointer here names it.
 2. Set `WHIZBANG_WORDLIST` to the path of a private word list the owner provides. Set it
    where it lasts: in your shell profile, or
    as an `env` entry in `.claude/settings.local.json`, which is never committed.
+   A variable does not last from one of an agent's shell calls to the next.
    A command that starts with `export`, the variable and `&&`
    is not one of the exact allowed commands, so it asks first every time.
    The path may be given to another agent working in this repo.
@@ -37,6 +39,9 @@ your brief or a pointer here names it.
 | Review | One review pass. When CI is green on the exact head under review: the tests of what the reviewer probes, and `just scan-range <base> <head>`; not the full `just check` or `just e2e`, which CI ran. When CI is not green on that head: wait for it, or run the full `just check` | The reviewer |
 | Merge | CI green (the aggregate `ci`), and `just scan-range <base> <head>` on the exact head that was reviewed; a small fix made after the review is verified by the orchestrator itself, and its new head is held to the same | The orchestrator, and nobody else |
 | Tag, release, publish | The same as a merge, on the commit being tagged | The orchestrator |
+
+CI is the gate, but CI cannot run the clean-room scan: a green CI says nothing about it;
+only the local scans do.
 
 ## Commands
 
@@ -64,10 +69,12 @@ nextest run`.
 - **The four old repos,** read-only, at the commits pinned in `docs/sources.toml`.
 - **Owner storage,** only when the task's plan names it. Nothing in it is copied here.
 - **The system temp folder,** for the task's scratch files only. Nothing is kept there.
-- **Nowhere else.** Do not read, list or search any other folder on the machine. The clean
-  room depends on it.
+- **Nowhere else.** Do not read, list or search any other folder on the machine, even one
+  that looks related. The clean room depends on it.
 
 ## Roles and flow
+
+Development is trunk-based: one task is one branch and one pull request against `main`.
 
 - **Builder:** does one task from the plan in a worktree, on one branch, tests first. Pushes
   the branch, opens the pull request and hands back its head commit. Never merges a pull
@@ -83,6 +90,12 @@ nextest run`.
 
 `main` is never rewritten or force-pushed. A pushed tag is never moved: a correction is a new
 commit or a new tag. Commit messages are `type(scope): summary`. Stage files by name.
+
+Check a claim about a provider or a model before stating it. Do not invent work: if the
+plan and the carry-over list do not ask for it, propose it.
+
+`scripts/prerelease-local.sh`, `scripts/test-models.sh parity-remote` and
+`scripts/gpu-host.sh` are the orchestrator's alone, never a builder's and never CI's.
 
 ## Skills
 
@@ -118,8 +131,8 @@ reference, never authority. If you cannot settle it, stop and ask.
 **Agents may**
 - Do everything in this repo: commit, push, open and merge pull requests, tag, cut version
   releases and publish crates, once CI and both scans pass.
-- Spend up to 100 US dollars per milestone on approved recipients, within "Paid and live
-  runs" below; the milestone note records it.
+- Spend up to 100 US dollars per milestone on approved recipients (`SPEC.md` section 10),
+  without asking. The milestone note records what was spent.
 - Each acts in its role above: only the orchestrator merges, tags, releases and
   publishes. (added)
 
@@ -129,10 +142,15 @@ spend allowance.
 **Ask the owner first** before adding a platform, a door or a kit, or using a held-out
 evaluation set.
 
-**Paid and live runs.** None without the owner: each paid round or paid walkthrough runs
-alone, on the owner's go, after the orchestrator states what it reads, its expected cost and
-its cap (the owner's answer 2 of 2026-11-25, plan of milestone E). A builder spends nothing
-unless its brief says so.
+**Paid rounds in milestone E.** The owner's answer 2 of 2026-11-25
+(`docs/plans/mE-evidence-and-edit-quality.md`, section "I need", "The owner's answers
+(2026-11-25)"): every
+paid round and every paid walkthrough runs one at a time on the owner's go, after the
+orchestrator has said what it reads, what it is expected to cost and its cap, and its
+result is brought to the owner before the next starts. No round is run back to back with
+another, or by a script that runs several.
+
+**Builders** spend no money (`.claude/agents/builder.md`).
 
 **Egress.** Data leaves only to an approved recipient, and only the classes of data the
 config allows it (`SPEC.md` section 10). A new recipient is the owner's decision.
@@ -151,12 +169,15 @@ config allows it (`SPEC.md` section 10). A new recipient is the owner's decision
 
 ## Secrets and private data
 
-This repo is public, and so is everything pushed, pull request text included.
+This repo is public. Everything pushed is published: files, commit messages, branch and tag
+names, and the title and body of a pull request.
 
 - **Secrets.** Keys live only in a git-ignored `.env`. Never read a `.env`, a token file or
   a provider's key variable; the scan needs no help.
-- **No private paths or links:** no home path, no owner-storage location, no link to a
-  private design file, no email address.
+- **No private paths or links:** no absolute home path, no owner-storage location, no link
+  to a private design file and no email address, in any file or message.
+- **Hosted runners.** No provider's key and no model is given to a hosted runner: what needs
+  one is the local leg, on the owner's Mac.
 - **Evaluation sets.** No answer, label or item-level verdict of an unreleased set anywhere
   in the repo or CI. Blind-set material stays in owner storage; the repo holds manifests
   and public labels only.
@@ -196,7 +217,8 @@ In `docs/process.md`; each section opens with when to read it:
 - "Commands in full": other commands; changes to the justfile, CI or a script.
 - "Heavy commands and tests": tests that start threads, processes or the binary.
 - "Rules for scripts, script tests and the reference".
-- "Permissions and the tests on the rules": changes to `.claude/`, this file or its tests.
+- "Permissions and the tests on the rules": changes to `.claude/`, the justfile, a script an
+  allowed command runs, this file, `docs/process.md`, or a test that holds them.
 - "Plans, the spec and decisions": plans, briefs, ADRs, spec changes, deletions, new gates.
 - "Working with the owner": the orchestrator.
 - "Gotchas in scripts, setup and releases": also a refused push.

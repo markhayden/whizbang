@@ -193,9 +193,16 @@ decision. That inventory goes in the pull request.
 **New gates.** A new gate (a limit, a check, a ledger, a scan) lands with a note, in the
 pull request and beside the gate in the code or the script, saying what failure it catches.
 A gate of speed or process that has caught nothing real after one milestone is removed or
-made a warning. Safety gates are exempt and are never quarantined: secrets, the clean-room
-scan, egress, cost, cancellation and attribution. A flaky test that guards one of those is
-fixed, not quarantined.
+made a warning, unless it is exempt. Exempt gates are never quarantined, and never removed
+or weakened by this rule:
+
+- Safety gates: secrets, the clean-room scan, egress, cost, cancellation and attribution.
+- Gates an owner decision set, which change only with the owner: the fast tests' and the
+  Chrome tier's time limits (the owner's decisions; warnings since the owner's decision of
+  2026-12-10), the thread guard and its caps, the heavy lock, the checks of sealed sets,
+  the isolation of the binary started in a test, and the git hooks.
+
+A flaky test that guards an exempt gate is fixed, not quarantined.
 
 ## Working with the owner
 
@@ -206,8 +213,9 @@ something.
 - One question at a time, with a recommendation. Explain mechanism, cost and trade-offs
   once, then recommend.
 - When blocked on something only the owner can do, give the exact command.
-- Check a claim about a provider or a model before stating it.
-- Do not invent work: if the plan and the carry-over list do not ask for it, propose it.
+
+Checking a claim about a provider or a model, and not inventing work, apply to every agent:
+they are in `AGENTS.md`, "Roles and flow".
 
 ## Gotchas in scripts, setup and releases
 
@@ -236,9 +244,8 @@ release workflow, or a push is refused.
 - **The two release workflows run on tags only.** `prerelease` runs on a candidate tag
   and `release` on a version tag (`.github/workflows/`); neither runs on a branch or a
   pull request, so a change to either is seen to work only when the orchestrator tags a
-  candidate. Their shape is held by `scripts/tests/test-release-workflows.sh`. No
-  provider's key and no model is given to a hosted runner: what needs one is the local
-  leg, on the owner's Mac.
+  candidate. Their shape is held by `scripts/tests/test-release-workflows.sh`. What
+  may not reach a hosted runner is in `AGENTS.md`, "Secrets and private data".
 - **The scan and a missing `.env`.** Every mode of the scan but the check of one commit
   message refuses when a `.env` is there and cannot be read, and when it is run outside a
   repository.

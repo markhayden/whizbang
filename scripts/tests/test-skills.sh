@@ -671,6 +671,7 @@ docs/process.md: - **A worktree on a branch cut before a change to the hooks** r
 docs/process.md: - **`just setup` is run only from a working tree that has `scripts/hook-dispatch.sh`,** and
 docs/process.md: back for every worktree of the clone, and a push from another folder then runs no hook.
 docs/process.md: repository's hooks folder, a hook of your own included, and says so.
+docs/process.md: the isolation of the binary started in a test, and the git hooks.
 .claude/agents/builder.md: The same checklist covers what comes after: a push the hook refuses (its step 9), a change
 .claude/agents/builder.md: need `WHIZBANG_WORDLIST` in your environment to scan and to push: it is set where it lasts
 .claude/agents/builder.md: The path is never written into a hand-back, a pull request, a commit or a tracked file.

@@ -55,7 +55,7 @@ scripts/heavy.sh check just check              # only when CI is not green on <h
 ```
 
 If the worktree is not clean, or the three commits are not one commit, stop and say so: there
-is no head to review. `just check` is a heavy command (`AGENTS.md`, "Commands"), so it goes
+is no head to review. `just check` is a heavy command (`docs/process.md`, "Heavy commands and tests"), so it goes
 through `scripts/heavy.sh`, which is not on the allow list.
 
 Both CI commands are needed. `gh pr checks` gives the names of the jobs and their results,
@@ -99,7 +99,7 @@ Check, in this order:
    any file under a folder named `.claude`, at any depth; `.mcp.json`, at any depth;
    `justfile`; and any file under `scripts/`.
 
-The tests on `AGENTS.md`, the subagent files and the skills are a tripwire, not a proof:
+The tests on `AGENTS.md`, `docs/process.md`, the subagent files and the skills are a tripwire, not a proof:
 they hold some lines and cannot see a new sentence that contradicts them. Every change to
 those files is gone through in full, by you and by the orchestrator.
 
