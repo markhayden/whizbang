@@ -343,7 +343,7 @@ fn texts() -> (String, String) {
     }
     let plan = Path::new(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../docs/plans/m1c-local-pack.md"
+        "/../../docs/plans/archive/m1c-local-pack.md"
     ));
     (tests, std::fs::read_to_string(plan).unwrap())
 }

@@ -94,7 +94,7 @@ that said something was still to come; no decision changed.
 Amended: 2026-11-15, after a test of task I4b failed twice on the Linux runner. Added
 under "One way to a writer, with recovery before it", "Limits": what of a started run
 holds the writer, and until when.
-Amended: 2026-11-15, with task N3a of checkpoint 1C (`docs/plans/m1c-local-pack.md`).
+Amended: 2026-11-15, with task N3a of checkpoint 1C (`docs/plans/archive/m1c-local-pack.md`).
 Changed under "An inventory": `Unready` has a fifth reason, that this build has no
 adapter for the model. Changed under "The binary wired": a command names a models
 directory, the binary's wiring opens it and makes the inventory, and the inventory
@@ -1221,7 +1221,7 @@ reserves, and it is kept: reserving the largest cannot reserve too little
 (`around::the_bound_a_request_is_held_to_is_its_own_backends_and_an_admission_reserves_the_largest`).
 
 **What a backend is given for one request** (task P6b of checkpoint 1C, decision D5 of
-`docs/plans/m1c-local-pack.md`). The bounds a handle hands its backend with each
+`docs/plans/archive/m1c-local-pack.md`). The bounds a handle hands its backend with each
 request (`Bounds`, made for that one request by `Bounds::of_one_request`) hold, beside
 the run's cancellation and deadline:
 

@@ -1,5 +1,5 @@
 """The fake host's worker's side, for the conformance suite over HTTP (ADR 0046, "The
-kind `remote`"; docs/plans/m6-http-and-remote-hosting.md, task R1, item 4).
+kind `remote`"; docs/plans/archive/m6-http-and-remote-hosting.md, task R1, item 4).
 
 The front a test starts is the pack's own (`whizbang_pack.front`), run as its command
 line runs it, with `--worker fake_host:side`: this module's `side` makes the worker's

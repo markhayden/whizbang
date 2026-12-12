@@ -5,7 +5,7 @@ Draft 6, 2026-12-07. Drafts 1–5 went through outside review rounds 1 (eleven f
 ## 1. Objective
 
 Rebuild the playground's interface on the design system made in Paper (Components v1.0,
-the page template, the glossary in `docs/plans/mU-glossary.md`), so every screen says its answer in plain words, shows the
+the page template, the glossary in `docs/plans/archive/mU-glossary.md`), so every screen says its answer in plain words, shows the
 evidence beside each number, keeps one layout from form to result, and uses only the
 approved components. It closes milestone E's UI findings (O1-01 to O1-93 and patterns P-A to P-H) by pointing
 each one at the frame and slice that fixes it (appendix C). The design file's overview
@@ -135,7 +135,7 @@ appendix wins, and the plan regenerates it from the build it is written against.
 - **Tokens.** `tokens.css` is generated from the Paper tokens exported to a JSON file in
   the repo; a test fails if a component uses a colour that is not a token.
 - **Copy.** Tooltip and label text come from `src/copy/glossary.ts`. B1 writes it once from
-  `docs/plans/mU-glossary.md`; from then on the `.ts` file is the only source and the
+  `docs/plans/archive/mU-glossary.md`; from then on the `.ts` file is the only source and the
   Markdown glossary is kept as the design-phase record, not edited. A test fails on a
   tooltip whose term isn't in it.
 - **Data.** Only the playground API (ADR 0041). Any new route a design needs (series data
@@ -206,7 +206,7 @@ change for the owner. Every command runs through the repository's guarded wrappe
 (fonts: Inter, Bricolage Grotesque, Roboto Slab, Geist Mono, with the font-source manifest,
 hashes, `scripts/third-party-licences.sh` and the embedded asset list), ADR 0040's
 words if the glossary adds any, a new ADR for D-03, `docs/guides/` for the playground,
-ADR 0043's build row (fixed file names become hashed asset names, O1-35 and O1-67), the README's screenshots at S, `docs/carry-over.md` for any O1 finding not fixed (appendix C lists eight). The glossary (`docs/plans/mU-glossary.md`) becomes `ui-next/src/copy/glossary.ts` in B1 and is kept as data from then on.
+ADR 0043's build row (fixed file names become hashed asset names, O1-35 and O1-67), the README's screenshots at S, `docs/carry-over.md` for any O1 finding not fixed (appendix C lists eight). The glossary (`docs/plans/archive/mU-glossary.md`) becomes `ui-next/src/copy/glossary.ts` in B1 and is kept as data from then on.
 
 ## 10. Risks
 

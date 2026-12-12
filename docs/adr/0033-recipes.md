@@ -10,7 +10,7 @@ Amended: 2026-12-08, with task B0c of plan mU. Added: "What a stopped run keeps"
 outputs a recipe's run that ended before its last step keeps for the run that continues
 it, held until it is deleted.
 Spec: section 3 ("Primitives, recipes and loops", "Nested calls", "What every run records"),
-sections 4 and 6; plan m3 (`docs/plans/m3-milestone-3.md`), task R1; ADR 0003, ADR 0005,
+sections 4 and 6; plan m3 (`docs/plans/archive/m3-milestone-3.md`), task R1; ADR 0003, ADR 0005,
 ADR 0008, ADR 0009, ADR 0013, ADR 0016, ADR 0025, ADR 0032
 
 ## Context
@@ -154,7 +154,7 @@ made it; any other must be one the store holds as this action's).
 
 ### A run from a step
 
-Added with plan m4 (`docs/plans/m4-the-loop-and-a-release.md`), task K1, item 2. The loop
+Added with plan m4 (`docs/plans/archive/m4-the-loop-and-a-release.md`), task K1, item 2. The loop
 must see a mask before it pays for a fill, and a recipe hands back nothing before its
 end but through `until`. So the runner gains `from`, the mirror of `until`.
 
@@ -196,7 +196,7 @@ Tests: `runner::a_run_from_a_step_runs_that_step_and_those_after_it_with_what_it
 
 ### What a stopped run keeps
 
-Added with plan mU (`docs/plans/mU-build.md`), task B0c, item 3 (D-02). A run from a step
+Added with plan mU (`docs/plans/archive/mU-build.md`), task B0c, item 3 (D-02). A run from a step
 is how a recipe's run that ended early is continued: the playground offers it for a run
 that stopped where `until` said, failed at a step, or was cancelled at a step. What a
 step's run commits is a name of the recipe's run alone, which only the runs under it read

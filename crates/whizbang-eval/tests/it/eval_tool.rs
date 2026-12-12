@@ -1,4 +1,4 @@
-//! How a tool's measurement is scored on rung 2 (plan `docs/plans/m2c-milestone-2.md`, task
+//! How a tool's measurement is scored on rung 2 (plan `docs/plans/archive/m2c-milestone-2.md`, task
 //! X1, item 8): the area under the ROC curve with its interval by family, the balanced
 //! accuracy across halves of the families, and errors apart.
 

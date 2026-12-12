@@ -22,7 +22,7 @@ started=$(sed -n 's/^binary start: ok (.* the real binary is started in \([0-9][
 # added to both, or the check has stopped seeing some.
 [ "$started" = 29 ] ||
   { cat "$tmp/out" >&2; fail "the check counts the places that start the real binary: twenty-nine, not ${started:-none}"; }
-grep -q -F 'with twenty-nine places counted' docs/plans/m1c-local-pack.md ||
+grep -q -F 'with twenty-nine places counted' docs/plans/archive/m1c-local-pack.md ||
   fail "the plan states the number of places, twenty-nine"
 # The function is the test kit's, clears the environment, and is the only thing in the
 # crates that does: no test builds a cleared command of its own beside it.

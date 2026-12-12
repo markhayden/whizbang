@@ -1,4 +1,4 @@
-//! `edge_similarity` (plan `docs/plans/m2c-milestone-2.md`, task X1, item 9): squint's tool
+//! `edge_similarity` (plan `docs/plans/archive/m2c-milestone-2.md`, task X1, item 9): squint's tool
 //! gives here what it gave in squint, on pictures squint's own code painted.
 //!
 //! The pictures of `fixtures/compare/` were painted at 128 by 96 pixels (one at 256 by 192)

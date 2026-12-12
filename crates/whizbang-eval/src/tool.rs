@@ -1,4 +1,4 @@
-//! How a tool's measurement is scored on rung 2 (plan `docs/plans/m2c-milestone-2.md`, task
+//! How a tool's measurement is scored on rung 2 (plan `docs/plans/archive/m2c-milestone-2.md`, task
 //! X1, item 8): `whizbang eval tool` reads one number of a tool on each item of a set, and
 //! this scores that number's separation of the set's fail items from its pass items.
 //!

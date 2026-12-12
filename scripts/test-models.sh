@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The model tier (docs/plans/m1c-local-pack.md, task R2b; decision D15): the tests that load
+# The model tier (docs/plans/archive/m1c-local-pack.md, task R2b; decision D15): the tests that load
 # a real model, `model_tier::` in crates/whizbang/tests/it/model_tier.rs. Never in CI.
 #
 #   just test-models

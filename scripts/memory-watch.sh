@@ -6,7 +6,7 @@
 # Why: a real model loaded in the pack's worker holds gigabytes, and nothing in the standard
 # library caps a process's memory in a way macOS is documented to hold to. So the model
 # tier runs under this watch, beside scripts/thread-guard.sh: task R1's trial of the
-# runtime, `just test-models` and `scripts/model-evidence.sh` (docs/plans/m1c-local-pack.md,
+# runtime, `just test-models` and `scripts/model-evidence.sh` (docs/plans/archive/m1c-local-pack.md,
 # "Rules", the row on the worker's resident memory).
 #
 # While the command runs, about five times a second (WHIZBANG_MEMORY_POLL seconds between

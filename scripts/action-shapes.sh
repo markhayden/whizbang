@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prints the table of appendix A of docs/plans/mU-playground-redesign.md, every action's
+# Prints the table of appendix A of docs/plans/archive/mU-playground-redesign.md, every action's
 # shape, from the build's description (plan mU, task B0f, item 6): what `whizbang describe
 # --json` prints, which docs/reference/description.json holds and `just docs` keeps equal to
 # the build. The appendix's words around the table are not printed and not changed.
@@ -18,7 +18,7 @@ main() {
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-plan=docs/plans/mU-playground-redesign.md
+plan=docs/plans/archive/mU-playground-redesign.md
 write=0
 from=docs/reference/description.json
 case "${1:-}" in

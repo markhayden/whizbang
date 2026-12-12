@@ -266,7 +266,7 @@ not version 1.
 ## Version 2
 
 Version 2 is version 1 with one place fewer compared, for the choice in the plan of milestone
-2 (`docs/plans/m2c-milestone-2.md`, task E2, item 6). Squint's `view` scaled a cut longer than
+2 (`docs/plans/archive/m2c-milestone-2.md`, task E2, item 6). Squint's `view` scaled a cut longer than
 1024 pixels on a side down with a filter whizbang's `view` does not use, so the prepared bytes
 of such a crop cannot match. In version 2, a tool image whose mapping is a box (`bbox`, as
 fractions of its parent) and whose cut, the box's width and height times its parent's `width`

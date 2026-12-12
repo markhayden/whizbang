@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fails when a test starts the real binary any other way than through the test kit's one
 # function, `whizbang_testkit::binary::command`, which gives it a cleared environment and
-# a temporary home (crates/whizbang-testkit/src/binary.rs; docs/plans/m1c-local-pack.md,
+# a temporary home (crates/whizbang-testkit/src/binary.rs; docs/plans/archive/m1c-local-pack.md,
 # D12, "A test cannot reach the owner's store").
 #
 #   scripts/check-binary-start.sh          this repo

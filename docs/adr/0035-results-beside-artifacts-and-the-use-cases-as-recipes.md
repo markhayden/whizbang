@@ -12,7 +12,7 @@ of the whole submission, what is left out and counted, and the same from the dec
 cache. `check` is 1.7.0.
 Spec: section 3 ("Primitives, recipes and loops", "What a judge model may call"), section 7
 ("Use cases expressed as recipes on the shared mechanism"); plan m3
-(`docs/plans/m3-milestone-3.md`), task Q1, items 1 and 2; ADR 0003, ADR 0009, ADR 0029,
+(`docs/plans/archive/m3-milestone-3.md`), task Q1, items 1 and 2; ADR 0003, ADR 0009, ADR 0029,
 ADR 0031, ADR 0033
 
 ## Context
@@ -107,7 +107,7 @@ the judge decided are the judge's step's diagnostics; a door reads them from tha
 
 ### Findings
 
-Added with plan m4 (`docs/plans/m4-the-loop-and-a-release.md`), task K1, item 3: a third
+Added with plan m4 (`docs/plans/archive/m4-the-loop-and-a-release.md`), task K1, item 3: a third
 kind of result, `findings`, beside the verdict and measurements (description version 10).
 A verdict handed to a caller is a decision and a reason; the places a judge cited were
 only in a diagnostic, which can never be used as an output. A loop that retries where a

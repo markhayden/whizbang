@@ -1,4 +1,4 @@
-//! `resize` (plan `docs/plans/m2c-milestone-2.md`, task A2, item 1): an image fitted to the
+//! `resize` (plan `docs/plans/archive/m2c-milestone-2.md`, task A2, item 1): an image fitted to the
 //! long edge asked, its aspect kept, bound onto the whole of the image it was made from.
 
 use image::RgbImage;

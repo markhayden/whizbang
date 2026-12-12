@@ -1,4 +1,4 @@
-//! `change_map` (plan `docs/plans/m2c-milestone-2.md`, task X1, item 9): squint's tool gives
+//! `change_map` (plan `docs/plans/archive/m2c-milestone-2.md`, task X1, item 9): squint's tool gives
 //! here the map and the share it gave in squint, on the pictures of `fixtures/compare/`
 //! (`edge_similarity.rs` says how they and the numbers were made). Each `map-*.png` there is
 //! the map squint's tool returned for that pair, decoded from its envelope.

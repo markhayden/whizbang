@@ -2,7 +2,7 @@
 
 Status: accepted.
 Date: 2026-11-18
-Spec: section 3, "Storage"; plan m2c (`docs/plans/m2c-milestone-2.md`), task E1, item 6;
+Spec: section 3, "Storage"; plan m2c (`docs/plans/archive/m2c-milestone-2.md`), task E1, item 6;
 ADR 0007, ADR 0008, ADR 0016
 
 ## Context

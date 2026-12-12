@@ -108,7 +108,7 @@ binary's wiring takes the inventory and puts the lease in its place.
 Spec: section 3, "Storage"; section 4, "Segmenters"; section 6, "Controls from table-manners"
 Amended: 2026-11-15, at the exit check of checkpoint 1B (task Z1): notes after sentences
 that said something was still to come; no decision changed.
-Amended: 2026-11-15, with task N2 of checkpoint 1C (`docs/plans/m1c-local-pack.md`,
+Amended: 2026-11-15, with task N2 of checkpoint 1C (`docs/plans/archive/m1c-local-pack.md`,
 decision D13). Added, in code (`directory.rs`, `ModelsDir::open`; `Fs::who_may_write`
 in the store's file-system interface) and here: "A models directory is its owner's
 alone", with the tests named `directory::…`. Changed, in code and here: the
@@ -117,7 +117,7 @@ with, five seconds, where it was tried a count of times and nothing more; the co
 stays as a ceiling ("Three kinds of lock"; "Limits"). Words: under "A folder of the
 layout that is a link" and "Limits", what is accepted because nobody but the
 directory's owner can write it.
-Amended: 2026-11-15, with task P5a of checkpoint 1C (`docs/plans/m1c-local-pack.md`,
+Amended: 2026-11-15, with task P5a of checkpoint 1C (`docs/plans/archive/m1c-local-pack.md`,
 decisions D5 and D6). Added, in code (`remove.rs`, `hold.rs`, `install.rs`, `stage.rs`)
 and under "Removal": "A mark is live only while its remover is, and the count of
 removals": the remover's lock, `draining` as the one question everybody asks of a
@@ -181,11 +181,11 @@ and "Limits" ("The cached check"): a full check of an installation's files that 
 leaves its record in the model's folder, `checks/<64 hex digits>`, and the first load
 of a later process that finds each file's size, times of last write and of last change
 and inode as that record says trusts it and reads no file whole (`models::verify_checked`).
-Amended: 2026-11-18, with task F1 of plan 1D (`docs/plans/m2b-checkpoint-1d.md`, item 4).
+Amended: 2026-11-18, with task F1 of plan 1D (`docs/plans/archive/m2b-checkpoint-1d.md`, item 4).
 Words only. Added under "A folder of the layout that is a link": why the model's
 `checks/` is not one of the folders `unlinked` looks at, and what removes a check
 record.
-Amended: 2026-11-18, with task Q1 of checkpoint 1D (`docs/plans/m2b-checkpoint-1d.md`).
+Amended: 2026-11-18, with task Q1 of checkpoint 1D (`docs/plans/archive/m2b-checkpoint-1d.md`).
 Added, in code (`shared.rs`; `Fs::hard_link` in the store's file-system interface) and
 here: "A file shared between installations", `shared/` in "The directory", and the
 locks of shared files in "Three kinds of lock". Closes the carry-over row on two
@@ -200,7 +200,7 @@ is "one adapter and one catalogue entry (files, hashes, licence, size, features)
 install left in place on failure" and a second request attached to the running install,
 and replaces removal of a model in use: "the model drains, then is removed".
 
-The plan of checkpoint 1B (`docs/plans/m1b-policy-and-controls.md`, "Decisions") adds:
+The plan of checkpoint 1B (`docs/plans/archive/m1b-policy-and-controls.md`, "Decisions") adds:
 models are installed by the binary's own code, with no Python present; the directory has
 its own lock and its own atomic publication; holds are file locks, not process ids; an
 install is attached to, and a removal drains, from any process; and no network client is

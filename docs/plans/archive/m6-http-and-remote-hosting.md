@@ -9,14 +9,14 @@ the engine API with its negative tests, SAM 3 on a GPU host with parity inside t
 tolerance, Bria through fal". Beside the row it takes section 7's "MCP over HTTP" (new,
 milestone 6), section 5's cell "segment, self-hosted" (milestone 6), success criteria 3 and
 8 of section 18, every carry-over row that names milestone 6 (the table "Carry-over rows
-owned by milestone 6", below), and what `docs/plans/m5-note.md` says milestone 6 owes: the
+owned by milestone 6", below), and what `docs/plans/archive/m5-note.md` says milestone 6 owes: the
 engine API with its negative tests, SAM 3 on a GPU host within the 1D tolerance, a real
 prober, and the rows of a store and an executor held for longer than the playground holds
 them. Its first task is the entry check that the note of milestone 5 left: the two fast tests
 that time out under load and the Chrome case that failed once.
 
 Milestone E keeps running beside this milestone, as decided on 2026-11-20
-(`docs/plans/m4-note.md`). It is not planned here; the two share no source file but
+(`docs/plans/archive/m4-note.md`). It is not planned here; the two share no source file but
 `docs/carry-over.md` ("Shared files").
 
 **Words this plan uses.**
@@ -456,7 +456,7 @@ host_limit_s = 600
 | Section 18, item 3 | R1, L1 | The conformance suite's behavioural half over HTTP; L1's parity |
 
 Every clause is shown at the end of the milestone: the fast-tier tests by name, and the live
-ones by L1's two records (`docs/plans/m6-note.md`, "The clauses of the spec's row").
+ones by L1's two records (`docs/plans/archive/m6-note.md`, "The clauses of the spec's row").
 
 ## How the work is split
 
@@ -1382,7 +1382,7 @@ The row's live clauses, made from the owner's Mac against Modal and fal, with th
 
 ## N1. The note (small)
 
-1. **The note**, `docs/plans/m6-note.md`, in milestone 5's shape: the row's clauses each with
+1. **The note**, `docs/plans/archive/m6-note.md`, in milestone 5's shape: the row's clauses each with
    its evidence (the tests by name, held by `scripts/tests/test-notes.sh`), the timing report by
    suite and by job, the spend (Modal's and fal's), what moved to the carry-over list, and what
    a reader should not assume (the tolerance met on one card; one GPU host; the app's server
@@ -1398,7 +1398,7 @@ The row's live clauses, made from the owner's Mac against Modal and fal, with th
 
 - [x] Done when: the note is merged and `m6` is tagged.
 
-  The note is `docs/plans/m6-note.md`, with the spec's wording of item 2. The tag `m6` is the
+  The note is `docs/plans/archive/m6-note.md`, with the spec's wording of item 2. The tag `m6` is the
   orchestrator's, made on this pull request's merge.
 
 ## Carry-over rows owned by milestone 6, and who takes each

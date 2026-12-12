@@ -1,7 +1,7 @@
 # Plan: milestone 4, the loop and a release
 
 Draft 5, 2026-11-19, written from `main` at 0c75eedd (the merge of #244, which closed
-milestone 3; its note is `docs/plans/m3-note.md`) and brought to `main` at 0a04cc3c (the
+milestone 3; its note is `docs/plans/archive/m3-note.md`) and brought to `main` at 0a04cc3c (the
 merge of #246, the record of the gate's fourth run), after four outside review rounds
 ("Review rounds", at the end). Approved: see the last line. Milestone 4 is `SPEC.md` section 16, row 4, "The loop and a release": "Remove
 with a check and bounded retries runs as nested calls on one budget; the `prerelease`
@@ -1924,7 +1924,7 @@ is in no archive of `0.1.0`: it records C from outside. The tag `m4` is made on 
 1. **The release's record**, `docs/results/m4-release.md`: each candidate tagged, with its
    commit and how it ended; for the one that passed, each job's result, the archives'
    digests, and the receipt's entries; the version tag and what was published.
-2. **The note**, `docs/plans/m4-note.md`: the clauses of the spec's row each beside the
+2. **The note**, `docs/plans/archive/m4-note.md`: the clauses of the spec's row each beside the
    tests and records that show it, the spend, what the owner decided, and what a reader
    should not assume (the loop is experimental and unscored; Linux runs no local model;
    the Mac's binary is not notarised).
@@ -1948,7 +1948,7 @@ record's commit to this tree and to the version `0.1.0` in its manifest, its can
 the version and the archives to both targets; the second holds every required check of
 the receipt, once each, to the conditions of its kind (R2, item 4), its archives to the
 record's `SHA256SUMS`, and the leg's itemised spend to the record. `scripts/tests/test-notes.sh`
-passes with `docs/plans/m4-note.md` and holds it to at least 50 cited tests. Beside the
+passes with `docs/plans/archive/m4-note.md` and holds it to at least 50 cited tests. Beside the
 box: the skill `release`, step 7, now says what a refusal of the gate after the version
 tag costs (the workflow can be re-run for the same tag; a new version is needed only when
 the cause is in the tagged commit), and the last row owned by milestone 4, the Google
@@ -2165,7 +2165,7 @@ under "What the owner decided", and one of draft 3's under "What the orchestrato
 |---|---|
 | The playground's screens, designed with the owner in a new Paper project before any is built (N1) | Milestone 5, first |
 | The loop in the playground, with its three cases by hand | Milestone 5 |
-| E's first slice, beside milestone 5, decided with the owner on 2026-11-20 (N1): the default judge chosen again, the submission format so that small models stop failing it, and the loop's retries on the owner's own pictures (`docs/plans/m4-note.md`) | Milestone E, beside milestone 5 |
+| E's first slice, beside milestone 5, decided with the owner on 2026-11-20 (N1): the default judge chosen again, the submission format so that small models stop failing it, and the loop's retries on the owner's own pictures (`docs/plans/archive/m4-note.md`) | Milestone E, beside milestone 5 |
 | The loop's rung 2 scored (whether a retry makes a result better), and rungs 3 and 4; its visual quality confirmed by a person; a threshold for the segmenter inside a crop, if E1's count of crops that found nothing calls for it | Milestone E |
 | A local model on Linux, and so `remove_prompt` and the loop there, through a remote segmenter | Milestone 6 |
 | Hosting the model's files for customers | Milestone 6 (the owner's decision of 2026-11-19) |

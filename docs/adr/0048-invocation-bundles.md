@@ -12,7 +12,7 @@ name milestone 7; section 10 (the engine API exposes no local control); plan m7,
 ## Context
 
 Milestone 7 carries a call, or a chain of calls, out of one store and into another, and
-replays it there (`docs/plans/m7-bundles-and-replay.md`, "Choices this plan makes"). The
+replays it there (`docs/plans/archive/m7-bundles-and-replay.md`, "Choices this plan makes"). The
 spec names invocation bundles and says no more.
 
 The old contract's bundle (table-manners `CONTRACT.md`, section 4.9, at the tag

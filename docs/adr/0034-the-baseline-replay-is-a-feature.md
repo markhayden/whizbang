@@ -2,7 +2,7 @@
 
 Status: accepted.
 Date: 2026-11-19
-Spec: sections 13 and 16; plan m2c (`docs/plans/m2c-milestone-2.md`), task E2, item 7;
+Spec: sections 13 and 16; plan m2c (`docs/plans/archive/m2c-milestone-2.md`), task E2, item 7;
 `docs/baseline/transcript.md`, "The replay"
 
 ## Context

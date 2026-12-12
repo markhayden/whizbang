@@ -11,7 +11,7 @@ O1-31 (2026-12-01): a mask drawn over the image it lies on, and the record's `on
 and by plan mU, task B1a (2026-12-08): the static files from one directory in a debug build
 alone, and the rows milestone U's tasks add, each in a file of its own.
 Date: 2026-11-21
-Spec: sections 1, 3, 7 and 10; plan m5 (`docs/plans/m5-the-playground.md`), task H1;
+Spec: sections 1, 3, 7 and 10; plan m5 (`docs/plans/archive/m5-the-playground.md`), task H1;
 ADR 0008, ADR 0015, ADR 0031
 
 ## Context

@@ -3,7 +3,7 @@
 Draft 6, 2026-12-07, written from `main` at a334ac7c (the merge of #343, the spec of milestone
 U), after outside review rounds 1 (one blocker, eleven majors, four minors), 2 (one
 blocker, seven majors, four minors), 3 (three majors, four minors), 4 (two majors, two
-minors) and 5 (one major), all taken ("Review rounds", at the end). The spec is `docs/plans/mU-playground-redesign.md` (draft 6, design
+minors) and 5 (one major), all taken ("Review rounds", at the end). The spec is `docs/plans/archive/mU-playground-redesign.md` (draft 6, design
 frozen on 2026-12-07); it is binding, and where this plan and the spec differ the spec wins
 until this plan is amended through its review rounds. This plan turns the spec's phase B
 (slices B0 to B9 and S) into tasks a builder finishes in one pull request each, settles the
@@ -184,7 +184,7 @@ Each B0 item, and each finding of review round 1, was read in the code at a334ac
 | A chain's link | Stops only for one recorded and more made; two recorded and one made binds by place | `whizbang/src/play_bundles.rs`, lines 162–174 |
 | Release builds | `prerelease` runs `just package`, not `smoke`; the guard checks the token before the Origin (401 before 403) | `.github/workflows/prerelease.yml`, lines 52–53; `play/guard.rs`, lines 147–164 |
 | Fast tier | 300 s a part; UI unit seconds read from `target/ui` in the part `fast` only, and the files removed once counted; hosted macOS has run that part in 196–261 s | `scripts/timing.sh`, lines 80–83, 136–152 |
-| Chrome tier | 240 s a run, 120 a shard; the old tree's 62 cases take about 99–110 s of each macOS shard | `scripts/e2e.sh`; `docs/plans/m7-note.md` |
+| Chrome tier | 240 s a run, 120 a shard; the old tree's 62 cases take about 99–110 s of each macOS shard | `scripts/e2e.sh`; `docs/plans/archive/m7-note.md` |
 
 ## How new tests stay inside the budgets
 
@@ -859,7 +859,7 @@ Files likely touched: `crates/whizbang/src/catalogue.json`, `crates/whizbang/src
 `crates/whizbang/src/{play_result,play_models,model_commands}.rs`,
 `crates/whizbang-backends/src/models/{status,stage}.rs`, `pack/tests/test_eomt.py`,
 `scripts/action-shapes.sh`, `scripts/tests/test-action-shapes.sh`, `docs/reference/`,
-`docs/plans/mU-playground-redesign.md` (appendix A only).
+`docs/plans/archive/mU-playground-redesign.md` (appendix A only).
 
 ## H1. The artifact data routes (medium)
 
@@ -963,7 +963,7 @@ the guard's browser cases replaced.
    export the repository holds: colours, sizes and font names, no path or link);
    `ui-next/scripts/tokens.mjs` writes `src/tokens.css` from it (dark, light kept); a test
    fails on a colour that is not a token.
-3. **Copy.** `src/copy/glossary.ts` written once from `docs/plans/mU-glossary.md`; from then
+3. **Copy.** `src/copy/glossary.ts` written once from `docs/plans/archive/mU-glossary.md`; from then
    on the only source. ADR 0040's words checked against it and amended where it adds one.
 4. **Fonts.** Inter, Bricolage Grotesque, Roboto Slab and Geist Mono, the Latin subset of
    the weights the frames use, as WOFF2 under `ui-next/public/fonts/`, with the font-source
@@ -1497,7 +1497,7 @@ Files likely touched: `ui-next/src/pages/{compare,examples,records,quit}/**`,
   of Chrome test time; the parity table has no row that is not green; the tag `mU` is made
   by the orchestrator on the merge. Ticked by N1: merged as #376 (075c1139). Its own run
   passed inside the limits; the first run on `main` after it did not, on time alone, and
-  the owner raised the limits (#378; `docs/plans/mU-note.md`, "Timing").
+  the owner raised the limits (#378; `docs/plans/archive/mU-note.md`, "Timing").
 
 **Decided by the owner on 2026-12-10**, in place of item 1 and beside the rest: the parity
 table is a section of the pull request's description, each old Chrome spec file with the new
@@ -1513,7 +1513,7 @@ Files likely touched: `ui/**` (the move), `crates/whizbang-serve/src/play/assets
 
 ## N1. The note (small)
 
-`docs/plans/mU-note.md` in milestone 7's shape: the acceptance table with its evidence (held
+`docs/plans/archive/mU-note.md` in milestone 7's shape: the acceptance table with its evidence (held
 by `scripts/tests/test-notes.sh`), the timing report by suite and by job (both fast-tier
 parts, the Chrome tier by tree until S and after), the spend (none), the carry-over rows
 opened or closed, appendix C's five "—" rows closed with a line each (O1-20, 21, 56, 65,
@@ -1539,7 +1539,7 @@ opened or closed, appendix C's five "—" rows closed with a line each (O1-20, 2
 | `docs/guides/playground.md`, `README.md` | The new screens and screenshots | S |
 | `docs/reference/` | Regenerated (`just docs`): the title, select's and tighten's results | B0e, B0f |
 | `docs/carry-over.md` | Appendix C's eight rows (B0d); plan m7's chain row closed (B9a); the note's rows (N1) | B0d, B9a, N1 |
-| `docs/plans/mU-glossary.md` | Becomes `ui-next/src/copy/glossary.ts`; kept as the design record, not edited | B1b |
+| `docs/plans/archive/mU-glossary.md` | Becomes `ui-next/src/copy/glossary.ts`; kept as the design record, not edited | B1b |
 
 ## Commit strategy
 

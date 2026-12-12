@@ -1,4 +1,4 @@
-//! What `check` hands the judge beside the images (plan `docs/plans/m2c-milestone-2.md`,
+//! What `check` hands the judge beside the images (plan `docs/plans/archive/m2c-milestone-2.md`,
 //! task A2; ADR 0029): the tools `resize` and `align` as squint's judge knew them, what a call
 //! of either is answered with under a projection, and the details measured first.
 //!

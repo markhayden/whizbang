@@ -1,9 +1,9 @@
 # Plan: the rest of milestone 2
 
 Draft 6, 2026-11-18, from `main` at the tag `m1d` (916b17c). What milestone 2 still owes
-after the first slices (`docs/plans/m2a-first-slices.md`, closed; its table "What
-milestone 2 still owes after S") and after checkpoint 1D (`docs/plans/m2b-checkpoint-1d.md`,
-closed; `docs/plans/m1d-note.md`), up to `SPEC.md` section 16, row 2: "The baseline
+after the first slices (`docs/plans/archive/m2a-first-slices.md`, closed; its table "What
+milestone 2 still owes after S") and after checkpoint 1D (`docs/plans/archive/m2b-checkpoint-1d.md`,
+closed; `docs/plans/archive/m1d-note.md`), up to `SPEC.md` section 16, row 2: "The baseline
 reproduces; each of the five use cases returns a verdict on a representative case, from
 the command line and over stdio MCP; Anthropic, Google and OpenAI each pass provider
 conformance; the decision cache misses when the use case, brief, an image's role or
@@ -937,7 +937,7 @@ None new: the door is local, on stdio; what it sends a judge goes through the sa
    worker's `SHIPPED` and the shipped catalogue cannot drift apart. The Apache-2.0
    licence text shipped beside hosted weights is re-owned by milestone 6, when weights
    are hosted.
-4. **The note.** `docs/plans/m2-note.md`, in the form of `m1d-note.md`: each clause of row
+4. **The note.** `docs/plans/archive/m2-note.md`, in the form of `m1d-note.md`: each clause of row
    2 with the tests that show it, the spend, what a reader should not assume, what moved
    to the carry-over list, and what milestone 3 and E start from.
 
@@ -999,7 +999,7 @@ re-owning it would move the milestone's own row. So the clause is: every carry-o
 owned by milestone 2 closed, re-owned or dropped with a line, but that one, named as open in
 the note. As reworded, every clause is shown: the tests
 built and named above, the moved ones each with a line on its row, the note
-(`docs/plans/m2-note.md`) with `scripts/tests/test-notes.sh` reading it (it must cite at
+(`docs/plans/archive/m2-note.md`) with `scripts/tests/test-notes.sh` reading it (it must cite at
 least 30 tests that exist), and the rows: closed (what X1 did not build; rung 2 of the two
 tools; the time of `check (ubuntu-22.04)` on `main`), re-owned with a line (the order of a
 segmenter's answer and two needs of one capability, to milestone 3; an unacknowledged

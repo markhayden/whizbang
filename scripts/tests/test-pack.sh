@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The pack's Python tests and how they are run (docs/plans/m1c-local-pack.md, task C1b, and
+# The pack's Python tests and how they are run (docs/plans/archive/m1c-local-pack.md, task C1b, and
 # the two rows of "Rules" on `uv` and on the pack's tests).
 #
 # - The runner, pack/tests/run.py, ends itself at its limit: shown with a test that blocks.
@@ -196,7 +196,7 @@ grep -x -F "          cache-directories: \${{ runner.temp }}/uv-python" "$workfl
   fail "CI installs the Python into the folder it caches"
 
 # What uv may be told to do in this repo, so that it contacts no host the owner has not
-# approved (docs/plans/m1c-local-pack.md, "Origins"). Three rules, over the lines of tracked
+# approved (docs/plans/archive/m1c-local-pack.md, "Origins"). Three rules, over the lines of tracked
 # files. The script tests are left out: they plant such lines on purpose.
 #
 # 1. Every line that installs a Python with uv names GitHub's releases as the only place to

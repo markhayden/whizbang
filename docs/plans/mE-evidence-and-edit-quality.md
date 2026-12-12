@@ -2,8 +2,8 @@
 
 Draft 19, 2026-11-25, written from `main` at 0985bfd9 (the tag `m7`, the merge of #312, the
 note of milestone 7), after eighteen outside review rounds, the last of which approved it ("Review rounds", at the end). Milestone E is `SPEC.md` section 16, row E, "Evidence and edit
-quality". Its first slice ran beside milestone 5 (`docs/plans/e1-judge-format-loop.md`,
-`docs/plans/e1-note.md`) and chose the default judge and kept the submission format on
+quality". Its first slice ran beside milestone 5 (`docs/plans/archive/e1-judge-format-loop.md`,
+`docs/plans/archive/e1-note.md`) and chose the default judge and kept the submission format on
 descriptive evidence. This plan is the rest of the milestone: every unverified tool and
 recipe taken up the ladder, the evaluations that decide what milestone 8 builds, and every
 carry-over row that names E (the table "Carry-over rows owned by milestone E", below).
@@ -46,8 +46,8 @@ further segmenter.
    confirmed by a person" until then.
 3. **The owner's own pictures moved to E** (2026-11-20, plan m4, "What the owner decided",
    6), where each tool is tested hard on them.
-4. **E's first slice ran beside milestone 5** (2026-11-20, `docs/plans/m4-note.md`), and
-   settled 36.12 dollars of the milestone's 100 (`docs/plans/e1-note.md`, "Spend").
+4. **E's first slice ran beside milestone 5** (2026-11-20, `docs/plans/archive/m4-note.md`), and
+   settled 36.12 dollars of the milestone's 100 (`docs/plans/archive/e1-note.md`, "Spend").
 5. **Spend controls stay a guard and a record** (`SPEC.md` section 6). Nothing new is built
    to hold spend beyond what a round needs to stay inside its cap.
 6. **A plan is approved by two or more outside review rounds** (`AGENTS.md`, "Working with

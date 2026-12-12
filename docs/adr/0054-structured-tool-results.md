@@ -7,8 +7,8 @@ that ended.
 Date: 2026-12-08; amended by task B5a, 2026-12-08 (the rule for a result without
 structured content, the two ways of giving up, the error's words, how the run route names
 the tool, the revision the stdio server keeps, and the evidence picture over stdio)
-Spec: sections 1, 3 and 10; the spec of milestone U (`docs/plans/mU-playground-redesign.md`),
-section 2, item 9 (D-03); plan mU (`docs/plans/mU-build.md`), tasks B0d and B5a; ADR 0031,
+Spec: sections 1, 3 and 10; the spec of milestone U (`docs/plans/archive/mU-playground-redesign.md`),
+section 2, item 9 (D-03); plan mU (`docs/plans/archive/mU-build.md`), tasks B0d and B5a; ADR 0031,
 ADR 0035, ADR 0041, ADR 0045
 
 ## Context

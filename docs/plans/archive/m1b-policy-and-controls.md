@@ -11,7 +11,7 @@ Reviewed in six rounds. Scope, order and every area but one are settled; the led
 arithmetic is deliberately settled in task I2, with code in hand ("Decisions", the last
 item). Checkpoint 1A is closed and tagged `m1a`; building starts with task B0.
 
-Checkpoint 1A closed on 2026-11-14 (`docs/plans/m1a-note.md`). This revision is written
+Checkpoint 1A closed on 2026-11-14 (`docs/plans/archive/m1a-note.md`). This revision is written
 from `main` at that tag: the code, ADRs 0001 to 0009, and the carry-over list as the exit
 check left it.
 
@@ -644,7 +644,7 @@ temporary folder: no task below is run against a store or a models directory tha
 
 ### B0. Entry check
 
-**Depends on:** the tag `m1a`. **Reads:** `docs/plans/m1a-note.md`; `docs/carry-over.md`.
+**Depends on:** the tag `m1a`. **Reads:** `docs/plans/archive/m1a-note.md`; `docs/carry-over.md`.
 Nothing is left for it to decide: D8, D9 and D13 are settled above.
 
 - [x] The carry-over rows that "Carry-over rows and their tasks" gives a new owner are
@@ -2633,11 +2633,11 @@ and every script test passes on both runners.
 - [x] The test kit's fake ledger is removed, or kept with a line saying what still uses it.
 - [x] `just check` is inside its budget; the timing table is in the note, with each crash
       sweep's time alone.
-- [x] `docs/plans/m1b-note.md`: what shipped, what B0 changed in this plan, the timing
+- [x] `docs/plans/archive/m1b-note.md`: what shipped, what B0 changed in this plan, the timing
       table, what was spent (nothing), what moved to the carry-over list.
 - [x] Tag `m1b`. (Tagged at the merge of pull request #138.)
 
-**As built, 2026-11-15**, box by box. The note is `docs/plans/m1b-note.md`.
+**As built, 2026-11-15**, box by box. The note is `docs/plans/archive/m1b-note.md`.
 
 - The row and the five cases: the note, "The clauses of the spec's row, each with its
   tests"; every test it names is held to exist by `scripts/tests/test-notes.sh`, which
@@ -2973,7 +2973,7 @@ them. The four findings left open by round 6 are in the appendix and are histori
 **The final revision, draft 13, after the tag `m1a` (2026-11-14).** No round was run on
 it: it changes no scope. What changed:
 
-- D8, D9 and D13 are stated as fact, from `docs/plans/m1a-note.md` and ADR 0009, and B0
+- D8, D9 and D13 are stated as fact, from `docs/plans/archive/m1a-note.md` and ADR 0009, and B0
   is a short check of the carry-over rows.
 - The carry-over rows were read again at the tag. Six are new to 1B: four tooling rows
   the exit check re-owned (X3 to X6, small tasks of the scripts strand), the roster and

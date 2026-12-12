@@ -1,4 +1,4 @@
-//! A location through a homography (plan `docs/plans/m2c-milestone-2.md`, task A2, item 2;
+//! A location through a homography (plan `docs/plans/archive/m2c-milestone-2.md`, task A2, item 2;
 //! squint's `crates/squint-core/src/frames/aligned.rs`): a box on an aligned frame maps to the
 //! image the frame was warped from, and back.
 

@@ -2,8 +2,8 @@
 # The jobs of CI (.github/workflows/ci.yml) and the recipes they run.
 #
 # On the macOS runner the script tests alone took three to five and a half minutes, which
-# put the one job over its budget of ten (docs/plans/m1c-local-pack.md, tasks C0 and C0b),
-# and the Linux runner's one job was over it too (docs/plans/m2b-checkpoint-1d.md, task
+# put the one job over its budget of ten (docs/plans/archive/m1c-local-pack.md, tasks C0 and C0b),
+# and the Linux runner's one job was over it too (docs/plans/archive/m2b-checkpoint-1d.md, task
 # F1, item 5). So each runner runs `just ci` as jobs side by side: `check (<runner>)`
 # runs `just ci-without-scripts` and `scripts (<runner>)` runs `just ci-scripts`. Later the
 # release build and what follows it took `check (macos-15)` to 13 to 15 minutes of its 15,

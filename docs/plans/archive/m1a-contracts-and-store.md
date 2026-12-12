@@ -509,7 +509,7 @@ completed status, and every diagnostic written before it ended is readable.
       whole.
 - [x] `just check` is inside its budget; the timing table is in the note.
 - [x] The generated reference lists `grow` and `check` and is current.
-- [x] `docs/plans/m1a-note.md`: what shipped, what the two proofs changed about the contract,
+- [x] `docs/plans/archive/m1a-note.md`: what shipped, what the two proofs changed about the contract,
       the timing table, what moved to the carry-over list.
 - [x] `port-module` is corrected from its uses in A9 and A10, and now includes writing the
       tool record.

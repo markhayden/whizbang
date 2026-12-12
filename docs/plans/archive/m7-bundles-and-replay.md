@@ -8,7 +8,7 @@ bundles | Deferred to milestone 7", section 7's rascal row "Replay from a journa
 bundles | Deferred | Milestone 7" and its playground row "Comparisons between saved runs;
 saved examples; invocation bundles; guided chain replay | Deferred, required | Milestone 7",
 every carry-over row that names milestone 7 (the table "Carry-over rows owned by milestone
-7", below), and what `docs/plans/m6-note.md` says milestone 7 owes: those clauses, "replay
+7", below), and what `docs/plans/archive/m6-note.md` says milestone 7 owes: those clauses, "replay
 from the store", and the rows milestone 6 opened or re-owned for 7.
 
 After milestone 7 come E, then 8 (the owner's decision of 2026-11-24, `SPEC.md` section 16).
@@ -48,7 +48,7 @@ no local fill or judge is built.
    8's (fill and judge local and self-hosted, the front's fault forms, its bridge's cancel
    window).
 2. **The playground's surfaces are designed in Paper first** (as milestone 5's were,
-   `docs/plans/m5-the-playground.md`, "Words this plan uses", "A screen"), in the hybrid
+   `docs/plans/archive/m5-the-playground.md`, "Words this plan uses", "A screen"), in the hybrid
    style, dark screens only, components kept in light too. The orchestrator draws them with
    the owner (G1).
 3. **Spend controls stay a guard and a record** (the owner's standing rule, `SPEC.md`
@@ -510,7 +510,7 @@ a page of its own beside "Playground · hybrid", dark screens, the components on
    wants it drawn; otherwise U1 shows them in Home's present design.
 
 G1 ends with a table, "What the design shows that the engine cannot back yet", in milestone
-5's form (`docs/plans/m5-the-playground.md`), written into this plan by the orchestrator in
+5's form (`docs/plans/archive/m5-the-playground.md`), written into this plan by the orchestrator in
 G1's pull request: each element the engine lacks, and whether it is left out, shown in the
 engine's terms, or added by a named item of U1 or U2. A change of the design that changes
 what U1 or U2 builds beyond that table is a change of this plan, with its review rounds.
@@ -999,7 +999,7 @@ step, and replays one run offline or live with its report; built as G1's designs
    by their titles; a step, an example or Run again left as it is makes the recorded call;
    Bundle chain says what it saved), and five follow-ups owned by milestone 8 in the
    carry-over list.
-2. **The note**, `docs/plans/m7-note.md`, in milestone 6's shape: the row's clauses each with
+2. **The note**, `docs/plans/archive/m7-note.md`, in milestone 6's shape: the row's clauses each with
    its evidence (held by `scripts/tests/test-notes.sh`), the timing report by suite and by
    job, the spend (none), what moved to the carry-over list, and what a reader should not
    assume (a live replay repeats the call, not the answer; a bundle holds the person's
@@ -1012,7 +1012,7 @@ step, and replays one run offline or live with its report; built as G1's designs
    row is re-owned with that line to the first live run on or after each date, milestone E's.
 5. **The tag `m7`**, by the orchestrator, on the note's merge.
 
-   *As it went (2026-11-25):* items 2 to 4 in one pull request: `docs/plans/m7-note.md`,
+   *As it went (2026-11-25):* items 2 to 4 in one pull request: `docs/plans/archive/m7-note.md`,
    held by `scripts/tests/test-notes.sh`; `SPEC.md` sections 3, 6, 7, 11 and 16; and the
    Google rows re-owned to milestone E. Section 11 already named `runs bundle`, `runs
    replay` and `bundle import|show|list|delete` (B1, R1); it gained `store delete --example`

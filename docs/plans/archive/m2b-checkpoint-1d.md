@@ -1,7 +1,7 @@
 # Plan: the rest of checkpoint 1D
 
 Draft 4, 2026-11-18, from `main` at 4f4ca15 (the first slices merged). What checkpoint
-1D still owes after the slices of `docs/plans/m2a-first-slices.md` (closed; its table
+1D still owes after the slices of `docs/plans/archive/m2a-first-slices.md` (closed; its table
 "What 1D still owes after R"), in the order the owner asked for it while trying real
 pictures: first point and box requests on SAM 3 and picking one instance out of several,
 from the command line; then the faults found in use; then the rest of `SPEC.md` section
@@ -428,7 +428,7 @@ them, each with a test against a fake model."
    point and box, on SAM 3 and on Tiny, and the peak memory with SAM 3's two models
    resident, in `docs/results/m1d-segment-coverage.md` as fields: the commit, the
    models' revisions, each time, the memory. No picture of the owner's.
-5. **The note.** `docs/plans/m1d-note.md`, in the form of `m1c-note.md`: each clause of
+5. **The note.** `docs/plans/archive/m1d-note.md`, in the form of `m1c-note.md`: each clause of
    row 1D with the tests that show it, what a reader should not assume, what moved to
    the carry-over list, and what milestone 2 and 3 start from.
 

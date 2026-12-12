@@ -70,7 +70,7 @@ that said something was still to come; and under "Kinds", that a backend which n
 recipient must not declare a version written as a bare identity, which ADR 0015
 already decided. No decision changed.
 Amended: 2026-11-15, a thirteenth note, with task N3a of checkpoint 1C
-(`docs/plans/m1c-local-pack.md`). The table `models` is given its two keys: `dir`,
+(`docs/plans/archive/m1c-local-pack.md`). The table `models` is given its two keys: `dir`,
 where the models directory is, and `download_least_kib_per_second`, the least rate
 of a download ("What the file holds"). Added to "The digest": the table is one more
 field, hashed only when it gives a key, so no digest of a file without one moved;
@@ -102,7 +102,7 @@ Amended: 2026-11-17, a seventeenth note, with task P6b of checkpoint 1C. Added u
 kind `pack`": what one request names and is queued with, its files verified before a
 load, and the one rule for a local table that the kind and the wiring share.
 Amended: 2026-11-18, an eighteenth note, with task F1 of plan 1D
-(`docs/plans/m2b-checkpoint-1d.md`, item 1). Added: "When the env file is asked for".
+(`docs/plans/archive/m2b-checkpoint-1d.md`, item 1). Added: "When the env file is asked for".
 Changed in "Both files, each time" and "A download's token": a config that names a
 variable is read without an env file, and hands no backend a key; the command asks for
 the env file, from the backends it chose. `LoadRefused::NoEnvFile` is gone.

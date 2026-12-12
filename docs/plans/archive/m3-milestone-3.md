@@ -1,7 +1,7 @@
 # Plan: milestone 3
 
 Draft 6, 2026-11-18, from `main` at 57eeec2 (the merge of F1's second pull request, #198, and
-the note of milestone 2, `docs/plans/m2-note.md`). Milestone 3 is `SPEC.md` section 16, row 3,
+the note of milestone 2, `docs/plans/archive/m2-note.md`). Milestone 3 is `SPEC.md` section 16, row 3,
 "Rascal and edit evaluation": "Each task and operation in section 7 passes its acceptance
 case, and each model-based recipe has its ladder record with rungs 1 and 2 scored or
 credited from earlier evidence, with SAM 3 for masks and Bria through fal for fills; a mask
@@ -170,7 +170,7 @@ G1's (item 4), not fixed here.
 
 - [x] Done when:
   `evidence::the_use_cases_record_names_a_commit_of_this_tree_and_holds_no_secret` passes on
-  the record with both judges' lines; P1's last clause in `docs/plans/m2c-milestone-2.md`
+  the record with both judges' lines; P1's last clause in `docs/plans/archive/m2c-milestone-2.md`
   ticked with a line naming this pull request; the carry-over row on P1's live evidence
   closed.
 
@@ -1237,7 +1237,7 @@ and the milestone's note is written.
    Google price rows (row on introductory prices) read again on or after their dates if B1
    runs after 2026-11-30, else re-owned with a line; two needs of one capability, a real
    prober, and the generation's names (rows owned "3 or later") each decided with a line.
-5. **The note.** `docs/plans/m3-note.md`, in the form of `m2-note.md`: each clause of row 3
+5. **The note.** `docs/plans/archive/m3-note.md`, in the form of `m2-note.md`: each clause of row 3
    with the tests that show it, the spend, what a reader should not assume, what moved to the
    carry-over list, and what milestone 4 and E start from.
 
@@ -1388,7 +1388,7 @@ item under "What the owner must answer"). Moved to milestone E (B1, "Amended by 
    round, and the masks made on them), and `FAL_KEY` put by you in the env file whizbang reads
    by `--env-file`: yes/no. No other fal host is contacted.
 3. I need you to run, on your Mac, the baseline gate milestone 2 left with you
-   (`docs/plans/m2-note.md`, "What the owner still has to do") and, once G1 lands, its live
+   (`docs/plans/archive/m2-note.md`, "What the owner still has to do") and, once G1 lands, its live
    rerun (`whizbang eval baseline --live`, about 0.50 dollars to Anthropic), and to hand the
    orchestrator what each prints and writes: yes/no.
 4. I need you to place the pictures of rascal's `seam-03` corpus in a folder on your Mac, and

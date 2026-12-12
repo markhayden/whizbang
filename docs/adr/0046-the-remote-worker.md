@@ -17,7 +17,7 @@ one call at a time behind a bounded queue; cooperative cancellation; a restart f
 in flight and replays nothing; the device chosen at runtime), section 5 (segment, self-hosted,
 milestone 6), section 6 ("Spend": GPU time on a self-hosted backend, as amended by this record),
 section 9 (a remote backend reports the model files it runs by hash); plan
-`docs/plans/m6-http-and-remote-hosting.md`, "The remote worker", task P1 and task R1 (the
+`docs/plans/archive/m6-http-and-remote-hosting.md`, "The remote worker", task P1 and task R1 (the
 client's section, "The kind `remote`"). Amends ADR 0020, "The HTTP codec, on paper", to "as built", and ADR 0024
 with the client's way of frames, its control send and the prober.
 

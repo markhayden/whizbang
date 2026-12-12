@@ -1,5 +1,5 @@
 //! `change_map` and `edge_similarity`: two flat images in one grid compared on structure
-//! (plan `docs/plans/m2c-milestone-2.md`, task X1, item 9). Both images are brought to one
+//! (plan `docs/plans/archive/m2c-milestone-2.md`, task X1, item 9). Both images are brought to one
 //! working size and their luminance lightly blurred; edges are gradient magnitudes, agreement
 //! the normalised cross-correlation of the two edge maps, and the change map the absolute
 //! difference of the locally contrast-normalised luminances.
