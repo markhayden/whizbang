@@ -33,7 +33,7 @@ Amended: 2026-11-15, after the review of task W1. Changed, in the limit that a r
 answer is of one request: a need states its own number of requests and preparing a
 call multiplies by it, where a wrapper around the backends (`spend::PerCall`)
 multiplied every need of every action by one number.
-Amended: 2026-11-18, with task F1 of plan m3 (`docs/plans/m3-milestone-3.md`, item 3).
+Amended: 2026-11-18, with task F1 of plan m3 (`docs/plans/archive/m3-milestone-3.md`, item 3).
 Added: "A price for each call".
 Spec: section 4, "Backends"; section 6, "Spend"
 

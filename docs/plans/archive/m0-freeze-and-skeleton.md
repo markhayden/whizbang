@@ -214,7 +214,7 @@ Read-only. Before anything in this track changes a repo.
       outputs, lab folders, local data and anything else git does not track. Each folder or
       file that could not be rebuilt gets its own line.
 - [x] A disposition for each line: merge, archive tag, hand to its owner, or discard with a
-      reason. Written to `docs/plans/m0-inventory.md`.
+      reason. Written to `docs/plans/archive/m0-inventory.md`.
 - [x] Known at the time of writing, to be confirmed by the inventory: rascal's checkout is
       behind its remote and has an uncommitted edit to `labs/segment-01/candidates.md` that
       belongs to the owner; wafflery has two session-grant branches that are not on `main`;
@@ -300,7 +300,7 @@ inventory shows the outcome of each ignored line.
 ### Checkpoint F
 
 - [x] Four tags on four remotes.
-- [x] `docs/plans/m0-inventory.md` has no line without an outcome.
+- [x] `docs/plans/archive/m0-inventory.md` has no line without an outcome.
 - [x] The "To finish before the freeze" table in the carry-over list is empty.
 
 ## Track B: the baseline
@@ -427,7 +427,7 @@ missing file, and six recorded errors for one model.
 ## Exit check for milestone 0
 
 - [x] Checkpoints S, F and B pass.
-- [x] `docs/plans/m0-note.md`: what shipped, the timing table, spend.
+- [x] `docs/plans/archive/m0-note.md`: what shipped, the timing table, spend.
 - [ ] Tag `m0`.
 
 Checked on 2026-11-11 at `main` 27d3fc3; the evidence is in `m0-note.md`. The tag `m0` is made by

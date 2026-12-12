@@ -8,7 +8,7 @@
 # The pinned Python is the version in pack/.python-version, installed by `uv` and found by
 # it here. Finding it contacts nothing: `uv` is started offline, with no user's
 # configuration, with downloads of a Python turned off, and with the three bounds of the row
-# of "Rules" on `uv` (docs/plans/m1c-local-pack.md). Where it is not installed, this fails
+# of "Rules" on `uv` (docs/plans/archive/m1c-local-pack.md). Where it is not installed, this fails
 # and names the command that installs it, which downloads it (an origin the owner approved
 # for this use; see the plan's "Origins").
 #

@@ -380,7 +380,7 @@ known case that does not, and it goes with rascal's recipes to milestone 3
 
 ### A call's plan
 
-Added with plan m4 (`docs/plans/m4-the-loop-and-a-release.md`), task K1, item 1. A loop
+Added with plan m4 (`docs/plans/archive/m4-the-loop-and-a-release.md`), task K1, item 1. A loop
 needs what fixed needs cannot give: fewer attempts when the cap of one call covers fewer,
 and to go on without a judge when none is ready. So an action may **plan**.
 

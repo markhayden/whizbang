@@ -2,7 +2,7 @@
 
 Status: accepted. Amended by ADR 0053 (below, "Amended: a model by name, and labels").
 Date: 2026-11-18
-Spec: sections 4 ("Experimental tools"), 7, 8 and 10; plan m2c (`docs/plans/m2c-milestone-2.md`),
+Spec: sections 4 ("Experimental tools"), 7, 8 and 10; plan m2c (`docs/plans/archive/m2c-milestone-2.md`),
 task X1, items 1 to 5 and 7; ADR 0008, ADR 0017, ADR 0020, ADR 0031
 
 ## Context

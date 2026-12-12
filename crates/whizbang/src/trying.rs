@@ -1,5 +1,5 @@
 //! `whizbang try <tool>` and `whizbang eval tool <tool> --set <set>` (plan
-//! `docs/plans/m2c-milestone-2.md`, task X1, item 5): a tool's read of one pair, with no
+//! `docs/plans/archive/m2c-milestone-2.md`, task X1, item 5): a tool's read of one pair, with no
 //! judge; and its read of each item of a set, scored against the set's labels on rung 2
 //! ([`whizbang_eval::tool`]).
 //!

@@ -20,8 +20,10 @@ If one is missing, ask the orchestrator. Do not guess.
 
 ## Checklist
 
-- [ ] 1. Read `AGENTS.md`, the task in the plan file (its boxes and its "Done when"), the
-      parts of `SPEC.md` it cites, and every row of `docs/carry-over.md` that names the task.
+- [ ] 1. Read `AGENTS.md`, your brief, the task in the plan file (its boxes and its "Done
+      when"), the parts of `SPEC.md` it cites, and every row of `docs/carry-over.md` that names the
+      task (search the file for the task's id; do not read it whole) or that your brief
+      names; nothing else unless the brief or `AGENTS.md` points to it.
       Finding no row that names the task is normal.
 - [ ] 2. Choose a slug: the milestone, the task and two or three words, such as
       `m0-s6-describe-pretty`. Make the worktree with `scripts/worktree.sh add <slug>`, run
@@ -58,7 +60,7 @@ If one is missing, ask the orchestrator. Do not guess.
 - [ ] 6. Update what the change affects: `SPEC.md`, the reference (`just docs`), and
       `docs/carry-over.md`. A change to the spec that alters scope, architecture or
       what a milestone holds is not made inside a task: it needs the review rounds first
-      (`AGENTS.md`, "Working with the owner"), so stop and say so. Wording and accuracy,
+      (`docs/process.md`, "Plans, the spec and decisions"), so stop and say so. Wording and accuracy,
       to bring the spec in line with what the branch does, belong here. Tick, in this branch, each box of the task that the branch
       makes true once it merges. A box about something that happens after the pull request
       opens (a later exercise, a merge by someone else of something else)
@@ -117,7 +119,7 @@ If one is missing, ask the orchestrator. Do not guess.
       "co-authored-by" or "generated with" and is not refused: go through those. Then
       open the pull request against `main`.
 - [ ] 11. Wait for CI on the head. Its first job, `changes`, plans which of the others run
-      and where (`scripts/ci-plan.sh`; `AGENTS.md`, "Commands"): on a pull request,
+      and where (`scripts/ci-plan.sh`; `docs/process.md`, "Commands in full"): on a pull request,
       `check (macos-15)`, `check (ubuntu-22.04)`, `sweeps (macos-15)`, `sweeps (ubuntu-22.04)`,
       `scripts (ubuntu-22.04, shard 1)`, `scripts (ubuntu-22.04, shard 2)`, `release (ubuntu-22.04)`,
       `e2e (macos-15, shard 1)`, `e2e (macos-15, shard 2)`, `e2e (ubuntu-22.04, shard 1)` and

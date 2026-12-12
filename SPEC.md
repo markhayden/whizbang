@@ -1099,7 +1099,8 @@ budget is not raised without the owner.
 
 Agents write most of this code. These pieces exist from milestone 0.
 
-**`AGENTS.md`** is the one instruction file for any agent, whatever its vendor. It starts from
+**`AGENTS.md`** is the one instruction file for any agent, whatever its vendor; the detail
+that only some tasks need is in `docs/process.md`, which it points to. It starts from
 the rules of the old coordination repo, cut to what one repo needs: where agents may work, the
 boundaries in section 15, secrets and private data, the definition of done, how to work with
 the owner, and known gotchas.
@@ -1236,7 +1237,7 @@ ended.
 | 6 | HTTP and remote hosting | User story 1 runs: the engine API with its negative tests, SAM 3 on a GPU host with parity inside the 1D tolerance, Bria through fal |
 | 7 | Bundles and replay | Invocation bundles and journal replay; saved-run comparisons, saved examples and guided chain replay in the playground |
 | E | Evidence and edit quality | Runs after milestone 7 and before milestone 8, not beside the numbered milestones (the owner's decision of 2026-11-24). Its evaluations decide what 8 builds: a further segmenter, and how local fill and judge are scored. Every unverified tool and recipe is taken up the ladder, squint's first and the most doubtful first, until each is admitted, experimental or dropped. Per-subject comparison climbs rung 3, and rung 4 on a fresh confirmation set; `regions`, `classes` and `outline` are each brought in as experimental tools and scored on rungs 1 and 2, on SAM 3 where that works and on their old segmenter as a catalogue entry where it does not, and those that pass go on; the submission format is redesigned so small models can follow it; job requirements carry colour, count and lettering in a new set version. Each change is admitted through its gate. A use case of `check` whose gate on fresh data is not run or not cleared in E ends E unverified, the default it was |
-| U | Playground redesign | Runs beside milestone E, after 7 and before 8 (the owner's decision of 2026-12-07); its spec is `docs/plans/mU-playground-redesign.md`. The new interface replaces `ui/` in one pull request, every kept playground item of section 7 passes its Chrome case on it, and every finding of E's walkthroughs of the playground (O1) is closed or moved to a named row of `docs/carry-over.md` |
+| U | Playground redesign | Runs beside milestone E, after 7 and before 8 (the owner's decision of 2026-12-07); its spec is `docs/plans/archive/mU-playground-redesign.md`. The new interface replaces `ui/` in one pull request, every kept playground item of section 7 passes its Chrome case on it, and every finding of E's walkthroughs of the playground (O1) is closed or moved to a named row of `docs/carry-over.md` |
 | 8 | More local models | Each cell section 5 assigns to this milestone passes conformance: fill and judge, each both local and self-hosted; plus any further segmenter the evaluations call for |
 
 Checkpoints 1A to 1D each end with a note. Milestones 2 and 3 need 1A and 1B; they need 1C and

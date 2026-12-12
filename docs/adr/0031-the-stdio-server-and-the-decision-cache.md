@@ -6,7 +6,7 @@ Date: 2026-11-18
 Amended: 2026-11-19, with task K2 of plan m4. Changed under "The decision cache": a hit
 answers with the earlier run's findings too, and a run that kept no document of what it
 decided is not answered from.
-Spec: sections 1, 3, 9 and 17; plan m2c (`docs/plans/m2c-milestone-2.md`), task M1;
+Spec: sections 1, 3, 9 and 17; plan m2c (`docs/plans/archive/m2c-milestone-2.md`), task M1;
 ADR 0008, ADR 0009, ADR 0020
 
 ## Context

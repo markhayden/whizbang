@@ -12,8 +12,8 @@ segmenter** (`eomt-ade20k`: EoMT large trained on ADE20K, which labels every pix
 one of 150 classes; plan mE, task T2, ADR 0053). The catalogue is the
 list of models a build can install, and it is built into the binary
 (`crates/whizbang/src/catalogue.json`; task N5 of checkpoint 1C,
-`docs/plans/m1c-local-pack.md`, and task T1 of checkpoint 1D,
-`docs/plans/m2b-checkpoint-1d.md`). On a Mac with nothing installed yet:
+`docs/plans/archive/m1c-local-pack.md`, and task T1 of checkpoint 1D,
+`docs/plans/archive/m2b-checkpoint-1d.md`). On a Mac with nothing installed yet:
 
 ```text
 $ whizbang models list

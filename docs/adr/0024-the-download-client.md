@@ -27,7 +27,7 @@ Spec: section 10, "Egress"
 
 ## Context
 
-Task N1 of checkpoint 1C (`docs/plans/m1c-local-pack.md`) puts a real `Downloader` behind
+Task N1 of checkpoint 1C (`docs/plans/archive/m1c-local-pack.md`) puts a real `Downloader` behind
 the checked downloader of ADR 0019: one blocking client over TLS, which follows nothing,
 streams a file to its sink, stops at the bytes it was asked for, and has three limits (to
 connect, between two reads, and a least rate). The plan's "Rules" say why its roots are

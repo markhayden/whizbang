@@ -4,7 +4,7 @@ The first slice of milestone E, "the default judge, the submission format, the l
 retries", ends with task L2 of `e1-judge-format-loop.md`. This note is written by L2's pull
 request from its branch, after the three rounds were run and the loop round was scored.
 Its slice ran beside milestone 5, as decided with the owner on 2026-11-20
-(`docs/plans/m4-note.md`).
+(`docs/plans/archive/m4-note.md`).
 
 ## The three outcomes
 

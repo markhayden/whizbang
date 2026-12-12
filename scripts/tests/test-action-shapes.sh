@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Appendix A of docs/plans/mU-playground-redesign.md is the table scripts/action-shapes.sh
+# Appendix A of docs/plans/archive/mU-playground-redesign.md is the table scripts/action-shapes.sh
 # prints from the build's description (plan mU, task B0f, item 6): a change to a descriptor
 # that leaves the appendix as it was fails here. And the script reads what it is given.
 source "$(dirname "$0")/lib.sh"
 
-plan=docs/plans/mU-playground-redesign.md
+plan=docs/plans/archive/mU-playground-redesign.md
 awk '/^## Appendix A/ { i = 1 } /^## Appendix B/ { i = 0 } i && /^\|/' "$plan" >"$tmp/kept"
 scripts/action-shapes.sh >"$tmp/made"
 [ -s "$tmp/kept" ] || fail "appendix A of $plan holds no table"

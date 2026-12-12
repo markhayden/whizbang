@@ -4,11 +4,11 @@ Status: accepted. Names ADR 0010 (what a backend says of cost) and ADR 0016 (the
 and the meter), and changes neither.
 Date: 2026-11-17
 Spec: section 6, "Money"; plan 2A, task S2, item 1
-Amended: 2026-11-18, with task F1 of plan 1D (`docs/plans/m2b-checkpoint-1d.md`, item 2),
+Amended: 2026-11-18, with task F1 of plan 1D (`docs/plans/archive/m2b-checkpoint-1d.md`, item 2),
 from the review of the first verdict. Changed under "What a request cost": a status of
 success the adapter does not list costs its bound, where it cost nothing. Added: "A long
 prompt", "A turn cut off at the output ceiling" and "What a turn records".
-Amended: 2026-11-18, with task P1 of plan m2c (`docs/plans/m2c-milestone-2.md`, item 4).
+Amended: 2026-11-18, with task P1 of plan m2c (`docs/plans/archive/m2c-milestone-2.md`, item 4).
 Added: "Google and OpenAI". Amended: 2026-11-19, with the fix of the Google judge from
 the gate run of the details first: added "A Google turn's thinking is its output".
 Amended: 2026-11-25, with task A0 of plan mE (`docs/plans/mE-evidence-and-edit-quality.md`,

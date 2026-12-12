@@ -44,7 +44,7 @@ binding they belong to; a byte bound on every message and payload; nothing in it
 path; one codec for the local worker and one for HTTP, each the simplest that meets the
 bounds.
 
-The plan of checkpoint 1C (`docs/plans/m1c-local-pack.md`, decision D2) fixes what the
+The plan of checkpoint 1C (`docs/plans/archive/m1c-local-pack.md`, decision D2) fixes what the
 protocol is, and leaves the bytes to this record. Two rows of `docs/carry-over.md` are
 answered here: what a segmenter adapter took and gave beside the segment interface (its
 settings, its diagnostics, the order of its answer), and that nothing bounded what is

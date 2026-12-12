@@ -1,4 +1,4 @@
-//! `align` (plan `docs/plans/m2c-milestone-2.md`, task A2, item 2): squint's estimator gives
+//! `align` (plan `docs/plans/archive/m2c-milestone-2.md`, task A2, item 2): squint's estimator gives
 //! here what it gave in squint, on squint's own vectors; a known homography is recovered on
 //! synthetic pairs within the error its record states; and the aligned frame is bound onto
 //! the image it was warped from by the homography it was warped with.

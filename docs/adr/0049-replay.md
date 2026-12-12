@@ -18,7 +18,7 @@ evaluation, "every repetition is a fresh trial"); plan m7, task R1
 
 Milestone 7 makes a stored run again, from its own store or from a bundle imported into
 one, and compares what the new run made with what the old one made
-(`docs/plans/m7-bundles-and-replay.md`, "Replay"). The spec names "journal replay" and
+(`docs/plans/archive/m7-bundles-and-replay.md`, "Replay"). The spec names "journal replay" and
 says no more.
 
 Rascal is the reference, never the authority. Its `inspect --replay` re-ran an

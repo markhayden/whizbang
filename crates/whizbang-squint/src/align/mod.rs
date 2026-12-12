@@ -8,7 +8,7 @@
 //! Ported from squint at the commit `docs/sources.toml` pins: the estimator from
 //! `crates/squint-tools/src/align/` (`mod.rs`, `flat.rs`, `gray.rs`, `linalg.rs`), in its
 //! arithmetic and order, since the baseline gate compares what it produced (plan
-//! `docs/plans/m2c-milestone-2.md`, task A2, item 2); the tool from
+//! `docs/plans/archive/m2c-milestone-2.md`, task A2, item 2); the tool from
 //! `crates/squint-tools/src/builtin/align.rs` ([`tool`]). The spherical estimator
 //! (`sphere.rs`) is not ported: whizbang's `align` registers flat images only
 //! (`docs/carry-over.md`). The record is `docs/reference/tools/align.md`.

@@ -20,7 +20,7 @@ description's version stays 4.
 Amended: 2026-11-15, with ADR 0010, after the review of task W1 of checkpoint 1B. Added:
 a need states how many requests one call may send its backend (`requests`). The
 description's version went from 4 to 5.
-Amended: 2026-11-18, with task Q1 of checkpoint 1D (`docs/plans/m2b-checkpoint-1d.md`).
+Amended: 2026-11-18, with task Q1 of checkpoint 1D (`docs/plans/archive/m2b-checkpoint-1d.md`).
 Added: "A feature a call chooses", a need that takes one more feature from the value of
 an argument (`feature_from`). The description's version went from 5 to 6.
 Spec: section 3, "The execution contract" and "Primitives, recipes and loops"; section 6,

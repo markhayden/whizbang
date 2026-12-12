@@ -13,7 +13,7 @@ a located retry ("The located retry"); `select` one mask at a time, `carry`'s co
 row by row, and one decode.
 Spec: section 3 ("Primitives, recipes and loops", "Nested calls", "Cancellation", "What a
 run publishes"), section 6 ("Spend"), section 7 ("Bounded check and retry: Kept, as nested
-calls"), section 16 row 4; plan m4 (`docs/plans/m4-the-loop-and-a-release.md`), task L1,
+calls"), section 16 row 4; plan m4 (`docs/plans/archive/m4-the-loop-and-a-release.md`), task L1,
 with L2 after it; ADR 0004 ("A call's plan"), ADR 0005 ("run/6"), ADR 0008, ADR 0016,
 ADR 0028, ADR 0033 ("A run from a step"), ADR 0035
 

@@ -477,7 +477,7 @@ unthreaded "$tmp/threads" | grep -F "good.sh" >/dev/null && fail "the rule passe
 # --- No search after a pipe is told to be quiet, anywhere under scripts/. With `pipefail`,
 # a quiet search stops at its first match; the command before it can then be killed while
 # it is still writing, and the pipeline fails though there was a match. It happened on the
-# Linux runner and not on macOS (AGENTS.md, "Gotchas"). The output goes to /dev/null
+# Linux runner and not on macOS (docs/process.md, "Gotchas in scripts, setup and releases"). The output goes to /dev/null
 # instead, and the search reads its input to the end. The words are put together here so
 # that these lines are not themselves taken for one.
 quiet_flag="-q"
@@ -507,7 +507,7 @@ quiet_after_pipe() {
   return 0
 }
 found=$(quiet_after_pipe scripts)
-[ -z "$found" ] || fail "a $search_word $quiet_flag after a pipe (send the output to /dev/null instead; AGENTS.md, Gotchas): $found"
+[ -z "$found" ] || fail "a $search_word $quiet_flag after a pipe (send the output to /dev/null instead; docs/process.md, Gotchas): $found"
 # The rule itself, on lines that break it and lines that do not.
 mkdir "$tmp/quiet"
 printf '%s\n' "echo x | $search_word $quiet_flag x" "  ls | $search_word -F $quiet_flag -e x && echo found" \

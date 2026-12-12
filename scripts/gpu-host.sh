@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The GPU host of the kind `remote`, on Modal (docs/plans/m6-http-and-remote-hosting.md, task
+# The GPU host of the kind `remote`, on Modal (docs/plans/archive/m6-http-and-remote-hosting.md, task
 # D1, item 3; ADR 0046; docs/guides/gpu-host.md). The orchestrator's alone, on the owner's Mac,
 # and a customer's for a host of their own: never in CI, never by a builder. It is not on the
 # allowed list, so it asks first.

@@ -43,7 +43,7 @@ accounts for every request in the ledger and releases the store at once.
 | This one | N1 | This note, the boxes, the carry-over rows, the spec's wording owed |
 
 Beside them, milestone E's first slice ran (#260, #262, #263, #264, #266, #267, #270, #276,
-#280); its note is `docs/plans/e1-note.md`. The title of #281 on GitHub names E's loop
+#280); its note is `docs/plans/archive/e1-note.md`. The title of #281 on GitHub names E's loop
 round, which is #280; its branch, `m5-gaps`, and its commits are the gaps.
 
 ## The clauses of the spec's row, each with its evidence
@@ -219,7 +219,7 @@ for, are not counted here.
 ## What the owner decided
 
 - **Milestone E's first slice ran beside this milestone,** as decided on 2026-11-20
-  (`docs/plans/m4-note.md`).
+  (`docs/plans/archive/m4-note.md`).
 - **Open questions 1 to 3 were built as their recommended answers:** Node pinned as a tool
   `just check` needs, npm's registry for the UI's packages, Preact and marked in the binary,
   `signal-hook` for the terminal's signals (U1, H1); the allowance shown "since the last
@@ -295,7 +295,7 @@ moved here.
   CI meets one); the macOS shard 1 near its 90 seconds, and `scripts (macos-15)` over the 10
   minutes (the owner's decisions); `.claude/skills/kickoff` and `review-merge` naming the old
   `e2e` jobs (the owner).
-- Left with milestone E, as `docs/plans/e1-note.md` opened them: the gate on fresh data for
+- Left with milestone E, as `docs/plans/archive/e1-note.md` opened them: the gate on fresh data for
   the default judge and for submission v2; the evidence test that does not hold the judge
   round's hand-copied tables; the evaluation-pictures repository's old name; the loop's
   finished pictures, owed to the owner's marks of the contact sheet.

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# A milestone's note names the tests that show what it claims (docs/plans/*-note.md). A
+# A milestone's note names the tests that show what it claims (docs/plans/*-note.md, and
+# docs/plans/archive/*-note.md once its milestone is tagged). A
 # test that was renamed or removed since would leave the note pointing at nothing, with
 # no check failing. So every test a note cites must exist.
 #
@@ -86,62 +87,62 @@ grep -r -F -e 'fn a_field_name_is_an_action_name_without_dashes(' crates >/dev/n
 
 # Every note there is.
 found=0
-for note in docs/plans/*-note.md; do
+for note in docs/plans/*-note.md docs/plans/archive/*-note.md; do
   [ -f "$note" ] || continue
   found=$((found + 1))
   gone=$(missing "$note")
   [ -z "$gone" ] || fail "$note cites tests that no file under crates/ defines: $(echo "$gone" | tr '\n' ' ')"
   case "$note" in
-    docs/plans/m[1-7]*-note.md) gone=$(chrome_missing_before "$note"); where="ui/e2e/ at $OLD_UI" ;;
+    docs/plans/archive/m[1-7]*-note.md) gone=$(chrome_missing_before "$note"); where="ui/e2e/ at $OLD_UI" ;;
     *) gone=$(chrome_missing "$note"); where="ui/e2e/" ;;
   esac
   [ -z "$gone" ] || fail "$note cites Chrome cases that $where does not hold: $(echo "$gone" | tr '\n' '|')"
 done
-[ "$found" -gt 0 ] || fail "no note under docs/plans"
+[ "$found" -gt 0 ] || fail "no note under docs/plans or docs/plans/archive"
 # The note of checkpoint 1A matches each clause of its row in the spec to tests: it cites many.
-[ "$(cited docs/plans/m1a-note.md | wc -l | tr -d ' ')" -ge 40 ] ||
-  fail "docs/plans/m1a-note.md cites fewer than 40 tests: its table of clauses is gone or is no longer read"
+[ "$(cited docs/plans/archive/m1a-note.md | wc -l | tr -d ' ')" -ge 40 ] ||
+  fail "docs/plans/archive/m1a-note.md cites fewer than 40 tests: its table of clauses is gone or is no longer read"
 
 # So does the note of checkpoint 1B, for its row and for the controls of section 6.
-[ "$(cited docs/plans/m1b-note.md | wc -l | tr -d ' ')" -ge 40 ] ||
-  fail "docs/plans/m1b-note.md cites fewer than 40 tests: its tables of clauses are gone or are no longer read"
+[ "$(cited docs/plans/archive/m1b-note.md | wc -l | tr -d ' ')" -ge 40 ] ||
+  fail "docs/plans/archive/m1b-note.md cites fewer than 40 tests: its tables of clauses are gone or are no longer read"
 
 # And the note of milestone 2 (plan 2C, task F1), for its row.
-[ "$(cited docs/plans/m2-note.md | wc -l | tr -d ' ')" -ge 30 ] ||
-  fail "docs/plans/m2-note.md cites fewer than 30 tests: its table of clauses is gone or is no longer read"
+[ "$(cited docs/plans/archive/m2-note.md | wc -l | tr -d ' ')" -ge 30 ] ||
+  fail "docs/plans/archive/m2-note.md cites fewer than 30 tests: its table of clauses is gone or is no longer read"
 
 # And the note of milestone 3 (plan m3, task B1), for its row.
-[ "$(cited docs/plans/m3-note.md | wc -l | tr -d ' ')" -ge 45 ] ||
-  fail "docs/plans/m3-note.md cites fewer than 45 tests: its table of clauses is gone or is no longer read"
+[ "$(cited docs/plans/archive/m3-note.md | wc -l | tr -d ' ')" -ge 45 ] ||
+  fail "docs/plans/archive/m3-note.md cites fewer than 45 tests: its table of clauses is gone or is no longer read"
 
 # And the note of milestone 4 (plan m4, task N1), for its row.
-[ "$(cited docs/plans/m4-note.md | wc -l | tr -d ' ')" -ge 50 ] ||
-  fail "docs/plans/m4-note.md cites fewer than 50 tests: its table of clauses is gone or is no longer read"
+[ "$(cited docs/plans/archive/m4-note.md | wc -l | tr -d ' ')" -ge 50 ] ||
+  fail "docs/plans/archive/m4-note.md cites fewer than 50 tests: its table of clauses is gone or is no longer read"
 
 # And the note of milestone 5 (plan m5, task N1), for its row: the Chrome cases of each kept
 # row of section 7, and the tests behind them and the guard's.
-[ "$(chrome_cited docs/plans/m5-note.md | wc -l | tr -d ' ')" -ge 50 ] ||
-  fail "docs/plans/m5-note.md cites fewer than 50 Chrome cases: its table of rows is gone or is no longer read"
-[ "$(cited docs/plans/m5-note.md | wc -l | tr -d ' ')" -ge 50 ] ||
-  fail "docs/plans/m5-note.md cites fewer than 50 tests: its table of clauses is gone or is no longer read"
+[ "$(chrome_cited docs/plans/archive/m5-note.md | wc -l | tr -d ' ')" -ge 50 ] ||
+  fail "docs/plans/archive/m5-note.md cites fewer than 50 Chrome cases: its table of rows is gone or is no longer read"
+[ "$(cited docs/plans/archive/m5-note.md | wc -l | tr -d ' ')" -ge 50 ] ||
+  fail "docs/plans/archive/m5-note.md cites fewer than 50 tests: its table of clauses is gone or is no longer read"
 
 # And the note of milestone 6 (plan m6, task N1), for its row: the engine API, its negative
 # tests, the kind remote, the story and the records of the live round.
-[ "$(cited docs/plans/m6-note.md | wc -l | tr -d ' ')" -ge 45 ] ||
-  fail "docs/plans/m6-note.md cites fewer than 45 tests: its table of clauses is gone or is no longer read"
+[ "$(cited docs/plans/archive/m6-note.md | wc -l | tr -d ' ')" -ge 45 ] ||
+  fail "docs/plans/archive/m6-note.md cites fewer than 45 tests: its table of clauses is gone or is no longer read"
 
 # And the note of milestone 7 (plan m7, task N1), for its row: bundles, replay, and the
 # playground's comparisons, examples and chains, with the Chrome cases of each.
-[ "$(cited docs/plans/m7-note.md | wc -l | tr -d ' ')" -ge 80 ] ||
-  fail "docs/plans/m7-note.md cites fewer than 80 tests: its table of clauses is gone or is no longer read"
-[ "$(chrome_cited docs/plans/m7-note.md | wc -l | tr -d ' ')" -ge 8 ] ||
-  fail "docs/plans/m7-note.md cites fewer than 8 Chrome cases: its table of clauses is gone or is no longer read"
+[ "$(cited docs/plans/archive/m7-note.md | wc -l | tr -d ' ')" -ge 80 ] ||
+  fail "docs/plans/archive/m7-note.md cites fewer than 80 tests: its table of clauses is gone or is no longer read"
+[ "$(chrome_cited docs/plans/archive/m7-note.md | wc -l | tr -d ' ')" -ge 8 ] ||
+  fail "docs/plans/archive/m7-note.md cites fewer than 8 Chrome cases: its table of clauses is gone or is no longer read"
 
 # And the note of milestone U (plan mU, task N1), for its acceptance: the engine items' tests
 # and the Chrome cases of each kept playground row of section 7, on the one interface.
-[ "$(cited docs/plans/mU-note.md | wc -l | tr -d ' ')" -ge 50 ] ||
-  fail "docs/plans/mU-note.md cites fewer than 50 tests: its table of clauses is gone or is no longer read"
-[ "$(chrome_cited docs/plans/mU-note.md | wc -l | tr -d ' ')" -ge 40 ] ||
-  fail "docs/plans/mU-note.md cites fewer than 40 Chrome cases: its table of clauses is gone or is no longer read"
+[ "$(cited docs/plans/archive/mU-note.md | wc -l | tr -d ' ')" -ge 50 ] ||
+  fail "docs/plans/archive/mU-note.md cites fewer than 50 tests: its table of clauses is gone or is no longer read"
+[ "$(chrome_cited docs/plans/archive/mU-note.md | wc -l | tr -d ' ')" -ge 40 ] ||
+  fail "docs/plans/archive/mU-note.md cites fewer than 40 Chrome cases: its table of clauses is gone or is no longer read"
 
 finished

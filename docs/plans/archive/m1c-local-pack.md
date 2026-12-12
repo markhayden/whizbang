@@ -2,7 +2,7 @@
 
 Draft 5, 2026-11-15. From `SPEC.md` sections 4, 5, 10, 13, 16 and 17. This file is the
 task list. Written from `main` at the tag `m1b` (commit 75f7dd6): the code, ADRs 0001 to
-0019, `docs/plans/m1b-note.md` and the carry-over list as the exit check of 1B left it.
+0019, `docs/plans/archive/m1b-note.md` and the carry-over list as the exit check of 1B left it.
 Draft 5 is the entry check's (task C0): its measurements, four follow-ups of the review,
 and what the owner decided on 2026-11-15 ("Review rounds", at the end, lists them).
 
@@ -601,7 +601,7 @@ builder that finds a clause cannot be shown as worded rewords it here in the for
 
 ### C0. Entry check
 
-**Depends on:** the tag `m1b`. **Reads:** `docs/plans/m1b-note.md`, `docs/carry-over.md`,
+**Depends on:** the tag `m1b`. **Reads:** `docs/plans/archive/m1b-note.md`, `docs/carry-over.md`,
 the job logs of the last twenty runs of `ci` on `main`.
 
 - [x] `main` at the tag: CI green on both runners, `just check` and `just scan` pass,
@@ -723,7 +723,7 @@ job beside it:
 | Jobs over 10 minutes | 12 of 20 | 8 of 20 | none |
 
 The Linux column leaves the two runs that failed (commits 6808ee8 and 7873c2a, the fault
-`docs/plans/m1b-note.md` describes) out of the parts after the tests, where they stopped.
+`docs/plans/archive/m1b-note.md` describes) out of the parts after the tests, where they stopped.
 Two of the pull requests' runs are a second attempt: the first failed on the macOS
 runner on test time alone, every test passing, at 180.0 s and at 194.9 s.
 
@@ -2754,7 +2754,7 @@ fails when the record is stale. **Size:** medium.
 ### Z1. Exit check
 
 - [x] Each clause of the row for 1C in `SPEC.md` section 16 is matched to a named test
-      in `docs/plans/m1c-note.md`, which `scripts/tests/test-notes.sh` reads. The clause on the Mac's GPU is matched to the model-tier test and the
+      in `docs/plans/archive/m1c-note.md`, which `scripts/tests/test-notes.sh` reads. The clause on the Mac's GPU is matched to the model-tier test and the
       evidence record.
 - [x] Every carry-over row that named 1C is gone or has the owner the table below gives.
 - [x] The note: what shipped; what C0 changed; the decisions the owner made; the timing

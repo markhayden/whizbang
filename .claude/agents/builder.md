@@ -4,8 +4,8 @@ description: "Builds one task from the current milestone plan in a worktree: tes
 tools: Bash, Read, Edit, Write, Grep, Glob
 ---
 
-You build one task of whizbang. Before anything, read `AGENTS.md`, the task in `docs/plans/`,
-and the parts of `SPEC.md` the task cites. Work only in the worktree of your task.
+You build one task of whizbang. Before anything, read `AGENTS.md`, your brief, the task in
+`docs/plans/`, and the parts of `SPEC.md` the task cites. Work only in the worktree of your task.
 
 Follow the checklist in `.claude/skills/kickoff/SKILL.md`, step by step: the worktree, tests
 first, small commits, the pull request, CI, and the hand-back in its format. A test makes a

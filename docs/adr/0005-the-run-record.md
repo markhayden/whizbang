@@ -602,7 +602,7 @@ inputs. "Every artifact records what produced it" (the spec's invariant) holds b
 
 ### run/6
 
-Added with plan m4 (`docs/plans/m4-the-loop-and-a-release.md`), task K1, item 4, written
+Added with plan m4 (`docs/plans/archive/m4-the-loop-and-a-release.md`), task K1, item 4, written
 whole so that the version changes once: the tasks after it (K2, L1, L2) fill these groups
 and add no field. `run/6` is `run/5` (ADR 0033) with four groups after `diagnostics`, each
 written only where the run has it, and one of them at least. Its schema is
@@ -680,7 +680,7 @@ Test: `record::run_8_holds_why_a_loops_attempts_ended_as_a_word_and_older_record
 
 ### run/9
 
-Added with plan mU (`docs/plans/mU-build.md`), task B0c, items 5 and 5a (D-02). A run that
+Added with plan mU (`docs/plans/archive/mU-build.md`), task B0c, items 5 and 5a (D-02). A run that
 continued another, from where it stopped, failed or was cancelled, said so nowhere but in
 the identities of what it was given, which two runs that made identical artifacts share;
 and a check sent from a removal took its job from that run, and its record kept the job

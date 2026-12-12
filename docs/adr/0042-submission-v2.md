@@ -4,7 +4,7 @@ Status: accepted.
 Date: 2026-11-21
 Spec: section 3 ("What every run records"), section 7 (the use cases), section 8 ("Marks"),
 section 16 (row E), section 17 (the submission "ported as is, then redesigned through the
-ladder"); plan `docs/plans/e1-judge-format-loop.md`, task F1
+ladder"); plan `docs/plans/archive/e1-judge-format-loop.md`, task F1
 Amended: 2026-11-21, with task F2 of the same plan: the format round did not adopt v2, by
 clause (c) of `submission/1`; v1 stays the default. Added: "The format round".
 Amended: 2026-11-25, with plan `docs/plans/mE-evidence-and-edit-quality.md`, task F1: a third

@@ -43,7 +43,7 @@ filter = 'test(a_crash_inside_the_admission_step) | test(a_crash_at_any_event) |
 test-group = 'crash-sweeps'
 
 # The tests that start the pack's worker, a Python process each, through the test kit's
-# guard (docs/plans/m1c-local-pack.md, "Rules", "Worker processes"): two at a time, so
+# guard (docs/plans/archive/m1c-local-pack.md, "Rules", "Worker processes"): two at a time, so
 # that at most two workers live at once. A test file of the pack's supervisor joins by
 # its module (task P3a: `pack::worker::`; task P3b: `pack::conformance::`; task P4:
 # `pack::queue::`; task P5b: `pack::removal::`), and so does
@@ -59,7 +59,7 @@ test-group = 'crash-sweeps'
 filter = 'test(/^pack::(worker|conformance|queue|removal)::/) | test(/^pack::[a-z0-9_]+$/) | test(/^setup::/) | test(/tool_file|tool_worker/) | test(/^remote::/)'
 test-group = 'pack-workers'
 
-# The model tier (docs/plans/m1c-local-pack.md, task R2b): the tests that load a real model,
+# The model tier (docs/plans/archive/m1c-local-pack.md, task R2b): the tests that load a real model,
 # run by `just test-models` (scripts/test-models.sh), never in the fast tier or CI. A load
 # has 120 seconds and a request 60 (the supervisor's limits); a test is ended at 5 minutes.
 [profile.model-tier]

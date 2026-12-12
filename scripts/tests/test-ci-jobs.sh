@@ -2,8 +2,8 @@
 # The jobs of CI (.github/workflows/ci.yml) and the recipes they run.
 #
 # On the macOS runner the script tests alone took three to five and a half minutes, which
-# put the one job over its budget of ten (docs/plans/m1c-local-pack.md, tasks C0 and C0b),
-# and the Linux runner's one job was over it too (docs/plans/m2b-checkpoint-1d.md, task
+# put the one job over its budget of ten (docs/plans/archive/m1c-local-pack.md, tasks C0 and C0b),
+# and the Linux runner's one job was over it too (docs/plans/archive/m2b-checkpoint-1d.md, task
 # F1, item 5). So each runner runs `just ci` as jobs side by side: `check (<runner>)`
 # runs `just ci-without-scripts` and `scripts (<runner>)` runs `just ci-scripts`. Later the
 # release build and what follows it took `check (macos-15)` to 13 to 15 minutes of its 15,
@@ -390,8 +390,9 @@ check_workflow() { # <workflow>
 expect_pass "the justfile" check_justfile justfile
 expect_pass "the workflow" check_workflow "$workflow"
 
-# AGENTS.md names the jobs a builder waits for, and the recipes of the parts.
-check_rules() { # <AGENTS.md>
+# docs/process.md ("Commands in full") names the jobs a builder waits for, and the recipes
+# of the parts.
+check_rules() { # <docs/process.md>
   local row text
   row=$(grep -F '| `just ci-without-scripts`, `just ci-release`, `just ci-scripts`, `just timing-sweeps` |' "$1" || true)
   for text in '`check (macos-15)` and `check (ubuntu-22.04)` run the first' \
@@ -404,10 +405,10 @@ check_rules() { # <AGENTS.md>
     'a push to `main`, or a run by hand, runs all fifteen' \
     'a pull request runs the script tests and the release archive on `ubuntu-22.04` alone' \
     'The aggregate `ci`, which needs every job and is the one check the protection of `main` requires'; do
-    case "$row" in *"$text"*) ;; *) echo "AGENTS.md: the row of the three parts must say: $text"; return 1 ;; esac
+    case "$row" in *"$text"*) ;; *) echo "docs/process.md: the row of the three parts must say: $text"; return 1 ;; esac
   done
 }
-expect_pass "AGENTS.md" check_rules AGENTS.md
+expect_pass "docs/process.md" check_rules docs/process.md
 
 # changed <check> <file> <sed script> <expected text>: the file after the edit must fail.
 changed() {
@@ -466,16 +467,16 @@ changed check_justfile justfile 's/^    scripts\/tests\/run.sh$/    true/' "test
 changed check_justfile justfile 's/^ci-scripts: deny test-scripts$/&\
     true/' "run nothing of their own"
 
-changed check_rules AGENTS.md 's/ and `scripts (ubuntu-22.04, shard 2)` run the third/ run the third/' "must say: \`scripts (macos-15, shard 1)\`"
-changed check_rules AGENTS.md 's/`release (macos-15)` and `release (ubuntu-22.04)` run the second/the other jobs run the second/' "must say: \`release (macos-15)\`"
-changed check_rules AGENTS.md 's/ and `check (ubuntu-22.04)` run the first/ runs the first/' "must say: \`check (macos-15)\`"
-changed check_rules AGENTS.md 's/The aggregate `ci`, which needs every job/The aggregate `ci`, which needs thirteen/' "must say: The aggregate"
-changed check_rules AGENTS.md 's/ on `ubuntu-22.04` alone, and when/ on both runners, and when/' "must say: a pull request runs"
-changed check_rules AGENTS.md 's/, runs all fifteen;/, runs some;/' "must say: a push to"
-changed check_rules AGENTS.md 's/The first job, `changes`, plans/A job plans/' "must say: The first job"
-changed check_rules AGENTS.md 's/`sweeps (macos-15)` and `sweeps (ubuntu-22.04)` run the fifth/the sweeps run the fifth/' "must say: \`sweeps (macos-15)\`"
-changed check_rules AGENTS.md 's/and `e2e (ubuntu-22.04, shard 2)` run the fourth/run the fourth/' "must say: \`e2e (macos-15, shard 1)\`"
-changed check_rules AGENTS.md 's/The job `secrets` runs/A job runs/' "must say: The job"
+changed check_rules docs/process.md 's/ and `scripts (ubuntu-22.04, shard 2)` run the third/ run the third/' "must say: \`scripts (macos-15, shard 1)\`"
+changed check_rules docs/process.md 's/`release (macos-15)` and `release (ubuntu-22.04)` run the second/the other jobs run the second/' "must say: \`release (macos-15)\`"
+changed check_rules docs/process.md 's/ and `check (ubuntu-22.04)` run the first/ runs the first/' "must say: \`check (macos-15)\`"
+changed check_rules docs/process.md 's/The aggregate `ci`, which needs every job/The aggregate `ci`, which needs thirteen/' "must say: The aggregate"
+changed check_rules docs/process.md 's/ on `ubuntu-22.04` alone, and when/ on both runners, and when/' "must say: a pull request runs"
+changed check_rules docs/process.md 's/, runs all fifteen;/, runs some;/' "must say: a push to"
+changed check_rules docs/process.md 's/The first job, `changes`, plans/A job plans/' "must say: The first job"
+changed check_rules docs/process.md 's/`sweeps (macos-15)` and `sweeps (ubuntu-22.04)` run the fifth/the sweeps run the fifth/' "must say: \`sweeps (macos-15)\`"
+changed check_rules docs/process.md 's/and `e2e (ubuntu-22.04, shard 2)` run the fourth/run the fourth/' "must say: \`e2e (macos-15, shard 1)\`"
+changed check_rules docs/process.md 's/The job `secrets` runs/A job runs/' "must say: The job"
 
 # --- The workflow.
 # The aggregate without a job, without the plan, or without a job's test.

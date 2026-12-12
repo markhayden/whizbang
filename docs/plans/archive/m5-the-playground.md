@@ -1,7 +1,7 @@
 # Plan: milestone 5, the playground
 
 Draft 5, 2026-11-20, written from `main` at 722083fc (the merge of #259, ADR 0040, the words
-the playground uses), after five outside review rounds ("Review rounds", at the end). Milestone 4 is closed (`docs/plans/m4-note.md`). Milestone 5 is
+the playground uses), after five outside review rounds ("Review rounds", at the end). Milestone 4 is closed (`docs/plans/archive/m4-note.md`). Milestone 5 is
 `SPEC.md` section 16, row 5, "Playground": "Every kept playground item in section 7 passes
 its acceptance case in Chrome; the playground API's negative tests pass; old repos
 archived". Beside the row it takes squint's row "Report viewer and export" (section 7, kept,
@@ -13,7 +13,7 @@ archiving of the four old repos.
 
 Milestone E's first slice (the default judge chosen again, the submission format, the loop's
 retries on the owner's pictures) runs beside this milestone, as decided on 2026-11-20
-(`docs/plans/m4-note.md`). It is not planned here; the two share no source file but
+(`docs/plans/archive/m4-note.md`). It is not planned here; the two share no source file but
 `docs/carry-over.md` (see "Shared files").
 
 **Words this plan uses.**
@@ -1264,7 +1264,7 @@ the guide finished.
 
 ## N1. The note; then the old repos archived, on the owner's yes (small)
 
-1. **The note**, `docs/plans/m5-note.md`, in milestone 4's shape: the row's clauses each with
+1. **The note**, `docs/plans/archive/m5-note.md`, in milestone 4's shape: the row's clauses each with
    its evidence (the Chrome cases by name, held by `scripts/tests/test-notes.sh`), the timing
    report by suite and by job, the spend, what moved to the carry-over list, and what a reader
    should not assume. The boxes of this plan ticked.
@@ -1288,7 +1288,7 @@ the guide finished.
 
 The four repos are archived without a pointer, by the owner's decision of 2026-11-23 ("No, leave as is").
 
-**As built (N1).** The note is `docs/plans/m5-note.md`; `scripts/tests/test-notes.sh` now
+**As built (N1).** The note is `docs/plans/archive/m5-note.md`; `scripts/tests/test-notes.sh` now
 also fails when a note names a Chrome case (`<file>.spec.ts: <title>`) that `ui/e2e/` does
 not hold, and holds this note to at least 50 cases and 50 tests. The spec's wording of item 2
 is in `SPEC.md` sections 3, 12 and 13. Every carry-over row that named milestone 5 is closed,

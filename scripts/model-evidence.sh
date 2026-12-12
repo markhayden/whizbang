@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Writes the model tier's evidence record (docs/plans/m1c-local-pack.md, task R2b; decision
+# Writes the model tier's evidence record (docs/plans/archive/m1c-local-pack.md, task R2b; decision
 # D15): docs/results/m1c-local-pack.md and its numbers file, docs/results/m1c-local-pack.toml;
 # and the timings of checkpoint 1D (plan 1D, task V1), docs/results/m1d-segment-coverage.md,
 # from one run of `scripts/test-models.sh coverage` after the three rounds.

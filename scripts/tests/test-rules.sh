@@ -14,12 +14,14 @@
 # AGENTS.md must still hold the fresh-clone checklist, the push and merge rows, the three
 # roles, who merges, the attribution rule, how the word list's variable is set and what may
 # be passed on, the temp folder, the heavy commands and when a plan box is ticked, and must
-# give no location for the word list.
+# give no location for the word list. docs/process.md, where the detail moved, must still
+# hold what the permissions are not, the tripwire, and how a refused push is told.
 # Nothing here runs an agent.
 source "$(dirname "$0")/lib.sh"
 
 settings=.claude/settings.json
 rules=AGENTS.md
+process=docs/process.md
 
 command -v jq >/dev/null || fail "jq is not installed"
 
@@ -409,7 +411,6 @@ check_rules() {
   for text in '- **Reviewer:**' '- **Orchestrator:**' 'Only the orchestrator merges.' 'never a squash' \
     'Run the tests of what changed while working and before a push, and `just scan` before a' \
     'Add `Co-Authored-By`, "Generated with", or any agent or model name to a commit, a pull' \
-    'They are not the boundary.' \
     'The path may be given to another agent working in this repo.' \
     'never committed, opened, quoted, printed or copied' \
     'as an `env` entry in `.claude/settings.local.json`, which is never committed' \
@@ -419,10 +420,6 @@ check_rules() {
     '`gh pr diff <n> --name-only` lists the files an open pull request changes' \
     'These are heavy:' \
     'The path is never written into a hand-back, a pull request, a commit or a tracked file.' \
-    'The local settings file that may hold it is never committed.' \
-    'are a tripwire, not a proof' \
-    'Every change to these files is read in full by the reviewer and by the orchestrator.' \
-    'the clean-room scan prints a count and names nothing' \
     'is ticked by a later pull request'; do
     grep -q -F -e "$text" "$file" || { echo "rules: must say: $text"; return 1; }
   done
@@ -435,6 +432,34 @@ check_rules() {
 }
 
 expect_pass "the committed rules" check_rules "$rules"
+
+# check_process <file>: prints what the process file is missing and fails, or passes.
+check_process() {
+  local file=$1 text
+  for text in 'They are not the boundary.' \
+    'The local settings file that may hold it is never committed.' \
+    'are a tripwire, not a proof' \
+    'Every change to these files is read in full by the reviewer and by the orchestrator.' \
+    'the clean-room scan prints a count and names nothing'; do
+    grep -q -F -e "$text" "$file" || { echo "process: must say: $text"; return 1; }
+  done
+  if grep -q -E 'WHIZBANG_WORDLIST[=:]|~/|\$HOME|/Users/|/home/' "$file"; then
+    echo "process: must give no value or location for WHIZBANG_WORDLIST, and no home path"
+    return 1
+  fi
+}
+expect_pass "the committed process" check_process "$process"
+# process_changed <sed script> <expected text>: the process file after the edit must fail.
+process_changed() {
+  sed "$1" "$process" >"$tmp/process.md"
+  cmp -s "$process" "$tmp/process.md" && fail "the edit changed nothing: $1"
+  expect_fail "process after: $1" "$2" check_process "$tmp/process.md"
+}
+process_changed 's/They are not the boundary\.//' "must say: They are not the boundary."
+process_changed 's/that may hold it is never committed\./that may hold it is committed./' "must say: The local settings file"
+process_changed 's/are a tripwire, not a proof/are the proof/' "must say: are a tripwire, not a proof"
+process_changed 's/the clean-room scan prints a count and names nothing/the clean-room scan names what it found/' "must say: the clean-room scan prints"
+process_changed '$s|$| WHIZBANG_WORDLIST=words|' "no value or location"
 
 # changed <sed script> <expected text>: the rules after the edit must fail, saying the text.
 changed() {
@@ -459,14 +484,11 @@ changed 's/^| While working |/| Commit | `just check` | Whoever commits |\
 &/' "a commit has no row of its own"
 changed 's/^- \*\*Reviewer:\*\*/- Reviewer:/' "must say: - **Reviewer:**"
 changed 's/^- \*\*Orchestrator:\*\*/- Orchestrator:/' "must say: - **Orchestrator:**"
-changed 's/They are not the boundary\.//' "must say: They are not the boundary."
 changed 's/^1\. Run `just setup`/1. Run the setup/' "the fresh-clone checklist must name"
 changed 's/The path may be given to another agent working in this repo\.//' "must say: The path may be given"
 changed 's/never committed, opened, quoted, printed or copied/kept/' "must say: never committed, opened"
 changed 's/^- \*\*The system temp folder,\*\*/- The system temp folder,/' "must say: - **The system temp folder,**"
 changed 's/These are heavy:/Some are heavy:/' "must say: These are heavy:"
-changed 's/that may hold it is never committed\./that may hold it is committed./' "must say: The local settings file"
-changed 's/are a tripwire, not a proof/are the proof/' "must say: are a tripwire, not a proof"
 changed 's/`\.claude\/settings\.local\.json`, which is never committed/`.claude\/settings.local.json`, which is committed/' "must say: as an \`env\` entry"
 changed 's/and what it holds is never passed on\./and what it holds is passed on with care./' "must say: and what it holds is never passed on."
 changed 's/^   The path is never written into a hand-back/   The path is written into a hand-back/' "must say: The path is never written"

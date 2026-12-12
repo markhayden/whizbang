@@ -58,12 +58,12 @@ everything "the Chrome tier's helpers" paths ui/e2e/fixtures.ts
 # The second tree is gone (plan mU, task S): a path under ui-next/ is no longer one of its own.
 everything "a path of the old second tree" paths ui-next/src/main.ts
 # One other path among docs and ui is enough.
-everything "docs, ui and a crate" paths docs/plans/mU-build.md ui/src/main.tsx crates/whizbang/src/main.rs
+everything "docs, ui and a crate" paths docs/plans/archive/mU-build.md ui/src/main.tsx crates/whizbang/src/main.rs
 grep -q -F "crates/whizbang/src/main.rs among them" "$tmp/said" || { cat "$tmp/said"; fail "names the path that made it run everything"; }
 
 # --- Docs alone: the script tests on Linux, which read docs/ and the rules; nothing else.
-expect_plan "a plan" '[]' '[]' '[]' "$linux" '[]' '[]' paths docs/plans/mU-build.md
-expect_plan "plans and a new ADR" '[]' '[]' '[]' "$linux" '[]' '[]' paths docs/plans/mU-build.md docs/adr/9999-not-yet.md
+expect_plan "a plan" '[]' '[]' '[]' "$linux" '[]' '[]' paths docs/plans/archive/mU-build.md
+expect_plan "plans and a new ADR" '[]' '[]' '[]' "$linux" '[]' '[]' paths docs/plans/archive/mU-build.md docs/adr/9999-not-yet.md
 expect_plan "the changelog" '[]' '[]' '[]' "$linux" '[]' '[]' paths CHANGELOG.md
 
 # --- The interface's sources alone: its own checks and the script tests that hold parts of
@@ -71,7 +71,7 @@ expect_plan "the changelog" '[]' '[]' '[]' "$linux" '[]' '[]' paths CHANGELOG.md
 expect_plan "a source with no new build" '[]' '[]' '[]' "$linux" "$both" "$linux" paths ui/src/format.test.ts
 expect_plan "the Playwright configuration, which test-e2e holds" '[]' '[]' '[]' "$linux" "$both" "$linux" paths ui/playwright.config.ts
 # --- Both: the script tests for the docs, and the interface's checks and the Chrome tier.
-expect_plan "docs and ui" '[]' '[]' '[]' "$linux" "$both" "$linux" paths docs/plans/mU-build.md ui/src/format.test.ts
+expect_plan "docs and ui" '[]' '[]' '[]' "$linux" "$both" "$linux" paths docs/plans/archive/mU-build.md ui/src/format.test.ts
 
 # --- From a range of commits: a file moved out of a crate into docs/ is a change to both.
 repo="$tmp/repo"

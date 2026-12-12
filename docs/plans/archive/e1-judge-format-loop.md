@@ -3,7 +3,7 @@
 Draft 5, 2026-11-20, written from `main` at 722083fc (the merge of #259), after four outside
 review rounds ("Review rounds", at the end). Milestone E is `SPEC.md` section 16, row E,
 "Evidence and edit quality". This is its first slice, run beside milestone 5 as decided
-with the owner on 2026-11-20 (`docs/plans/m4-note.md`, "What milestone 5, E and later owe").
+with the owner on 2026-11-20 (`docs/plans/archive/m4-note.md`, "What milestone 5, E and later owe").
 
 **What this slice is, and what it is not.** It is not the tool-by-tool evaluation. It closes
 the three items milestone 4 left open: the default judge, chosen from evidence; the
@@ -594,7 +594,7 @@ item, no blind label, no owner path; every judge under the one settled arm.
    "Mark and history"); `docs/guides/loop.md` if a number it states moved; the carry-over
    row "The loop's retries, wider and located, have no live evidence" closed or narrowed with
    its line.
-5. **The slice's note**, `docs/plans/e1-note.md`: the three outcomes, spend by round against
+5. **The slice's note**, `docs/plans/archive/e1-note.md`: the three outcomes, spend by round against
    this plan, the timing report, and the carry-over rows opened: the gate on fresh data owed
    to the default judge and to v2; the owner's photos if not used; `SETS_REPOSITORY` and the
    sets' `images_repo` still naming the repository's old name; anything a round found.

@@ -5,7 +5,7 @@ Date: 2026-11-22
 Spec: section 8 ("Marks": an unverified tool may be a default while nothing admitted
 replaces it; "Evaluation data": `blind-v3` is exposed and never admits a tool), section 6 (a
 limit is enforced, an estimate is advice), section 16 (row E); plan
-`docs/plans/e1-judge-format-loop.md`, task J1, item 4. The plan names this record ADR 0041;
+`docs/plans/archive/e1-judge-format-loop.md`, task J1, item 4. The plan names this record ADR 0041;
 that number was taken by "The playground host" before this task, so it is 0044, the next
 free one.
 

@@ -3,7 +3,7 @@
 Status: accepted.
 Date: 2026-11-19
 Spec: section 7 ("The lab": "Kept, on the shared harness"), section 9 ("Run resume"),
-section 16 row 3; plan m3 (`docs/plans/m3-milestone-3.md`), task L1, with L2 and L3 after
+section 16 row 3; plan m3 (`docs/plans/archive/m3-milestone-3.md`), task L1, with L2 and L3 after
 it; ADR 0007, ADR 0033
 
 ## Context

@@ -2,7 +2,7 @@
 
 Status: accepted.
 Date: 2026-11-18
-Spec: section 3, "What a judge model may call"; plan m2c (`docs/plans/m2c-milestone-2.md`),
+Spec: section 3, "What a judge model may call"; plan m2c (`docs/plans/archive/m2c-milestone-2.md`),
 task A2, items 4 and 5
 Amended: 2026-11-18, by task X1 (item 9). `detail` also names `change_map` and
 `edge_similarity`, experimental, each measured on the source and the frame `align` returned
