@@ -104,6 +104,22 @@ expect_pass "301 clean commits, with 256 files open at most" \
   bash -c "ulimit -n 256 && exec env -u WHIZBANG_WORDLIST '$scan' --secrets-only --range '$first' HEAD"
 says "secrets scan: clean (300 commits, 300 files, 0 tags)"
 
+# A replacement (refs/replace/) does not hide what a commit holds: a push sends the
+# commit itself.
+fresh replaced
+commit_file "feat: a config" config.txt "token = $key"
+real=$(git rev-parse HEAD)
+git checkout -q -B stand-in "$first"
+commit_file "feat: a config" config.txt "nothing here"
+git replace "$real" HEAD
+git checkout -q replaced
+expect_fail "a replaced commit, as a range" "$real:config.txt:1" \
+  env -u WHIZBANG_WORDLIST "$scan" --secrets-only --range "$first" "$real"
+expect_fail "a replaced commit, pushed" "$real:config.txt:1" git push origin replaced
+not_on_remote refs/heads/replaced
+git replace -d "$real"
+git branch -q -D stand-in
+
 # Merges. A key added on a side branch and deleted there before the merge is found in the
 # side branch's commit; a key the merge itself brings, in neither parent, in the merge.
 fresh merged

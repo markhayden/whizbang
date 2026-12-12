@@ -109,6 +109,9 @@ export LC_ALL=C
 # Anything git says on stderr during a search fails the scan, so git must not be told to
 # talk: tracing is switched off for this run.
 for name in ${!GIT_TRACE@} GIT_CURL_VERBOSE; do unset "$name"; done
+# Replacements (refs/replace/*) are not followed: a push sends the objects themselves, so
+# what is searched is what they hold, not what a replacement shows in their place.
+export GIT_NO_REPLACE_OBJECTS=1
 # Nor may grep be given options from outside (some greps read GREP_OPTIONS).
 unset GREP_OPTIONS
 # Configuration that comes in environment variables holding the settings themselves
