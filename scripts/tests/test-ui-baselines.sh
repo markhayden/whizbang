@@ -74,4 +74,103 @@ build | grep "Compiling" >/dev/null && fail "an unchanged tree is built again"
 draws two "an unchanged tree"
 expect_fail "mtimes.sh with no tree" "usage:" scripts/ui-baselines/mtimes.sh "$tmp/none" "$tmp/cache/x"
 
+# --- The pictures CI draws (scripts/ui-baselines/ci.sh): collected from a failed run's
+# report under their baselines' paths, then fetched into a checkout with gh, which is faked.
+png() { printf '\x89PNG\r\n\x1a\n%s' "$1" >"$2"; }
+mkdir -p "$tmp/results/a" "$tmp/results/b"
+png drawn-home "$tmp/results/a/home-1440-actual.png"
+png diff "$tmp/results/a/home-1440-diff.png"
+png drawn-new "$tmp/results/b/fresh-1440-actual.png"
+png odd "$tmp/results/b/odd-actual.png"
+snap=$root/ui/e2e/gallery-pages.spec.ts-snapshots
+cat >"$tmp/report.json" <<EOF
+{"suites": [{"file": "gallery-pages.spec.ts", "specs": [{"tests": [{"results": [
+  {"attachments": [
+    {"name": "home-1440-expected.png", "path": "$snap/home-1440-gallery-linux.png"},
+    {"name": "home-1440-actual.png", "path": "$tmp/results/a/home-1440-actual.png"},
+    {"name": "home-1440-diff.png", "path": "$tmp/results/a/home-1440-diff.png"},
+    {"name": "trace", "path": "$tmp/results/a/trace.zip"}]},
+  {"attachments": [
+    {"name": "fresh-1440-expected.png", "path": "$snap/fresh-1440-gallery-linux.png"},
+    {"name": "fresh-1440-actual.png", "path": "$tmp/results/b/fresh-1440-actual.png"},
+    {"name": "odd-expected.png", "path": "$root/crates/odd.png"},
+    {"name": "odd-actual.png", "path": "$tmp/results/b/odd-actual.png"}]}
+]}]}]}]}
+EOF
+expect_pass "collect" scripts/ui-baselines/ci.sh collect "$tmp/report.json" "$tmp/collected"
+grep -q -F "2 pictures drawn here" "$tmp/out" || { cat "$tmp/out" >&2; fail "collect: a changed and a new picture"; }
+grep -q -F "not a baseline's path, left out" "$tmp/out" || fail "collect: a path outside the baselines is left out"
+[ "$(cd "$tmp/collected" && find . -type f | sort | tr '\n' ' ')" = "./ui/e2e/gallery-pages.spec.ts-snapshots/fresh-1440-gallery-linux.png ./ui/e2e/gallery-pages.spec.ts-snapshots/home-1440-gallery-linux.png " ] ||
+  fail "collect: only the drawn pictures, under their baselines' paths: $(cd "$tmp/collected" && find . -type f)"
+cmp -s "$tmp/collected/ui/e2e/gallery-pages.spec.ts-snapshots/home-1440-gallery-linux.png" "$tmp/results/a/home-1440-actual.png" ||
+  fail "collect: the picture drawn, not the diff"
+expect_pass "collect with no report" scripts/ui-baselines/ci.sh collect "$tmp/none.json" "$tmp/collected-none"
+grep -q -F "no picture to collect" "$tmp/out" || fail "collect: no report, nothing collected"
+
+# A checkout of its own, with two baselines committed, and gh faked: the run's artifacts
+# are the folder collected above and a shard that drew one picture the same as committed.
+repo=$tmp/repo
+mkdir -p "$repo/scripts/ui-baselines" "$repo/ui/e2e/gallery-pages.spec.ts-snapshots" "$repo/ui/e2e/gallery-form.spec.ts-snapshots" "$tmp/bin"
+cp scripts/ui-baselines/ci.sh "$repo/scripts/ui-baselines/"
+printf 'target/\n' >"$repo/.gitignore"
+png committed-home "$repo/ui/e2e/gallery-pages.spec.ts-snapshots/home-1440-gallery-linux.png"
+png committed-form "$repo/ui/e2e/gallery-form.spec.ts-snapshots/form-1440-gallery-linux.png"
+git -C "$repo" init -q -b feature
+git -C "$repo" add -A
+git -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -q -m one
+head=$(git -C "$repo" rev-parse HEAD)
+artifacts=$tmp/artifacts/good
+mkdir -p "$artifacts/ui-baselines-ubuntu-22.04-shard-2/ui/e2e/gallery-form.spec.ts-snapshots"
+cp -R "$tmp/collected" "$artifacts/ui-baselines-ubuntu-22.04-shard-1"
+cp "$repo/ui/e2e/gallery-form.spec.ts-snapshots/form-1440-gallery-linux.png" "$artifacts/ui-baselines-ubuntu-22.04-shard-2/ui/e2e/gallery-form.spec.ts-snapshots/"
+cat >"$tmp/bin/gh" <<EOF
+#!/usr/bin/env bash
+echo "\$*" >>"$tmp/gh.log"
+case "\$1 \$2" in
+  "run list") echo '[{"databaseId": 99887766554}]' ;;
+  "pr view") echo "$head" ;;
+  "run view") echo '{"status": "'"\${FAKE_STATUS:-completed}"'", "conclusion": "failure", "headSha": "$head", "url": "https://example.invalid/run"}' ;;
+  "api "*) ls "\${FAKE_ARTIFACTS:-$artifacts}" ;;
+  "run download") mkdir -p "\$7" && cp -R "\${FAKE_ARTIFACTS:-$artifacts}/\$5/." "\$7/" ;;
+  *) echo "fake gh: \$*" >&2; exit 1 ;;
+esac
+EOF
+chmod +x "$tmp/bin/gh"
+fetch() { (cd "$repo" && PATH="$tmp/bin:$PATH" scripts/ui-baselines/ci.sh fetch "$@"); }
+expect_pass "fetch this branch's run" fetch
+grep -q -F "run list --workflow ci.yml --branch feature" "$tmp/gh.log" || fail "fetch: the newest run of this branch"
+grep -q -x -F "  changed  ui/e2e/gallery-pages.spec.ts-snapshots/home-1440-gallery-linux.png" "$tmp/out" &&
+  grep -q -x -F "  new      ui/e2e/gallery-pages.spec.ts-snapshots/fresh-1440-gallery-linux.png" "$tmp/out" &&
+  grep -q -F "  same     ui/e2e/gallery-form.spec.ts-snapshots/form-1440-gallery-linux.png" "$tmp/out" &&
+  grep -q -F "2 pictures to look at; nothing is committed" "$tmp/out" ||
+  { cat "$tmp/out" >&2; fail "fetch: each picture written is listed, changed or new"; }
+cmp -s "$repo/ui/e2e/gallery-pages.spec.ts-snapshots/home-1440-gallery-linux.png" "$tmp/results/a/home-1440-actual.png" ||
+  fail "fetch: the picture CI drew is written over the baseline"
+[ "$(git -C "$repo" rev-parse HEAD)" = "$head" ] || fail "fetch: nothing is committed"
+[ ! -e "$repo/target/ui-baselines-ci-fetch" ] || fail "fetch: the download is cleaned up"
+: >"$tmp/gh.log"
+expect_pass "fetch a pull request's run" fetch 12
+grep -q -F "pr view 12" "$tmp/gh.log" && grep -q -F "run list --workflow ci.yml --commit $head" "$tmp/gh.log" || fail "fetch: a pull request's head"
+: >"$tmp/gh.log"
+expect_pass "fetch a run by its id" fetch 99887766554
+grep -q -F "run view 99887766554" "$tmp/gh.log" && ! grep -q -F "run list" "$tmp/gh.log" || fail "fetch: a run by its id"
+FAKE_STATUS=in_progress expect_fail "fetch a run still going" "wait for it" fetch
+mkdir -p "$tmp/artifacts/none"
+FAKE_ARTIFACTS=$tmp/artifacts/none expect_fail "fetch a run that drew nothing" "drew no picture" fetch
+# An artifact holding anything but baselines writes nothing.
+git -C "$repo" checkout -q -- .
+git -C "$repo" clean -q -f -d
+n=0
+for bad in "ui/e2e/gallery-pages.spec.ts-snapshots/x.png:not a baseline" "scripts/evil-gallery-linux.png:not a baseline" \
+  "ui/e2e/gallery-pages.spec.ts-snapshots/x-gallery-linux.png:not a PNG"; do
+  n=$((n + 1))
+  cp -R "$artifacts" "$tmp/artifacts/bad$n"
+  mkdir -p "$tmp/artifacts/bad$n/ui-baselines-ubuntu-22.04-shard-2/$(dirname "${bad%%:*}")"
+  echo text >"$tmp/artifacts/bad$n/ui-baselines-ubuntu-22.04-shard-2/${bad%%:*}"
+  FAKE_ARTIFACTS=$tmp/artifacts/bad$n expect_fail "fetch an artifact holding ${bad%%:*}" "${bad#*:}" fetch
+  [ -z "$(git -C "$repo" status --short)" ] || fail "fetch: nothing is written when an artifact holds ${bad%%:*}"
+done
+expect_fail "fetch something not a run" "usage:" fetch main
+expect_fail "--from-ci, an argument too many" "usage:" scripts/ui-baselines.sh --from-ci 1 2
+
 finished

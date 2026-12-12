@@ -310,9 +310,19 @@ check_workflow() { # <workflow>
     { echo "CI: e2e must run exactly: just e2e"; return 1; }
   case "$(before "$e2e" '^ +run: just e2e$')" in *' if: '*)
     echo "CI: e2e must run just e2e on every runner, with no condition"; return 1 ;; esac
-  [ "$(grep -E '^      +if:' <<<"$e2e")" = "        if: failure()" ] &&
+  [ "$(grep -E '^      +if:' <<<"$e2e" | sort -u)" = "        if: failure()
+        if: failure() && runner.os == 'Linux'" ] &&
+    [ "$(grep -c -x -F '        if: failure()' <<<"$e2e")" = 1 ] &&
     grep -A1 -x -F '        if: failure()' <<<"$e2e" | grep -x -F '        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9' >/dev/null ||
     { echo "CI: the one condition in e2e keeps the report of a failed run, with actions/upload-artifact pinned to its commit, and nothing else"; return 1; }
+  # On Linux, a failed run also keeps the pictures it drew, laid out as baselines, and no
+  # other file: two steps, the collection and its upload (scripts/ui-baselines/ci.sh).
+  [ "$(grep -c -x -F "        if: failure() && runner.os == 'Linux'" <<<"$e2e")" = 2 ] &&
+    [ "$(grep -A1 -x -F "        if: failure() && runner.os == 'Linux'" <<<"$e2e" | grep -v -e '^--$' -e 'if: ')" = "        run: scripts/ui-baselines/ci.sh collect
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9" ] &&
+    grep -x -F '          name: ui-baselines-${{ matrix.os }}-shard-${{ matrix.shard }}' <<<"$e2e" >/dev/null &&
+    grep -x -F '          path: target/ui-baselines-ci/' <<<"$e2e" >/dev/null ||
+    { echo "CI: on Linux a failed e2e uploads the pictures it drew, as ui-baselines-<runner>-shard-<k>, from target/ui-baselines-ci/ alone"; return 1; }
 
   # sweeps: the fast tests' second part, set up as check is, within 15 minutes, in a step
   # with no condition; the one condition puts Linux's scratch folders in memory, as in check.
@@ -633,6 +643,9 @@ awk '/^  e2e:$/ { on = 1 } on && /^    timeout-minutes: 15$/ { $0 = "    timeout
 expect_fail "e2e with a longer limit" "e2e must run within 15 minutes" check_workflow "$tmp/e2e-longer"
 changed check_workflow "$workflow" 's/^        if: failure()$/        if: always()/' "the one condition in e2e"
 changed check_workflow "$workflow" 's/^        uses: actions\/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9$/        uses: actions\/upload-artifact@v7/' "the one condition in e2e"
+changed check_workflow "$workflow" "s/^        if: failure() \&\& runner.os == 'Linux'\$/        if: failure()/" "the one condition in e2e"
+changed check_workflow "$workflow" 's|^          path: target/ui-baselines-ci/$|          path: target/|' "uploads the pictures it drew"
+changed check_workflow "$workflow" 's|^        run: scripts/ui-baselines/ci.sh collect$|        run: cp -r target/e2e target/ui-baselines-ci|' "uploads the pictures it drew"
 # Node at another version, unpinned, without the lock file's cache, or missing from a job.
 changed check_workflow "$workflow" 's/^          node-version: 26.13.1$/          node-version: 26/' "must set up Node with actions/setup-node pinned"
 changed check_workflow "$workflow" 's/^      - uses: actions\/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1$/      - uses: actions\/setup-node@v7/' "must set up Node with actions/setup-node pinned"
