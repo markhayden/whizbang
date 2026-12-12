@@ -8,6 +8,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# The run's token reads the repo and nothing more: no job writes with it. The cache and
+# the artifacts go through the runner's own token, which this does not limit.
+permissions:
+  contents: read
+
 concurrency:
   # One group per pull request, where a newer run replaces an older one. On main, one
   # group per push: a run there is never cancelled and never waits behind another (a
