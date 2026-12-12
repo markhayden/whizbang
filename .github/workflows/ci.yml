@@ -8,6 +8,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# The run's token reads the repo and nothing more: no job writes with it. The cache and
+# the artifacts go through the runner's own token, which this does not limit.
+permissions:
+  contents: read
+
 concurrency:
   # One group per pull request, where a newer run replaces an older one. On main, one
   # group per push: a run there is never cancelled and never waits behind another (a
@@ -337,6 +342,23 @@ jobs:
         with:
           name: playwright-report-${{ matrix.os }}-shard-${{ matrix.shard }}
           path: target/e2e/
+          retention-days: 14
+      # The screenshot baselines CI draws: on Linux, where they are compared, each picture
+      # that differs from its baseline or has none yet, laid out as ui/e2e/*-snapshots/, for
+      # `just ui-baselines --from-ci` to write into a checkout (scripts/ui-baselines/ci.sh).
+      # Rendered pictures of the fixture host alone. The job has failed already and still
+      # fails: nothing is accepted here.
+      - name: The pictures drawn, as baselines
+        if: failure() && runner.os == 'Linux'
+        run: scripts/ui-baselines/ci.sh collect
+      # Pinned to a commit (v7.0.2).
+      - name: The pictures drawn, uploaded
+        if: failure() && runner.os == 'Linux'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ui-baselines-${{ matrix.os }}-shard-${{ matrix.shard }}
+          path: target/ui-baselines-ci/
+          if-no-files-found: ignore
           retention-days: 14
 
   # The other part of the fast tests on each runner, which `check` leaves out: the sweeps

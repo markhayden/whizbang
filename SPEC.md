@@ -1075,8 +1075,9 @@ GitHub redirects; the old name must never be reused.
   alone, none of the Rust check, the sweeps, the release or the Chrome tier when it changes
   only docs, and only the interface's own checks and the script tests on Linux and the
   Chrome tier on both runners when it changes only the interface's sources
-  (`scripts/ci-plan.sh`). The time limits above warn on a run past them. `just ui-baselines`
-  makes the screenshot baselines locally as CI's Ubuntu runner draws them.
+  (`scripts/ci-plan.sh`). The time limits above warn on a run past them. `just ui-baselines --from-ci`
+  writes the screenshot pictures a failed CI run drew as baselines; `just ui-baselines` makes
+  them locally, in Docker, as CI's Ubuntu runner draws them.
 
 These are targets, not measurements: squint's Rust tests alone took about 3 minutes a pass.
 Each milestone's note includes a timing report by suite. When a budget is exceeded, coverage

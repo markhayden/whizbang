@@ -7,6 +7,13 @@
 #   scripts/ui-baselines.sh --changed   write only those that no longer match
 #   scripts/ui-baselines.sh --check     write nothing: compare the committed baselines with
 #                                       what this draws, as CI does, and fail on a difference
+#   scripts/ui-baselines.sh --from-ci [<pull request> | <run id>]
+#                                       no Docker: write the pictures a failed CI run drew,
+#                                       of this commit, a pull request or a run, and list
+#                                       them to be looked at (scripts/ui-baselines/ci.sh)
+#
+# The usual way: push, let CI's Linux e2e fail on the pictures that moved, then
+# `--from-ci`. This script's Docker run is the fallback, for when CI is not at hand.
 #
 # The baselines are compared on Linux alone, in CI's jobs `e2e (ubuntu-22.04, shard <k>)`, so
 # they are made where CI makes its pictures: in Docker, on x86-64 (emulated on an Arm Mac),
@@ -17,7 +24,10 @@
 # (git's tracked and untracked ones it does not ignore) are copied in, the gallery build and
 # the fixture host are made there, and Playwright writes the baselines there; they are copied
 # back into ui/e2e/. Cargo's home, its build and npm's cache are kept in the Docker
-# volume `whizbang-ui-baselines`, so a second run builds little. Commit the pictures it
+# volume `whizbang-ui-baselines`, so a second run builds little; the fixture host is built
+# with the copied files dated by their hashes against the tree the cache last built in
+# full, under a lock (scripts/ui-baselines/mtimes.sh), so a changed source is rebuilt
+# whichever worktree ran last. Commit the pictures it
 # changed with the change that moved them: CI then compares against them in the same run.
 #
 # When CI's Ubuntu runner moves to another Chrome (the Chrome tier's log says which:
@@ -38,11 +48,14 @@ die() {
   exit 1
 }
 mode=all
+case "${1:-}" in
+  --from-ci) shift; exec scripts/ui-baselines/ci.sh fetch "$@" ;;
+esac
 case "$*" in
   '') ;;
   --changed) mode=changed ;;
   --check) mode=none ;;
-  *) echo "usage: scripts/ui-baselines.sh [--changed | --check]" >&2; exit 2 ;;
+  *) echo "usage: scripts/ui-baselines.sh [--changed | --check | --from-ci [<pull request> | <run id>]]" >&2; exit 2 ;;
 esac
 command -v docker >/dev/null || die "Docker is not installed; it is needed to make the pictures CI makes"
 docker info >/dev/null 2>&1 || die "Docker is not running"

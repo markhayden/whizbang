@@ -25,7 +25,10 @@ it:
   page the fixture host embeds, the host and the interface as they ship with a fake
   segmenter, a scripted fill and a scripted judge in place of real models; the shell's cases
   and the screenshot cases (`gallery*.spec.ts`) run against a gallery build of the same
-  interface, the screenshot cases on Linux alone, where their baselines are made. Held to
+  interface, the screenshot cases on Linux alone, where their baselines are made. When a
+  screenshot moves, CI's Linux job fails and keeps the pictures it drew;
+  `just ui-baselines --from-ci` writes them into `ui/e2e/*-snapshots/` and lists them, to be
+  looked at before they are committed. `just ui-baselines` draws them in Docker instead. Held to
   240 seconds of test time in all. CI runs it in two shards on each runner,
   `e2e (<runner>, shard <k>)`, each held to 120 seconds. Each case is named here as
   `<file>: <title>`. Nothing is sent anywhere.

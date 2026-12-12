@@ -74,8 +74,9 @@ If one is missing, ask the orchestrator. Do not guess.
       changed between the test and the commit, and after the commit `git status --short`
       prints nothing. No full `just check` or `just e2e` runs here: CI runs every check on
       the pushed head and is the gate (the owner's decision of 2026-12-10). When the
-      interface's screenshots moved, `just ui-baselines` writes them and they are committed
-      with the change. Then `just scan` passes. Push the branch by
+      interface's screenshots moved, push, let CI's Linux e2e fail on them, then
+      `just ui-baselines --from-ci` writes the pictures CI drew; look at each, then commit
+      them with the change. Then `just scan` passes. Push the branch by
       name, from inside the worktree: a push made from another folder runs the hook of
       the working tree git is then acting on (the one `git -C` or `GIT_WORK_TREE` names,
       or else the folder git is run in), and is refused when that is no checkout of this repo.
